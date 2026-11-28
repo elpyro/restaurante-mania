@@ -181,7 +181,7 @@ esquema, rutas nuevas o modificaciones de permisos.
   imageUrl, ideoUrl,
 ecipeSteps y
 ecipe.
-- SeedData incluye 43 insumos y recetas por los 13 platos.
+- SeedData incluye 43 ingredientes y recetas por los 13 platos.
 - Al pasar un pedido a preparing se descuenta el inventario automáticamente
   (una sola vez, vía inventoryDeducted); se repone si se cancela.
 - Pantalla «Inventario» (admin) con CRUD, stock mínimo y alerta de stock bajo.
@@ -222,8 +222,8 @@ ole.canViewRecipe (admin/cocinero). La receta estructurada y los pasos
   updateOrderStatus descuenta/reponer inventario al preparar/cancelar.
 
 ### Disponibilidad y límites por ingredientes
-- Un plato con receta queda **agotado por insumos** cuando algún ingrediente de su receta tiene stock <= 0; vuelve a disponible al reponer stock (si el estado manual no es unavailable).
-- App: RestaurantRepository.isMenuItemEffectivelyAvailable/availableAdditionalServings/_validateCartStock; vailableMenuItems filtra por disponibilidad efectiva; admin muestra "Agotado (sin insumos)" y deshabilita toggle; nuevo pedido bloquea agregar más de lo preparable.
+- Un plato con receta queda **agotado por ingredientes** cuando algún ingrediente de su receta tiene stock <= 0; vuelve a disponible al reponer stock (si el estado manual no es unavailable).
+- App: RestaurantRepository.isMenuItemEffectivelyAvailable/availableAdditionalServings/_validateCartStock; vailableMenuItems filtra por disponibilidad efectiva; admin muestra "Agotado (sin ingredientes)" y deshabilita toggle; nuevo pedido bloquea agregar más de lo preparable.
 - Validación de stock en app al crear/editar/agregar items a pedido (ddItemsToOrder valida delta si ya descontado, total resultante si no).
 - Web: MenuItem.recipe/maxServings opcionales; getMenu() carga ingredientes en Firestore y calcula maxServings; carrito/botón/stepper respetan límite; createOrder valida consumo de ingredientes en servidor cuando Firestore está configurado. En modo demo sin inventario, no se aplica límite por falta de datos.
 
@@ -237,7 +237,7 @@ ole.canViewRecipe (admin/cocinero). La receta estructurada y los pasos
 - Web: perfil local `rm_customer_profile_v1` guarda nombre/teléfono/dirección/direcciones usadas; `/cuenta` muestra cliente registrado, direcciones usadas (solo lectura) e historial de pedidos del dispositivo; checkout permite cambiar dirección en nuevo pedido y recuerda direcciones.
 
 ### Stock en web
-- `web/src/lib/seed.ts` incluye `demoIngredientStocks` y `demoRecipes`; `seedMenu()` calcula `maxServings` y marca agotado si no hay insumos.
+- `web/src/lib/seed.ts` incluye `demoIngredientStocks` y `demoRecipes`; `seedMenu()` calcula `maxServings` y marca agotado si no hay ingredientes.
 - Validación exhaustiva: `getInsufficientItems` en `orders.ts`, endpoint `POST /api/orders/validate` (modo `stockOnly`) y `CheckoutForm` consulta el stock al cambiar el carrito: muestra faltantes, bloquea "Confirmar pedido" y permite ajustar cantidades antes de enviar. `createOrder`/API vuelven a validar y devuelven `insufficientItems`. Si falla la verificación de stock, la validación falla cerrada. En demo el stock no se descuenta por pedido.
 - Catálogo público: `getPublicMenu()` filtra `status === "unavailable"`; se usa en inicio, `/menu`, detalle (404 para agotados), relacionados, JSON-LD, sitemap, `llms.txt` y `/api/menu`. El menú interno (`getMenu`) conserva los agotados para validación/auditoría.
 
@@ -260,20 +260,20 @@ ole.canViewRecipe (admin/cocinero). La receta estructurada y los pasos
 - Causa del reporte "limonada agotada se pudo comprar": `toggleAvailability()` de la app solo escribía `SharedPreferences` (`rm_menu_items_v1`); nunca tocaba Firestore. La web lee Firestore, por eso seguía viendo `item-limonada-coco` como `available`. No apuntaba a otro proyecto: `/api/health` reporta `mode=firestore`, el pedido con 2 limonadas se creó en `restaurante-mania-e47a0` y el documento real tenía `status: "available"`.
 - Nuevo contrato: `PATCH /api/menu/[id]` con `{ "status": "available" | "unavailable" }`. Valida el estado, verifica que el plato exista y escribe solo el campo `status` en `menuItems/<id>` mediante `setDocument` (REST + cuenta de servicio). La web no usa secretos en cliente.
 - La app hace push del toggle a ese endpoint y mantiene una cola local `rm_pending_menu_statuses_v1` para cambios offline; al reconectar o cada 12 s hace flush. `pullServerMenuStatus()` reconcilia el estado local con `GET /api/menu/status` (feed interno de los 13 platos, incluidos agotados; `/api/menu` es público y no los devuelve), dando prioridad a los cambios pendientes de envío. `resetDemoData()` limpia la cola.
-- Para evitar ventanas de venta con datos viejos, `/api/menu`, `/api/orders/validate`, home, `/menu`, detalle, `llms.txt` y `sitemap.xml` son dinámicos (`force-dynamic`); las lecturas de platos/insumos en `menu.ts` usan `revalidate: 0`. `getPublicMenu()` sigue ocultando agotados y el checkout los rechaza.
+- Para evitar ventanas de venta con datos viejos, `/api/menu`, `/api/orders/validate`, home, `/menu`, detalle, `llms.txt` y `sitemap.xml` son dinámicos (`force-dynamic`); las lecturas de platos/ingredientes en `menu.ts` usan `revalidate: 0`. `getPublicMenu()` sigue ocultando agotados y el checkout los rechaza.
 - Estado actual corregido: `menuItems/item-limonada-coco.status = "unavailable"` en Firestore real. `/api/menu` pasó de 12 a 11 platos y ya no expone la limonada; `POST /api/orders/validate` con `stockOnly` para ese plato devuelve 400.
 - APK release recompilada con `--dart-define=WEB_API_URL=http://localhost:3001`, instalada en `a791bc16`; `adb reverse tcp:3001 tcp:3001` activo. La app al iniciar ya consulta `/api/menu` (visible en logs del servidor) y bajará el estado agotado.
 - Checks tras el cambios: `npm run -s typecheck`, `npm run -s test` (30 tests), `flutter analyze --no-fatal-infos`, `flutter test` (22 tests) y `npm run -s build` OK, sin advertencias de render estático.
 
 ### Corrección de disponibilidad y checkout (2026-11-24)
 - Smoke test web + APK + Firestore real: 10/10 casos OK; pedido `RM-20261124-5BWW` creado en la web, importado a la app con badge «Web» y cambiado a `confirmed` desde la app se reflejó en `/api/orders/[id]`. Detalle en `docs/QA-SMOKE-2026-11-24.md`.
-- `isAvailable()` en `web/src/lib/menu.ts` exige ahora `status !== "unavailable"` **y** `maxServings !== 0`. Un plato agotado por insumos nunca entra en `getPublicMenu()` (ni catálogo, ficha, JSON-LD, sitemap ni `llms.txt`), aunque Firestore tenga `status: available`/`limited`.
+- `isAvailable()` en `web/src/lib/menu.ts` exige ahora `status !== "unavailable"` **y** `maxServings !== 0`. Un plato agotado por ingredientes nunca entra en `getPublicMenu()` (ni catálogo, ficha, JSON-LD, sitemap ni `llms.txt`), aunque Firestore tenga `status: available`/`limited`.
 - El checkout ya no solo bloquea el botón: al detectar insuficiencia vía `POST /api/orders/validate` muestra un `alertdialog`, recorta cada línea a la cantidad preparable con `adjustLinesForStock()` y elimina las que tienen `available: 0`; vuelve a validar antes de crear el pedido. Tests: 33 en web.
 
 ### Persistencia automática de `menuItems.status` (2026-11-24, ronda 2)
 - **Regla de precedencia:** `manualStatus === "unavailable"` gana siempre. El stock puede poner `unavailable` cuando una receta queda a cero y devolver `available` al reponerse, pero nunca levanta un bloqueo manual. Solo `PATCH /api/menu/[id]` con `{status:"available", manual:false}` (o el toggle de la app) limpia `manualStatus` y recalcula según stock.
 - Nuevos campos en `menuItems`: `manualStatus` (`"unavailable" | null`), `statusReason` (`"ingredients" | "manual"`) y `statusUpdatedAt`. `PATCH /api/menu/[id]` acepta `manual` y escribe esos campos. `GET /api/menu/status` los expone para la reconciliación de la app.
-- Cloud Functions: `syncMenuStatusOnIngredientChange = onDocumentWritten("ingredients/{ingredientId}")` recalcula los platos cuyo `recipe` usa el insumo cambiado, con `deriveMenuItemStatus()` en `domain.ts`. Compila ✅. Runtime cambiado a `nodejs22` (Node 20 retirado el 2026-10-30). El deploy estuvo bloqueado por IAM (primero el service agent de Functions y luego el de Eventarc); resuelto en la ronda 3: Function `ACTIVE` y trigger verificado.
+- Cloud Functions: `syncMenuStatusOnIngredientChange = onDocumentWritten("ingredients/{ingredientId}")` recalcula los platos cuyo `recipe` usa el ingrediente cambiado, con `deriveMenuItemStatus()` en `domain.ts`. Compila ✅. Runtime cambiado a `nodejs22` (Node 20 retirado el 2026-10-30). El deploy estuvo bloqueado por IAM (primero el service agent de Functions y luego el de Eventarc); resuelto en la ronda 3: Function `ACTIVE` y trigger verificado.
 - Reconciliación equivalente ya activa en la web: `syncMenuStatusesFromStock()` en `web/src/lib/menu.ts`, invocada desde `PATCH /api/ingredients/[id]` y desde `PATCH /api/orders/[id]`. Cubre todos los cambios que pasan por la API web/app. Escrituras directas a Firestore requieren el trigger desplegado.
 - Inventario compartido: nuevos `GET /api/ingredients` y `PATCH/DELETE /api/ingredients/[id]`; `deleteDocument()` agregado a `lib/firebase/rest.ts`. La app hace push/pull de stocks con cola offline `rm_pending_ingredient_stocks_v1`, prioriza cambios pendientes y recalcula estados locales con `_recomputeMenuStatuses()`.
 - Unificación de IDs: la app usaba `cafe-huila` (receta 18 g / 180 ml) mientras web/Firestore usaban `cafe` (15 g / 200 ml). Seed, receta, migración persistida y test alineados a `cafe`. El backfill `firebase/scripts/backfill-menu-status.mjs --set cafe=0` dejó `ingredients/cafe.stock=0` y `item-cafe.status=unavailable` (`statusReason=ingredients`, sin bloqueo manual).
@@ -299,7 +299,7 @@ ole.canViewRecipe (admin/cocinero). La receta estructurada y los pasos
   La app conserva «Entregado» como etiqueta interna.
 - App: «Menú» sale de la navegación principal; los admin lo abren desde «Más»
   con `MenuAdminScreen(showAppBar: true)`. Inventario muestra tres tarjetas
-  (Insumos/Stock bajo/Sin stock) y encabezado; Reportes usa 2×2 `StatCard`; el
+  (Ingredientes/Stock bajo/Sin stock) y encabezado; Reportes usa 2×2 `StatCard`; el
   detalle de pedido tiene «Cancelar pedido» con confirmación para cualquier rol
   en pedidos activos. «Más» quedó después exclusivo del admin (ver ronda 5).
 - Los pedidos creados en la app son locales; su reposición se sincroniza con la
@@ -317,7 +317,7 @@ ole.canViewRecipe (admin/cocinero). La receta estructurada y los pasos
 - Sin commit/push y sin despliegue de Netlify.
 
 ### Filtros, accesos rápidos, «Más», ventas y usuarios (2026-11-24, ronda 5)
-- `InventoryScreen` usa `_InventoryFilter { all, low, out }`. «Insumos» fuerza
+- `InventoryScreen` usa `_InventoryFilter { all, low, out }`. «Ingredientes» fuerza
   `all`; «Stock bajo» alterna `low` con `all` y filtra por `Ingredient.isLow`
   (`stock <= minStock`, incluye stock cero); «Sin stock» alterna `out` con `all`
   y filtra por `stock <= 0`. El encabezado refleja el filtro activo.
@@ -389,14 +389,14 @@ ole.canViewRecipe (admin/cocinero). La receta estructurada y los pasos
 - Tests: `widget_test.dart` ya no espera el texto de ventas y verifica `2/10`, 4 destinos de barra para admin y la apertura de Mesas desde la tarjeta.
 
 ### Inventario en tiempo real bidireccional (2026-11-24, ronda 8)
-- Síntoma: la app bajaba el `stock` de `/api/ingredients` cada 12 s, pero el KPI «con stock bajo» no coincidía con la web porque `pullServerIngredients()` solo actualizaba `stock`; ignoraba `minStock`, `name`, `unit` y los insumos borrados en Firestore.
-- `mergeServerIngredients()` (en `repository.dart`, `@visibleForTesting`) reconcilia el inventario local con el feed de la web: aplica stock/mínimo/nombre/unidad, respeta los ids con patch pendiente (offline-first), conserva el `cost` local y quita los insumos que ya no existen en el servidor. La descarga se aborta si la API responde `configured: false`.
-- La cola `rm_pending_ingredient_stocks_v1` pasa de `id -> stock` a `id -> {name, unit, stock, minStock}`; el lector migra el formato antiguo. Así, editar un insumo en la APK sube también nombre, unidad y stock mínimo (`PATCH /api/ingredients/{id}` ya los acepta). El `cost` sigue siendo local porque la web no lo publica.
+- Síntoma: la app bajaba el `stock` de `/api/ingredients` cada 12 s, pero el KPI «con stock bajo» no coincidía con la web porque `pullServerIngredients()` solo actualizaba `stock`; ignoraba `minStock`, `name`, `unit` y los ingredientes borrados en Firestore.
+- `mergeServerIngredients()` (en `repository.dart`, `@visibleForTesting`) reconcilia el inventario local con el feed de la web: aplica stock/mínimo/nombre/unidad, respeta los ids con patch pendiente (offline-first), conserva el `cost` local y quita los ingredientes que ya no existen en el servidor. La descarga se aborta si la API responde `configured: false`.
+- La cola `rm_pending_ingredient_stocks_v1` pasa de `id -> stock` a `id -> {name, unit, stock, minStock}`; el lector migra el formato antiguo. Así, editar un ingrediente en la APK sube también nombre, unidad y stock mínimo (`PATCH /api/ingredients/{id}` ya los acepta). El `cost` sigue siendo local porque la web no lo publica.
 - `_onConnectivityChanged()` dispara `_pullWebCatalogState()` al volver a estar online; `RefreshIndicator` del Inicio usa `refreshAll()` (pedidos + catálogo + clientes + visitas).
 - Tests nuevos para la fusión (`mergeServerIngredients`): aplica valores de la web, conserva `cost`, respeta pendientes y elimina borrados remotos. `flutter analyze` ✅ y `flutter test` ✅ 36 tests.
 
 ### Guard del pull de ingredientes (2026-11-24, ronda 8)
-- Síntoma corregido: los descuentos de insumos no aparecían en la APK hasta reiniciar, aunque los estados de platos sí se actualizaban. `pullServerIngredients()` activaba `_pullingServerIngredients` y nunca lo liberaba en el `finally` (solo cerraba el cliente). El primer pull del arranque dejaba el guard en `true`; los sondeos de 12 s y `refreshAll()` salían por el early-return. `pullServerMenuStatus()` y `pullServerOrders()` sí resetean sus guards, por eso los platos seguían funcionando.
+- Síntoma corregido: los descuentos de ingredientes no aparecían en la APK hasta reiniciar, aunque los estados de platos sí se actualizaban. `pullServerIngredients()` activaba `_pullingServerIngredients` y nunca lo liberaba en el `finally` (solo cerraba el cliente). El primer pull del arranque dejaba el guard en `true`; los sondeos de 12 s y `refreshAll()` salían por el early-return. `pullServerMenuStatus()` y `pullServerOrders()` sí resetean sus guards, por eso los platos seguían funcionando.
 - Fix: `_pullingServerIngredients = false` en el `finally` de `pullServerIngredients()` (`app/lib/core/data/repository.dart`), con el mismo patrón que los otros pulls. No se cambió `mergeServerIngredients()` ni la cola `rm_pending_ingredient_stocks_v1`.
 - Test de regresión aislado en `app/test/repository_ingredient_pull_test.dart`: servidor HTTP local (sin `TestWidgetsFlutterBinding`, porque el binding intercepta `HttpClient` y devuelve 400) comprueba dos pulls consecutivos y la recuperación tras un 500. Verificado que falla sin el fix y pasa con él. `flutter test` ✅ 37 tests; `flutter analyze --no-fatal-infos` ✅.
 - Verificación en `a791bc16`: PATCH `carne-res` `2560 → 2000 → 1500 → 2560`, reflejado en ≤15 s sin reinicio; pedido web `98z5XJCWGFJhINas5T4c` avanzado a `preparing` descontó `2560 → 2480` y la APK lo mostró en ≤15 s. APK release recompilada con `WEB_API_URL=http://localhost:3001`; `adb reverse` activo.
@@ -406,17 +406,17 @@ ole.canViewRecipe (admin/cocinero). La receta estructurada y los pasos
 - Síntoma reportado: cancelar un pedido web no devolvía los ingredientes (`RM-20261125-BRUI`, 1 × patacones; descuento a las `00:22:05Z`, cancelación a las `00:22:37Z` sin cambio de stocks y con `inventoryDeducted=false`).
 - Causa 1: `updateOrder()` priorizaba la copia en memoria (`cached ?? (isFirestoreConfigured() ? await getOrderById(id) : null)`). Con Firestore configurado, un `inventoryDeducted` viejo en `demoOrders()` hacía que la rama de reposición nunca corriera. Fix: con Firestore configurado, siempre `await getOrderById(id)` (lectura fresca vía `getDocument`, que ya cae al caché local si falla); sin Firestore se mantiene `demoOrders().get(id)`.
 - Causa 2: `loadIngredientStocks()` usaba el `revalidate = 60` por defecto de `listDocuments()`. Fix: pasar explícitamente `0` como tercer argumento, igual que ya hacen `menu.ts` y `getInsufficientItems`.
-- Test de regresión en `web/src/lib/__tests__/orders.test.ts`: pedido creado en modo demo con flag `false`, `getDocument` devolviendo `true`, cancelar → verifica `setDocument("ingredients", "maiz-blanco", {stock: before})`, flag limpio y que ninguna lectura de insumos use 2 argumentos. Verificado que falla sin el fix. Web: `typecheck` ✅, **51 tests** ✅, `build` ✅.
+- Test de regresión en `web/src/lib/__tests__/orders.test.ts`: pedido creado en modo demo con flag `false`, `getDocument` devolviendo `true`, cancelar → verifica `setDocument("ingredients", "maiz-blanco", {stock: before})`, flag limpio y que ninguna lectura de ingredientes use 2 argumentos. Verificado que falla sin el fix. Web: `typecheck` ✅, **51 tests** ✅, `build` ✅.
 - E2E: pedido `WlnJ2Z3d6WxZGLQNx01t` (1 × arepa) `5000/1000/800 → preparing 4900/940/790 → cancelled 5000/1000/800`; la APK mostró la reposición en ≤16 s. El primer intento falló (`5100`) porque el puerto 3001 seguía sirviendo el build anterior con `next start`: **hay que reiniciar el proceso tras `npm run build`**, no basta con recompilar.
 - Compensación manual del pedido reportado: `platano-verde 0→1`, `queso-campesino 720→760`, `tomate 1080→1120`, `cebolla 1310→1340`. Datos QA finales: `carne-res=2560`, `maiz-blanco=2300`, `mantequilla=805`, `vainilla=195`.
 - Sin commit/push y sin despliegue de Netlify.
 
-### Diálogo de insumos agotados en el Menú admin (2026-11-25, ronda 10)
-- El `Switch.adaptive` de `menu_admin_screen.dart` ya no se deshabilita cuando el plato está agotado por insumos. Si se intenta activar (`value == true && outByIngredients`), se llama a `_explainOutOfStock()` en vez de `toggleAvailability()`; el plato no cambia de estado.
-- `IngredientShortage` (`core/models/ingredient.dart`) guarda el insumo y la cantidad que exige una porción. `RestaurantRepository.outOfStockIngredientsFor(MenuItem)` (`core/data/repository.dart`) devuelve todas las líneas de receta con `stock + 0.0001 < quantity`, usando el mismo criterio que `_preparableServings()`; por eso explica exactamente por qué aparece «Agotado (sin insumos)».
-- El `AlertDialog` indica «No se puede poner disponible», lista nombre, stock real y cantidad necesaria de cada insumo, y ofrece «Cancelar» o «Ir a ingredientes». El botón hace `Navigator.pop(true)` y abre `InventoryScreen(showAppBar: true)`, igual que los accesos desde Inicio/Más.
+### Diálogo de ingredientes agotados en el Menú admin (2026-11-25, ronda 10)
+- El `Switch.adaptive` de `menu_admin_screen.dart` ya no se deshabilita cuando el plato está agotado por ingredientes. Si se intenta activar (`value == true && outByIngredients`), se llama a `_explainOutOfStock()` en vez de `toggleAvailability()`; el plato no cambia de estado.
+- `IngredientShortage` (`core/models/ingredient.dart`) guarda el ingrediente y la cantidad que exige una porción. `RestaurantRepository.outOfStockIngredientsFor(MenuItem)` (`core/data/repository.dart`) devuelve todas las líneas de receta con `stock + 0.0001 < quantity`, usando el mismo criterio que `_preparableServings()`; por eso explica exactamente por qué aparece «Agotado (sin ingredientes)».
+- El `AlertDialog` indica «No se puede poner disponible», lista nombre, stock real y cantidad necesaria de cada ingrediente, y ofrece «Cancelar» o «Ir a ingredientes». El botón hace `Navigator.pop(true)` y abre `InventoryScreen(showAppBar: true)`, igual que los accesos desde Inicio/Más.
 - Tests: uno de repositorio (dos faltantes a la vez) y uno de widget (switch → diálogo → Inventario, sin cambio de `manualUnavailable`). El test de widget se bombea con `MenuAdminScreen` dentro de `MaterialApp` + `ChangeNotifierProvider`: desde `AppShell`/`IndexedStack` aparecía un conflicto de `Hero` del `FloatingActionButton` al hacer push. `flutter test` ✅ 39 tests; `flutter analyze --no-fatal-infos` ✅.
-- APK release recompilada con `WEB_API_URL=http://localhost:3001`, instalada y verificada en `a791bc16` (hubo que reconectar el teléfono y rehacer `adb reverse tcp:3001 tcp:3001`). Al tocar el switch de «Cazuela de mariscos» apareció el diálogo con Camaron (0/100), Calamar (0/80) y Pescado (0/120); «Ir a ingredientes» abrió Inventario con esos 3 insumos sin stock; «Cancelar» dejó el plato como `Agotado (sin insumos)`.
+- APK release recompilada con `WEB_API_URL=http://localhost:3001`, instalada y verificada en `a791bc16` (hubo que reconectar el teléfono y rehacer `adb reverse tcp:3001 tcp:3001`). Al tocar el switch de «Cazuela de mariscos» apareció el diálogo con Camaron (0/100), Calamar (0/80) y Pescado (0/120); «Ir a ingredientes» abrió Inventario con esos 3 ingredientes sin stock; «Cancelar» dejó el plato como `Agotado (sin ingredientes)`.
 - Sin commit/push y sin despliegue de Netlify.
 
 ### Reportes largos, cobrador y cierre de caja (2026-11-24, ronda 11)
@@ -691,7 +691,7 @@ ole.canViewRecipe (admin/cocinero). La receta estructurada y los pasos
 - **Surtido:** `_IngredientTile` muestra `FilledButton.tonalIcon` «Surtir» solo
   si `role.canManageMenu`. `_openRestock()` pasa por `_RestockDialog`
   (decimales con `.`/`,`, error si ≤ 0, vista previa del nuevo stock) y llama a
-  `adjustIngredientStock()`, que **suma** al stock, encola el PATCH de insumo,
+  `adjustIngredientStock()`, que **suma** al stock, encola el PATCH de ingrediente,
   recalcula estados de menú y muestra SnackBar con el nuevo `stockLabel`.
 - **Tests:** nuevos `app/test/inventory_screen_test.dart` (suma 250 g a
   `masa-maiz`, validación y rol mesero sin botón) y
@@ -707,7 +707,7 @@ ole.canViewRecipe (admin/cocinero). La receta estructurada y los pasos
 ### Ajustes finales de UI y commit (2026-11-25, ronda 20)
 - **Petición del usuario:** revertir el tema experimental (no gustó), quitar
   «Pedidos hoy» del inicio del administrador, hacer visible el surtido en la
-  ficha del insumo, eliminar mensajes al programador en APK/web, hacer commit y
+  ficha del ingrediente, eliminar mensajes al programador en APK/web, hacer commit y
   push, y distinguir los pedidos de origen web de los hechos por meseros.
 - **Tema:** se restauró `AppTheme` a `brand #EF6408`, `brandDark #C64B09`,
   `ink #1C1917`, `canvas #FAF8F5`, `success #059669`, `warning #D97706` y
@@ -792,7 +792,7 @@ ole.canViewRecipe (admin/cocinero). La receta estructurada y los pasos
   `users`, `inventoryLosses`, `webVisits` y `tables`. No hay colecciones raíz
   operativas. helper central `tenantPath()` en `web/src/lib/firebase/rest.ts`.
 - **Siembra:** 230 documentos (verificación por tenant: manía 4/7/42/10/10,
-  fuego 4/12/43/1/0, verde 4/10/43/1/0 para categorías/platos/insumos/turnos/
+  fuego 4/12/43/1/0, verde 4/10/43/1/0 para categorías/platos/ingredientes/turnos/
   clientes; 10 mesas y 1 usuario admin por tenant). Las URLs de logo/banner
   borradas se dejaron vacías para no dejar enlaces rotos. UID admin
   `Y72Vea5qAFcdW6AgBqBy0dSfyH92` (`castellanoseloy@gmail.com`, rol `admin`).
@@ -810,7 +810,7 @@ ole.canViewRecipe (admin/cocinero). La receta estructurada y los pasos
   ruta plana `restaurant/config` → 403.
 - **Checks finales:** web `typecheck` ✅, **107 tests** ✅ y `build` ✅ (sin
   warnings de Firestore 403); Flutter `analyze` ✅ y **96 tests** ✅. En vivo en
-  `:3001`: config/menú/insumos/turnos/clientes/visitas/pedidos de los 3 tenants
+  `:3001`: config/menú/ingredientes/turnos/clientes/visitas/pedidos de los 3 tenants
   responden 200 con el `tenantId` correcto; config y menú declaran
   `source=firestore` y el resto `configured=true` con los conteos sembrados
   (mania 4/7/42/10/10, fuego 4/12/43/1/0, verde 4/10/43/1/0); resolución por
@@ -894,7 +894,7 @@ ole.canViewRecipe (admin/cocinero). La receta estructurada y los pasos
   iniciada. El servidor `next start -p 3001` se reinició durante la sesión;
   al final quedó en escucha el pid 10624 con `/api/health` 200.
 
-### Functions multi-tenant, insumos ausentes y cierre QA (2026-11-26)
+### Functions multi-tenant, ingredientes ausentes y cierre QA (2026-11-26)
 - **Decisión del usuario:** no descontar inventario al confirmar. El descuento
   sigue ocurriendo al pasar de `pending` a un estado superior (`preparing` en la
   prueba). Se revisaron y desplegaron las Functions para que trabajen con
@@ -908,16 +908,16 @@ ole.canViewRecipe (admin/cocinero). La receta estructurada y los pasos
   `tenants/{tenantId}/orders/{orderId}`. Deploy final: **6 Functions Deployed,
   0 Errors**; el primer intento sin `--debug` falló con `Cannot determine backend
   specification. Timeout after 10000` y el retry con `--debug` terminó bien.
-- **Regla crítica:** un insumo de receta sin documento equivale a stock `0` y
+- **Regla crítica:** un ingrediente de receta sin documento equivale a stock `0` y
   plato agotado en web, APK y Functions (`computeMaxServings`); nunca se ignora
   para dejar pedidos ilimitados.
-- **Fix de alta de insumo:** `PATCH /api/ingredients/[id]` usaba
+- **Fix de alta de ingrediente:** `PATCH /api/ingredients/[id]` usaba
   `createDocument` y generaba un ID aleatorio, así que las recetas no
-  encontraban el insumo. Ahora usa
+  encontraban el ingrediente. Ahora usa
   `setDocument(tenantPath(tenantId, "ingredients"), documentId, ...)` y se
   añadió `web/src/app/api/ingredients/[id]/__tests__/route.test.ts`. Se borró
   el documento espurio `adrxhCHsTiAuP6uRg46K` y se recreó `cafe` con ID
-  `cafe` y stock `2000`; `mania` quedó con 43 insumos y 5 platos.
+  `cafe` y stock `2000`; `mania` quedó con 43 ingredientes y 5 platos.
 - **QA en vivo:** `pollo3` → 409 con `available: 2`; `cafe20` → 200. El pedido
   `RM-20261126-LXON` (`5hbMsg7yDxfo7AiDEGw4`) nació `pending` con
   `inventoryDeducted=false`; al pasar a `preparing` descontó pechuga
@@ -995,7 +995,7 @@ ole.canViewRecipe (admin/cocinero). La receta estructurada y los pasos
 ### Puesta en producción y cierre final (2026-11-26)
 - **Firebase real desplegado:** `restaurante-mania-e47a0`, base `(default)`, tenant `mania`. Comando final `firebase deploy --only "functions,storage,firestore:rules,firestore:indexes" --project restaurante-mania-e47a0`: reglas y Storage releaseados, índices publicados y 6 Functions activas (sin cambios de código). En PowerShell `--only` debe ir entre comillas: sin ellas solo se despliega el primer target. El primer intento agotó el timeout de descubrimiento del CLI (10 s) porque en frío `lib/index.js` tardó 46 s en cargar en Windows; con caché caliente tarda 1,5 s y el deploy terminó OK.
 - **Catálogo real en la APK:** además del estado, ahora se descargan el menú completo y las categorías (`pullServerMenuCatalog()` y `pullServerCategories()` desde `/api/menu` y `/api/menu/categories`). `FirestoreTransport` mapea ambas rutas a las colecciones `menuItems`/`categories`; los toggles pendientes offline se conservan al reemplazar el catálogo. Antes solo se sincronizaba `available/unavailable` y los platos seguían siendo semilla local; el dispositivo mostraba 13 platos y ahora muestra **7 platos reales**.
-- **APK de producción verificada:** release de 61,6 MB compilada con `DIRECT_FIRESTORE=true`, `FIREBASE_WEB_API_KEY=AIzaSyBycOm9eJ1KlhTXwxUcaGx2ZZwvfE5TJns` y `FIREBASE_PROJECT_ID=restaurante-mania-e47a0`, instalada en `a791bc16`. Sesión real `castellanoseloy@gmail.com` (admin) «En línea»: 43 insumos, 7 platos, 7 cuentas, pedidos web (`RM-20261126-OZH5`, `RM-20261126-RKCZ`), clientes, turnos y configuración desde Firestore. El pedido QA local `RM-20261126-8816` no existe en Firestore ni aparece en la APK (búsqueda → 0).
+- **APK de producción verificada:** release de 61,6 MB compilada con `DIRECT_FIRESTORE=true`, `FIREBASE_WEB_API_KEY=AIzaSyBycOm9eJ1KlhTXwxUcaGx2ZZwvfE5TJns` y `FIREBASE_PROJECT_ID=restaurante-mania-e47a0`, instalada en `a791bc16`. Sesión real `castellanoseloy@gmail.com` (admin) «En línea»: 43 ingredientes, 7 platos, 7 cuentas, pedidos web (`RM-20261126-OZH5`, `RM-20261126-RKCZ`), clientes, turnos y configuración desde Firestore. El pedido QA local `RM-20261126-8816` no existe en Firestore ni aparece en la APK (búsqueda → 0).
 - **Conteos reales en `tenants/mania`:** users 6 (7 tras la fusión local), orders 5, ingredients 43, menuItems 7, categories 4, cashShifts 10, webVisits 1, customers 10, tables 10.
 - **Checks finales:** web `typecheck` ✅, **125 tests** ✅ y `build` ✅; Flutter `analyze` ✅ (**No issues found**) y **108 tests** ✅. `firebase functions:list` confirma 6 functions activas.
 - **Netlify:** fuera de alcance por decisión del usuario (sin login/dominio real). Se deja todo listo para publicar; `NEXT_PUBLIC_SITE_URL=http://localhost:3001` sigue pendiente del dominio definitivo.
@@ -1032,7 +1032,7 @@ ole.canViewRecipe (admin/cocinero). La receta estructurada y los pasos
 - **Pendiente de producción:** reglas Firestore/Storage temporales abiertas (`allow read, write: if true`, wildcard) deben revertirse antes de producción final; `NEXT_PUBLIC_SITE_URL` sigue pendiente del dominio real. Cambios aún sin commit.
 
 ## 2026-11-27 - Plantilla genérica, fix de documentos parciales y verificación final
-- **Plantilla genérica aprobada:** «Español (genérico Latino)», platillos nuevos, slogans/hero/CTA y textos IA generales; sin ciudad/país/platos típicos. Web: `web/src/lib/generic-template.ts` + `restaurant-config.ts`/`menu.ts`/`demo-store.ts`/`tenants.ts`; APK: `SeedData.generic*`, `RestaurantAppearance.generic` y `seed_data.dart`. IDs compartidos: categoría `cat-generales`, platos `item-plato-del-dia` y `item-ensalada-fresca`, 4 insumos, preset `tierra`, contactos placeholder `+00`/`USD`.
+- **Plantilla genérica aprobada:** «Español (genérico Latino)», platillos nuevos, slogans/hero/CTA y textos IA generales; sin ciudad/país/platos típicos. Web: `web/src/lib/generic-template.ts` + `restaurant-config.ts`/`menu.ts`/`demo-store.ts`/`tenants.ts`; APK: `SeedData.generic*`, `RestaurantAppearance.generic` y `seed_data.dart`. IDs compartidos: categoría `cat-generales`, platos `item-plato-del-dia` y `item-ensalada-fresca`, 4 ingredientes, preset `tierra`, contactos placeholder `+00`/`USD`.
 - **Regla de tenant dinámico:** un tenant nuevo sin configuración usa la plantilla; si ya tiene `tenants/{id}/restaurant/config` con nombre propio (caso histórico `taquitos-mexicanos`) conserva su catálogo. En la APK el probe se hace en `RestaurantRepository.load` con `GET /api/restaurant/config` sin autorización (`useHistoricalSeed`/`useGenericSeed`); en la web lo decide `snapshot.configured` en `menu.ts`.
 - **Bug corregido:** la APK publicaba estados/favoritos de platos sembrados localmente aunque no existieran en Firestore, creando documentos parciales (`solo status/statusUpdatedAt/manualStatus/statusReason`) en `tenants/taquitos-mexicanos/menuItems`. Ahora `_serverMenuCatalogLoaded`/`_serverMenuCatalogIds` (poblados por `pullServerMenuCatalog`) bloquean `_flushPendingMenuStatuses` y `_flushPendingFeaturedItems`; el guard viaja en `_copyTenantStateFrom` para sobrevivir a `switchTenant`. Tests de regresión en `app/test/generic_template_test.dart` y `web/src/lib/__tests__/generic-template.test.ts`.
 - **Limpieza en producción:** se detuvo la APK, se borraron `item-plato-del-dia` e `item-ensalada-fresca` de `tenants/taquitos-mexicanos/menuItems` y se verificó `MENU_ITEMS_DOCS=0`; después de reinstalar y usar la app sigue en 0 (no se recraron).
@@ -1077,7 +1077,7 @@ ole.canViewRecipe (admin/cocinero). La receta estructurada y los pasos
 - **Estados de la app:** primer plano ✅; segundo plano (HOME con launcher activo) ✅; proceso matado con `am kill` ✅ (notificación visible con la app cerrada). Con `am force-stop` (acción de desarrollador, no de usuario) Android/MIUI retiene el mensaje y lo entrega al relanzar: `FLTFireMsgService` se inició y se publicó la alerta, pero el sistema la descartó por el ruido acumulado de las pruebas; en uso normal no aplica.
 - **Navegación al tocar:** al pulsar la alerta se abrió **Pedidos** del tenant `taquitos-mexicanos` con el filtro «Por cobrar» y el pedido correspondiente.
 - **Web:** servidor `next dev -p 3001` en `mode=firestore`. `/api/orders?tenant=taquitos-mexicanos` devuelve los 9 pedidos QA creados desde la web y el menú sigue en `source=demo` con 12 platos. `/api/menu?tenant=resturantedeejemplo` devuelve `featured: true` para `item-cafe-con-leche` y `item-ensalada-fresca` ✅ (el build anterior servía `false`).
-- **Limpieza QA:** se borraron el plato ficticio `qa-low-stock-item` y el turno `qa-shift-1`; `masa-maiz` volvió a `stock=5000`/`minStock=0`. Se conservan los 43 insumos sembrados en `taquitos-mexicanos` para que la web pueda seguir creando pedidos, y los pedidos QA como evidencia de las pruebas. Sin commit/push.
+- **Limpieza QA:** se borraron el plato ficticio `qa-low-stock-item` y el turno `qa-shift-1`; `masa-maiz` volvió a `stock=5000`/`minStock=0`. Se conservan los 43 ingredientes sembrados en `taquitos-mexicanos` para que la web pueda seguir creando pedidos, y los pedidos QA como evidencia de las pruebas. Sin commit/push.
 
 ## 2026-11-28 - Alertas avanzadas, mesas configuradas y zona horaria del dispositivo
 - **Push (Functions ✅ 8 functions desplegadas):** el emisor ya no recibe su propia alerta; la exclusión compara `updatedBy`/`lastChangedBy`/`closedBy`/`createdBy` con `doc.id`, `data.uid` y el email del usuario del tenant. `out_of_stock` es un evento independiente de `low_stock` y nunca se envían por el mismo cambio. Roles: `new_order` → admin/cajero/cocina; `order_ready` → admin/cajero/mesero; `low_stock`/`out_of_stock` → admin/cocina; `shift_closed` → admin/cajero.
@@ -1097,3 +1097,12 @@ ole.canViewRecipe (admin/cocinero). La receta estructurada y los pasos
 - **Rama:** `feature/web-rutas-amigables` (creada desde `feature/app-reportes-cierre-caja`). Commit `18deab9` pusheado; este apunte y los cambios previos de MEMORY se incluyen.
 - **Corrección posterior:** los enlaces de favoritos y categorías en `web/src/app/inicio/page.tsx` y el detalle de pedido en `AccountView.tsx` ahora usan `withTenant(..., tenantId)`; antes caían en el tenant Manía. El selector de `RestaurantPicker.tsx` y el enlace «Ir directo a Restaurante Manía» usan `<a>` (navegación completa) en vez de `<Link>`: los layouts no se vuelven a renderizar en transiciones cliente y, al venir de la portada neutra, no se montaba `CartProvider`, lo que mostraba «Algo salió mal».
 - **Verificación de la corrección:** `npm run typecheck` ✅, `npm test` ✅ (20 archivos / 136 tests) y `npm run build` ✅. Tras reiniciar `next start -p 3001`, `/menu/restaurante-fuego` renderiza fichas de plato `/menu/restaurante-fuego/menu/<slug>` (HTTP 200) y categorías `/menu/restaurante-fuego/menu#<slug>`; `/` renderiza los enlaces del selector como `<a href="/menu/restaurante-<id>">` y «Ir directo…» como `<a href="/menu">`.
+
+## 2026-11-28 - Fichas de administrador, «ingredientes» y dedupe de push
+- **Rama:** `feature/app-admin-terminologia-notificaciones` (creada desde `feature/app-default-mesa-color-picker`). Sin push.
+- **Terminología:** se sustituyó `insumo(s)` por `ingrediente(s)` en toda la APK, tests, web, Functions, scripts y documentación. No hubo migración de datos: Firestore ya usaba `ingredients`/`Ingredient`.
+- **Inicio admin:** el grid pasó de 6 a 8 `StatCard`. Se agregaron «Ingredientes» y «Menú», con subtítulo con el conteo (`N ingredientes registrados`, `N platos registrados`) y acceso directo a `InventoryScreen`/`MenuAdminScreen`. «Ventas hoy» ya abre `ReportsScreen(showAppBar: true)` en vez de un `AppTab.reports` inexistente para admin. Todas las tarjetas de los cuatro roles llevan `helpText`.
+- **Más:** se eliminaron «Inventario», «Menú» y «Acerca de». La pestaña sigue siendo solo de administradores en `AppShell` y ahora además tiene guardia en `MoreScreen`. Encabezado con la ayuda: al agregar ingredientes a la receta, el stock se descuenta del inventario al preparar pedidos. Los tiles restantes tienen tooltip.
+- **Ayudas:** nuevo `HelpHint` y `StatCard.helpText` en `core/widgets/common.dart`; ayudas en Inicio, Más, Inventario, editor de recetas, nuevo pedido, Pedidos, Reportes y CRM, con `Semantics`/`Tooltip`.
+- **Push duplicado:** causa probable confirmada por código: FCM y el `showLocal()` del polling de 12 s embocaban en `_show()` con `eventId` distinto (el local llevaba `microsecondsSinceEpoch`) y el dedupe era solo en memoria por isolate. `notification_service.dart` ahora usa clave canónica `tipo:tenant:id` (`dedupeKey`), persistencia `rm_notification_events_v1` con TTL de 10 min compartida entre isolates, `eventId` local estable (`…:local`) y `setForegroundNotificationPresentationOptions(alert:false, sound:false)`. En Functions, `eventMarker()` prefiere campos de dominio (`createdAt`/`updatedAt`/`closedAt`) sobre `updateTime` para no reenviar por reescrituras; **este cambio requiere deploy de Functions** (no desplegado en esta ronda).
+- **Verificación:** `dart analyze` sin errores (7 infos preexistentes); `flutter test` 128/128 ✅ (incluye `notification_dedupe_test.dart`); `functions npm run build` ✅; `web npm run typecheck` ✅. APK release 62,9 MB compilada con `DIRECT_FIRESTORE=true`, `FIREBASE_PROJECT_ID=restaurante-mania-e47a0` y la API key pública; `adb install -r` ✅ y arranque ✅ en `a791bc16` (`com.softwaremania.restaurantemania`), sin `FATAL EXCEPTION`. Persiste un `FlutterSecureStorage: Could not decrypt key` no fatal del dispositivo QA.
