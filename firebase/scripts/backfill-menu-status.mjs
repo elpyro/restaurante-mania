@@ -6,7 +6,7 @@
  *   node firebase/scripts/backfill-menu-status.mjs --set cafe=0
  *   node firebase/scripts/backfill-menu-status.mjs --dry-run
  *
- * `--set id=stock` permite corregir un insumo antes de recalcular. Es
+ * `--set id=stock` permite corregir un ingrediente antes de recalcular. Es
  * idempotente y respeta los bloqueos manuales (`manualStatus: "unavailable"`).
  * Requiere firebase/service-account.json con rol `datastore.user`.
  */

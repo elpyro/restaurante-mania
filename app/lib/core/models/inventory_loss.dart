@@ -18,7 +18,7 @@ enum LossReason {
       );
 }
 
-/// Cantidad descartada de un insumo. `unit` guarda el símbolo de
+/// Cantidad descartada de un ingrediente. `unit` guarda el símbolo de
 /// [IngredientUnit] para que la web muestre la misma unidad que la APK.
 class LossLine {
   const LossLine({

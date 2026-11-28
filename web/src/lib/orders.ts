@@ -395,7 +395,7 @@ async function loadIngredientStocks(
 type StockLine = Pick<OrderInputItem, "menuItemId" | "quantity">;
 type StockUpdate = { id: string; stock: number };
 
-/** Estado a partir del cual el pedido ya consume insumos (pendiente no consume). */
+/** Estado a partir del cual el pedido ya consume ingredientes (pendiente no consume). */
 function isDeductibleStatus(status: OrderStatus): boolean {
   return (
     status !== "pending" &&
@@ -446,7 +446,7 @@ async function applyStockUpdates(
   }
 }
 
-/** Descuenta los insumos cuando el pedido avanza más allá de `pending`. */
+/** Descuenta los ingredientes cuando el pedido avanza más allá de `pending`. */
 async function deductStockForItems(
   items: StockLine[],
   menuById: Map<string, MenuItem>,
@@ -466,7 +466,7 @@ async function deductStockForItems(
   return updates;
 }
 
-/** Repone los insumos al cancelar un pedido que ya había descontado. */
+/** Repone los ingredientes al cancelar un pedido que ya había descontado. */
 async function restoreStockForItems(
   items: StockLine[],
   menuById: Map<string, MenuItem>,
@@ -509,7 +509,7 @@ export async function getInsufficientItems(
     }
   }
 
-  // Un insumo de la receta sin documento de stock está agotado, no ilimitado.
+  // Un ingrediente de la receta sin documento de stock está agotado, no ilimitado.
   const overStock = [...consumption.entries()].filter(([ingredientId, required]) => {
     const stock = stocks.get(ingredientId) ?? 0;
     return required > stock + 0.0001;
@@ -626,7 +626,7 @@ export async function createOrder(
 
   if (errors.length > 0) throw new OrderValidationError(errors, insufficientItems);
 
-  // Un pedido recién creado queda en `pending` y aún no consume insumos.
+  // Un pedido recién creado queda en `pending` y aún no consume ingredientes.
   // El descuento ocurre al avanzar a un estado superior (ver `updateOrder`).
   const totals = cartTotals(orderItems);
   const now = new Date();
@@ -821,7 +821,7 @@ export async function updateOrder(
   }
   if (patch.updatedByName?.trim()) next.updatedByName = patch.updatedByName.trim();
 
-  // `pending` no descuenta insumos. El descuento se hace una sola vez al
+  // `pending` no descuenta ingredientes. El descuento se hace una sola vez al
   // avanzar a cualquier estado superior y se repone al cancelar/reabrir.
   if (patch.status) {
     const { items: menuItems } = await getMenu(tenantId);

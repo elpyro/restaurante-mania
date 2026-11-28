@@ -10,13 +10,13 @@ const recipe = [
 ];
 
 describe("disponibilidad derivada del stock (Cloud Functions)", () => {
-  it("calcula el máximo de porciones por el insumo limitante", () => {
+  it("calcula el máximo de porciones por el ingrediente limitante", () => {
     expect(
       computeMaxServings(recipe, new Map([["cafe", 2000], ["agua", 20000]])),
     ).toBe(100);
   });
 
-  it("marca unavailable cuando un insumo está a cero", () => {
+  it("marca unavailable cuando un ingrediente está a cero", () => {
     const result = deriveMenuItemStatus(
       recipe,
       new Map([["cafe", 0], ["agua", 20000]]),
@@ -40,7 +40,7 @@ describe("disponibilidad derivada del stock (Cloud Functions)", () => {
     ).toBe("unavailable");
   });
 
-  it("trata insumos sin documento de stock como agotados", () => {
+  it("trata ingredientes sin documento de stock como agotados", () => {
     expect(computeMaxServings(recipe, new Map())).toBe(0);
     expect(
       deriveMenuItemStatus(recipe, new Map([["agua", 20000]])),

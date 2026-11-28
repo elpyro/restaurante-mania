@@ -65,7 +65,7 @@ flutter build apk --release
 
 APK resultante: `app/build/app/outputs/flutter-apk/app-release.apk`.
 
-En Inventario, cada insumo tiene un botón **Surtir**: abre un diálogo donde se
+En Inventario, cada ingrediente tiene un botón **Surtir**: abre un diálogo donde se
 escribe la cantidad a agregar (acepta decimales con `.` o `,`), muestra el
 nuevo stock esperado y, al confirmar, **suma** al stock existente mediante
 `adjustIngredientStock()` (respeta la cola offline y recalcula el estado de los

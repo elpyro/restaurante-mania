@@ -17,7 +17,7 @@ enum IngredientUnit {
       );
 }
 
-/// Insumo del inventario. Se descuenta automáticamente cuando un pedido
+/// Ingrediente del inventario. Se descuenta automáticamente cuando un pedido
 /// pasa a preparación, según la receta de cada plato.
 class Ingredient {
   const Ingredient({
@@ -92,7 +92,7 @@ class Ingredient {
       );
 }
 
-/// Línea de receta: cuánto insumo consume una porción del plato.
+/// Línea de receta: cuánto ingrediente consume una porción del plato.
 class RecipeIngredient {
   const RecipeIngredient({
     required this.ingredientId,
@@ -120,8 +120,8 @@ class RecipeIngredient {
       );
 }
 
-/// Insumo de una receta que no alcanza para preparar una porción.
-/// Explica por qué un plato aparece como «Agotado (sin insumos)».
+/// Ingrediente de una receta que no alcanza para preparar una porción.
+/// Explica por qué un plato aparece como «Agotado (sin ingredientes)».
 class IngredientShortage {
   const IngredientShortage({
     required this.ingredient,

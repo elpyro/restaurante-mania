@@ -18,8 +18,8 @@ class NotificationsScreen extends StatelessWidget {
   static const _descriptions = {
     AppNotificationType.newOrder: 'Pedidos nuevos de la web y del POS.',
     AppNotificationType.orderReady: 'Cuando un pedido queda listo para entregar.',
-    AppNotificationType.lowStock: 'Insumos que bajan de su stock mínimo.',
-    AppNotificationType.outOfStock: 'Insumos agotados (stock en cero).',
+    AppNotificationType.lowStock: 'Ingredientes que bajan de su stock mínimo.',
+    AppNotificationType.outOfStock: 'Ingredientes agotados (stock en cero).',
     AppNotificationType.shiftClosed: 'Cierre de caja y del turno.',
   };
 

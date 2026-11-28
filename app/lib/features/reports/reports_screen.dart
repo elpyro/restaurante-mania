@@ -302,6 +302,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   icon: Icons.payments_outlined,
                   accent: AppTheme.success,
                   subtitle: '${scoped.length} pedidos · Ver detalle',
+                  helpText: 'Toca para ver el detalle de cada pedido cobrado.',
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => SalesDetailScreen(orders: scoped),
@@ -316,6 +317,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   value: formatCop(average),
                   icon: Icons.trending_up_rounded,
                   accent: const Color(0xFF2563EB),
+                  helpText: 'Promedio por pedido cobrado en el rango elegido.',
                 ),
               ),
             ],
@@ -328,6 +330,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   label: 'Productos vendidos',
                   value: '$itemsSold',
                   icon: Icons.inventory_2_outlined,
+                  helpText: 'Unidades vendidas, no pedidos.',
                 ),
               ),
               const SizedBox(width: 10),
@@ -337,6 +340,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   value: formatCop(repository.pendingPayments),
                   icon: Icons.account_balance_wallet_outlined,
                   accent: AppTheme.warning,
+                  helpText: 'Pedidos entregados que todavía no se han cobrado.',
                 ),
               ),
             ],

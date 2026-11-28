@@ -49,7 +49,7 @@ export interface AvailabilityResult {
   maxServings: number | null;
 }
 
-/** Máximo de porciones preparables según la receta y el stock de insumos. */
+/** Máximo de porciones preparables según la receta y el stock de ingredientes. */
 export function computeMaxServings(
   recipe: RecipeLine[],
   stocks: Map<string, number>,
@@ -68,7 +68,7 @@ export function computeMaxServings(
         ? line.quantity
         : 0;
     if (quantity <= 0) continue;
-    // Un insumo de la receta sin documento de stock se considera agotado.
+    // Un ingrediente de la receta sin documento de stock se considera agotado.
     // Ignorarlo dejaría el plato ilimitado y permitiría pedir más de lo que
     // realmente se puede preparar.
     const stock = stocks.get(line.ingredientId) ?? 0;

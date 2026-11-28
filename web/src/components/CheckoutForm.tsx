@@ -707,7 +707,7 @@ export function CheckoutForm() {
               id="stock-alert-title"
               className="mt-3 font-display text-xl font-bold text-ink"
             >
-              No hay suficientes insumos
+              No hay suficientes ingredientes
             </h2>
             <p id="stock-alert-desc" className="mt-2 text-sm text-ink-soft">
               Ajustamos tu carrito a la cantidad que sí se puede preparar. Revisa

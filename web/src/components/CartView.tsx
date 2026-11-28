@@ -83,7 +83,7 @@ export function CartView() {
                 onChange={(quantity) => setQuantity(line.menuItemId, quantity)}
               />
               {typeof line.maxServings === "number" && line.quantity >= line.maxServings ? (
-                <p className="text-[11px] font-medium text-brand-strong">Máx. por insumos</p>
+                <p className="text-[11px] font-medium text-brand-strong">Máx. por ingredientes</p>
               ) : null}
               <p className="text-sm font-bold text-ink">
                 {formatCOP(line.price * line.quantity)}

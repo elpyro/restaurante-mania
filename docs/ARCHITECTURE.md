@@ -225,14 +225,14 @@ lib/
 
 ### Pestañas por rol
 
-| Rol | Dashboard | Pedidos | Mesas | Menú | Reportes | Más |
+| Rol | Inicio | Pedidos | Mesas | CRM | Reportes | Más |
 |---|---|---|---|---|---|---|
-| Administrador | ✅ | ✅ | — * | ✅ | ✅ | ✅ |
-| Cajero | ✅ | ✅ | ✅ | — | ✅ | ✅ |
-| Mesero | ✅ | ✅ | ✅ | — | — | ✅ |
-| Cocinero | ✅ | ✅ | — | — | — | ✅ |
+| Administrador | ✅ | ✅ | ✅ | ✅ | — * | ✅ |
+| Cajero | ✅ | ✅ | ✅ | — | ✅ | — |
+| Mesero | ✅ | ✅ | ✅ | — | — | — |
+| Cocinero | ✅ | ✅ | — | — | — | — |
 
-\* El administrador abre **Mesas** desde la tarjeta «Mesas ocupadas» del Inicio; el destino sigue en el `IndexedStack`, pero no aparece en la `NavigationBar`.
+\* El administrador abre **Reportes** desde la tarjeta «Ventas hoy» del Inicio o desde **Más → Reportes de ventas**. **Ingredientes** y **Menú** son tarjetas del Inicio; ya no aparecen en **Más**, igual que **Acerca de**. La pestaña **Más** solo existe para administradores y `MoreScreen` tiene una guardia adicional por rol.
 
 ### Reglas de negocio en la app
 
@@ -278,7 +278,7 @@ total, status, paymentStatus ('pending'|'paid'|'refunded'),
 paymentMethod ('cash'|'card'|'nequi'|'daviplata'), notes, source
 ('web'|'app'), inventoryDeducted, createdBy, createdAt, updatedAt,
 lastChangedBy`. `inventoryDeducted` es el flag de idempotencia: `pending` no
-consume insumos; el primer estado superior a `pending` descuenta una sola vez
+consume ingredientes; el primer estado superior a `pending` descuenta una sola vez
 y `cancelled` repone y limpia el flag. Para pedidos `source: 'web'`, la web/Firestore
 es la única dueña del descuento: la app solo reenvía el estado y consulta el
 inventario actualizado; para pedidos `source: 'app'`, la app descuenta localmente
@@ -319,7 +319,7 @@ que un rol de otra instancia no habilite acciones en ésta.
 `src/domain.ts` contiene la lógica pura: `computeTotals`, `canTransition`,
 `ROLE_TRANSITIONS`, `nextStatus`, `computeMaxServings`, `dayKey`,
 `buildOrderCode` y validadores. No importa el SDK, por lo que es testeable en
-aislamiento. Un insumo de receta sin documento de stock cuenta como `0`: el
+aislamiento. Un ingrediente de receta sin documento de stock cuenta como `0`: el
 plato se marca agotado en web, APK y Functions, nunca ilimitado.
 
 ## 6. Matriz de Permisos por Rol
@@ -638,7 +638,7 @@ no listó dispositivo en la última pasada, así que no se reinstaló en `a791bc
 
 ### Surtido, pedidos web y limpieza de interfaz (ronda 20)
 
-- `InventoryScreen` añade **Surtir** en cada tarjeta de insumo. El diálogo valida
+- `InventoryScreen` añade **Surtir** en cada tarjeta de ingrediente. El diálogo valida
   cantidades > 0 (acepta coma decimal), muestra `Nuevo stock` en vivo y confirma
   con SnackBar; el rol debe tener `canManageMenu`.
 - El sumando usa `Repository.adjustIngredientStock(id, delta)`, por lo que el
@@ -676,7 +676,7 @@ una estructura limpia con los tres tenants en el mismo proyecto y base
 - **Borrado:** 211 documentos Firestore y 3 objetos Storage eliminados;
   `(ninguna)` colección raíz restante.
 - **Siembra:** 230 documentos bajo `tenants/{tenantId}/...`. Conteos
-  (categorías/platos/insumos/turnos/clientes): `mania` 4/7/42/10/10,
+  (categorías/platos/ingredientes/turnos/clientes): `mania` 4/7/42/10/10,
   `fuego` 4/12/43/1/0, `verde` 4/10/43/1/0; 10 mesas y 1 usuario admin por
   tenant (`Y72Vea5qAFcdW6AgBqBy0dSfyH92`, rol `admin`). Las URLs de logo/banner
   apuntaban a Storage borrado: se dejaron vacías para evitar enlaces rotos.
@@ -758,15 +758,15 @@ una estructura limpia con los tres tenants en el mismo proyecto y base
   de Firestore con `async/await`. Son la API de referencia; el flujo diario de
   web/APK usa sus propios endpoints/repositorio con el mismo contrato.
 - **Inventario:** el usuario confirmó que el descuento no debe ocurrir al
-  confirmar, sino al pasar de `pending` a un estado superior. Un insumo de
+  confirmar, sino al pasar de `pending` a un estado superior. Un ingrediente de
   receta sin documento se trata como stock `0` en `web/src/lib/orders.ts`,
   `web/src/lib/menu.ts`, `app/lib/core/data/repository.dart` y
   `firebase/functions/src/domain.ts`; el plato queda agotado, nunca ilimitado.
-- **ID canónico de insumos:** `PATCH /api/ingredients/[id]` pasó de
+- **ID canónico de ingredientes:** `PATCH /api/ingredients/[id]` pasó de
   `createDocument` a `setDocument(tenantPath(...), documentId, ...)`, con test
   de regresión en `web/src/app/api/ingredients/[id]/__tests__/route.test.ts`.
   Se eliminó el documento aleatorio `adrxhCHsTiAuP6uRg46K` y se recreó `cafe`
-  con stock `2000`; `mania` volvió a 43 insumos y 5 platos.
+  con stock `2000`; `mania` volvió a 43 ingredientes y 5 platos.
 - **Prueba end-to-end:** `pollo3` → 409 (`available: 2`) y `cafe20` → 200. El
   pedido QA `RM-20261126-LXON` se creó `pending` con
   `inventoryDeducted=false`; `preparing` descontó pechuga 400→200, papa
@@ -822,7 +822,7 @@ una estructura limpia con los tres tenants en el mismo proyecto y base
   releaseadas, índices publicados y 6 Functions v2 activas que validan pedidos,
   sincronizan disponibilidad, calculan ventas diarias y sirven health.
 - **Verificación en dispositivo (`a791bc16`):** login real con
-  `castellanoseloy@gmail.com` (admin), estado «En línea», 43 insumos, 7 platos,
+  `castellanoseloy@gmail.com` (admin), estado «En línea», 43 ingredientes, 7 platos,
   7 cuentas y pedidos web reales. Los datos se leen de `tenants/mania`; la
   apariencia se sube a `tenants/mania/appearance/...`. No queda el pedido QA
   `RM-20261126-8816`.

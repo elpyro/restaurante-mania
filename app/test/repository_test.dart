@@ -384,7 +384,7 @@ void main() {
     expect(repository.topProducts(limit: 3), isNotEmpty);
   });
 
-  test('migra el insumo cafe-huila al identificador compartido cafe', () async {
+  test('migra el ingrediente cafe-huila al identificador compartido cafe', () async {
     final legacyItems = SeedData.menuItemsWithRecipes().map((item) {
       if (item.id != 'item-cafe') return item;
       return item.copyWith(
@@ -424,7 +424,7 @@ void main() {
   });
 
   test(
-    'un insumo de receta sin documento bloquea el plato y el pedido',
+    'un ingrediente de receta sin documento bloquea el plato y el pedido',
     () async {
       final items = SeedData.menuItemsWithRecipes().toList();
       final ingredients = SeedData.ingredients
@@ -467,7 +467,7 @@ void main() {
     },
   );
 
-  test('agotar por insumos encola el estado como derivado del stock', () async {
+  test('agotar por ingredientes encola el estado como derivado del stock', () async {
     final repository = await RestaurantRepository.load(
       watchConnectivity: false,
     );
@@ -521,7 +521,7 @@ void main() {
     expect(repository.menuItemById('item-cafe')!.status.name, 'unavailable');
   });
 
-  test('informa todos los insumos que faltan para una porción', () async {
+  test('informa todos los ingredientes que faltan para una porción', () async {
     final repository = await RestaurantRepository.load(
       watchConnectivity: false,
     );

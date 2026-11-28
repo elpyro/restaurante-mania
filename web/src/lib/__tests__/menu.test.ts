@@ -30,7 +30,7 @@ describe("búsqueda de menú", () => {
     expect(items.every((item) => isAvailable(item))).toBe(true);
   });
 
-  it("considera no vendible un plato agotado por insumos aunque su estado sea available", () => {
+  it("considera no vendible un plato agotado por ingredientes aunque su estado sea available", () => {
     const item = { ...seedMenuItems[0], status: "available" as const, maxServings: 0 };
     expect(isAvailable(item)).toBe(false);
     expect(isAvailable({ ...item, maxServings: 1 })).toBe(true);

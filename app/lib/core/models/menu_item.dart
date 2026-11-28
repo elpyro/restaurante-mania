@@ -67,7 +67,7 @@ class MenuItem {
   /// Pasos de la receta. Solo se muestran al rol cocinero.
   final String recipeSteps;
 
-  /// Insumos y cantidades que consume una porción.
+  /// Ingredientes y cantidades que consume una porción.
   final List<RecipeIngredient> recipe;
 
   /// «Agotado» fijado por un administrador: el stock no puede levantarlo.

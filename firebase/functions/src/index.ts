@@ -370,21 +370,34 @@ function numericValue(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-/** Identificador estable por escritura, para no repetir avisos al reequilibrar. */
-function eventMarker(snapshot: unknown, data: unknown): string {
+/**
+ * Identificador estable del cambio lógico. Se prefieren los campos de dominio
+ * (`createdAt`, `updatedAt`, `closedAt`) sobre `updateTime`: una reescritura
+ * metadata no debe generar un eventId nuevo y enviar el aviso otra vez.
+ */
+function eventMarker(
+  snapshot: unknown,
+  data: unknown,
+  fields: string[] = ["updatedAt"],
+): string {
+  if (data && typeof data === "object") {
+    const record = data as Record<string, unknown>;
+    for (const field of fields) {
+      const value = record[field];
+      if (value instanceof Timestamp) return String(value.toMillis());
+      if (typeof value === "string" && value.trim().length > 0) {
+        return value.trim();
+      }
+      if (typeof value === "number" && Number.isFinite(value)) {
+        return String(value);
+      }
+    }
+  }
   const updateTime = (
     snapshot as { updateTime?: { toMillis?: () => number } } | undefined
   )?.updateTime;
   if (updateTime && typeof updateTime.toMillis === "function") {
     return String(updateTime.toMillis());
-  }
-  const updatedAt =
-    data && typeof data === "object"
-      ? (data as Record<string, unknown>).updatedAt
-      : undefined;
-  if (updatedAt instanceof Timestamp) return String(updatedAt.toMillis());
-  if (typeof updatedAt === "string" && updatedAt.trim().length > 0) {
-    return updatedAt.trim();
   }
   return "changed";
 }
@@ -569,7 +582,7 @@ export const placeOrder = onCall(async (request: CallableRequest) => {
     );
   }
 
-  // Un insumo de la receta sin documento se considera agotado, no ilimitado.
+  // Un ingrediente de la receta sin documento se considera agotado, no ilimitado.
   const menuById = new Map(
     snapshots
       .filter((snapshot) => snapshot.exists)
@@ -628,7 +641,7 @@ export const placeOrder = onCall(async (request: CallableRequest) => {
 
   const orderRef = tenantCollection(tenantId, "orders").doc();
   await db.runTransaction(async (transaction) => {
-    // Pendiente no consume insumos; el descuento ocurre en updateOrderStatus.
+    // Pendiente no consume ingredientes; el descuento ocurre en updateOrderStatus.
     transaction.set(orderRef, {
       tenantId,
       code,
@@ -723,7 +736,7 @@ export const syncMenuStatusOnIngredientChange = onDocumentWritten(
     const stocks = new Map<string, number>();
     for (const snapshot of stockSnapshots) {
       const stock = snapshot.exists ? snapshot.data()?.stock : 0;
-      // Insumo sin documento = agotado; nunca se trata como ilimitado.
+      // Ingrediente sin documento = agotado; nunca se trata como ilimitado.
       stocks.set(
         snapshot.id,
         typeof stock === "number" && Number.isFinite(stock) ? stock : 0,
@@ -772,7 +785,7 @@ export const syncMenuStatusOnIngredientChange = onDocumentWritten(
         : changedId;
     const unit = typeof after?.unit === "string" ? after.unit : "";
     const actorUid = firstText(after, ["updatedBy", "lastChangedBy"]);
-    const marker = eventMarker(event.data?.after, after);
+    const marker = eventMarker(event.data?.after, after, ["updatedAt"]);
 
     if (!wasOut && isOut) {
       await notifyTenant({
@@ -1013,7 +1026,7 @@ export const onOrderCreated = onDocumentCreated(
     await notifyTenant({
       tenantId,
       type: "new_order",
-      eventId: `new_order:${tenantId}:${event.params.orderId}:${eventMarker(event.data, data)}`,
+      eventId: `new_order:${tenantId}:${event.params.orderId}:${eventMarker(event.data, data, ["createdAt"])}`,
       title: `Pedido nuevo ${typeof data.code === "string" ? data.code : event.params.orderId}`,
       body: `${typeof data.customerName === "string" ? data.customerName : "Cliente"} · $${total.toFixed(0)}`,
       orderId: event.params.orderId,
@@ -1045,7 +1058,7 @@ export const notifyOrderReady = onDocumentUpdated(
     await notifyTenant({
       tenantId,
       type: "order_ready",
-      eventId: `order_ready:${tenantId}:${orderId}:${eventMarker(event.data.after, after)}`,
+      eventId: `order_ready:${tenantId}:${orderId}:${eventMarker(event.data.after, after, ["updatedAt"])}`,
       title: `Pedido listo ${code}`,
       body: `${customerName} · ${orderType}`,
       orderId,
@@ -1073,7 +1086,7 @@ export const notifyShiftClosed = onDocumentWritten(
     await notifyTenant({
       tenantId,
       type: "shift_closed",
-      eventId: `shift_closed:${tenantId}:${shiftId}:${eventMarker(event.data.after, after)}`,
+      eventId: `shift_closed:${tenantId}:${shiftId}:${eventMarker(event.data.after, after, ["updatedAt", "closedAt"])}`,
       title: "Turno cerrado",
       body: `Cierre $${numericValue(after.total).toFixed(0)} · ${numericValue(after.orderCount)} pedido(s)`,
       orderId: shiftId,

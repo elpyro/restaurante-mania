@@ -320,7 +320,7 @@ class SeedData {
     ),
   ];
 
-  /// Insumos base del inventario. Las cantidades están en la unidad indicada.
+  /// Ingredientes base del inventario. Las cantidades están en la unidad indicada.
   static final ingredients = <Ingredient>[
     _ing('masa-maiz', 'Masa de maíz', IngredientUnit.gramo, 8000, 1000, 3.5),
     _ing('carne-res', 'Carne de res', IngredientUnit.gramo, 6000, 800, 18),
@@ -395,7 +395,7 @@ class SeedData {
     _ing('vainilla', 'Vainilla', IngredientUnit.mililitro, 500, 100, 20),
   ];
 
-  /// Consumo de insumos por porción de cada plato.
+  /// Consumo de ingredientes por porción de cada plato.
   static final recipes = <String, Map<String, double>>{
     'item-empanadas': {
       'masa-maiz': 120.0,

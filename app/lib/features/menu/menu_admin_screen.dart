@@ -136,13 +136,13 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '"${item.name}" no tiene insumos suficientes para preparar '
+                '"${item.name}" no tiene ingredientes suficientes para preparar '
                 'una porción.',
                 style: const TextStyle(fontSize: 13, color: AppTheme.ink),
               ),
               const SizedBox(height: 12),
               const Text(
-                'Insumos faltantes',
+                'Ingredientes faltantes',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
@@ -338,7 +338,7 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
                           : AppTheme.danger;
                       final statusLabel =
                           outByIngredients && !item.manualUnavailable
-                          ? 'Agotado (sin insumos)'
+                          ? 'Agotado (sin ingredientes)'
                           : item.status.label;
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 8),
@@ -909,7 +909,7 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
             Row(
               children: [
                 const Text(
-                  'Insumos por porción',
+                  'Ingredientes por porción',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -923,6 +923,13 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
                   label: const Text('Agregar'),
                 ),
               ],
+            ),
+            const Padding(
+              padding: EdgeInsets.only(bottom: 6),
+              child: HelpHint(
+                'Al agregar ingredientes a la receta, se descuentan del '
+                'inventario al preparar cada pedido.',
+              ),
             ),
             if (_recipe.isEmpty)
               const Padding(
@@ -1020,13 +1027,20 @@ class _RecipeLineDialogState extends State<_RecipeLineDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Agregar insumo a la receta'),
+      title: const Text('Agregar ingrediente a la receta'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: HelpHint(
+              'Cantidad que consume una porción. El stock baja automáticamente '
+              'cuando el pedido pasa a preparación.',
+            ),
+          ),
           DropdownButtonFormField<String>(
             initialValue: _ingredientId,
-            decoration: const InputDecoration(labelText: 'Insumo'),
+            decoration: const InputDecoration(labelText: 'Ingrediente'),
             items: widget.ingredients
                 .map(
                   (ingredient) => DropdownMenuItem<String>(

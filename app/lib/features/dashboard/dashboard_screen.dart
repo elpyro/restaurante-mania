@@ -13,7 +13,9 @@ import '../../core/widgets/order_card.dart';
 import '../orders/new_order_screen.dart';
 import '../inventory/inventory_screen.dart';
 import '../inventory_losses/inventory_losses_screen.dart';
+import '../menu/menu_admin_screen.dart';
 import '../orders/order_detail_screen.dart';
+import '../reports/reports_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({
@@ -197,7 +199,12 @@ class _KpiGrid extends StatelessWidget {
           icon: Icons.payments_outlined,
           accent: AppTheme.success,
           subtitle: '${repository.todayOrderCount} pedidos',
-          onTap: () => onNavigate(AppTab.reports),
+          helpText: 'Abre Reporte de ventas con el detalle de lo cobrado hoy.',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const ReportsScreen(showAppBar: true),
+            ),
+          ),
         ),
         StatCard(
           label: 'Pedidos por cobrar',
@@ -205,6 +212,7 @@ class _KpiGrid extends StatelessWidget {
           icon: Icons.payments_outlined,
           accent: AppTheme.warning,
           subtitle: '${repository.ordersToCollect.length} pendientes de pago',
+          helpText: 'Pedidos entregados a los que aún no se les cobró.',
           onTap: () => _openOrders('toCollect'),
         ),
         StatCard(
@@ -212,6 +220,7 @@ class _KpiGrid extends StatelessWidget {
           value: '${repository.preparingCount}',
           icon: Icons.soup_kitchen_outlined,
           accent: const Color(0xFF2563EB),
+          helpText: 'Pedidos que la cocina está preparando ahora.',
           onTap: () => _openOrders('preparing'),
         ),
         StatCard(
@@ -219,6 +228,7 @@ class _KpiGrid extends StatelessWidget {
           value: '${repository.readyCount}',
           icon: Icons.room_service_outlined,
           accent: AppTheme.success,
+          helpText: 'Pedidos preparados, esperando entrega o envío.',
           onTap: () => _openOrders('ready'),
         ),
         StatCard(
@@ -227,6 +237,7 @@ class _KpiGrid extends StatelessWidget {
           icon: Icons.inventory_2_outlined,
           accent: AppTheme.danger,
           subtitle: '${repository.lowStockIngredients.length} con stock bajo',
+          helpText: 'Abre Inventario. Repón stock para volver a vender los platos.',
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => const InventoryScreen(showAppBar: true),
@@ -238,7 +249,35 @@ class _KpiGrid extends StatelessWidget {
           value: '${repository.occupiedTables}/${repository.tables.length}',
           icon: Icons.table_restaurant_outlined,
           accent: const Color(0xFF2563EB),
+          helpText: 'Mesas con pedido abierto. Toca para ver el salón.',
           onTap: () => onNavigate(AppTab.tables),
+        ),
+        StatCard(
+          label: 'Ingredientes',
+          value: '${repository.ingredients.length}',
+          icon: Icons.inventory_2_outlined,
+          accent: AppTheme.warning,
+          subtitle: '${repository.ingredients.length} ingredientes registrados',
+          helpText: 'Administra el inventario y el stock mínimo de cada ingrediente.',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const InventoryScreen(showAppBar: true),
+            ),
+          ),
+        ),
+        StatCard(
+          label: 'Menú',
+          value: '${repository.menuItems.length}',
+          icon: Icons.restaurant_menu_outlined,
+          accent: AppTheme.brand,
+          subtitle: '${repository.menuItems.length} platos registrados',
+          helpText: 'Precios y recetas. Al agregar ingredientes a un plato, '
+              'se descuentan del inventario al preparar los pedidos.',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const MenuAdminScreen(showAppBar: true),
+            ),
+          ),
         ),
       ],
       UserRole.cashier => [
@@ -247,6 +286,7 @@ class _KpiGrid extends StatelessWidget {
           value: formatCop(repository.todaySales),
           icon: Icons.payments_outlined,
           accent: AppTheme.success,
+          helpText: 'Total cobrado hoy. Abre Reportes para ver el detalle.',
           onTap: () => onNavigate(AppTab.reports),
         ),
         StatCard(
@@ -254,12 +294,14 @@ class _KpiGrid extends StatelessWidget {
           value: '${repository.ordersToCollect.length}',
           icon: Icons.payments_outlined,
           accent: AppTheme.warning,
+          helpText: 'Pedidos listos para cobrar en caja.',
           onTap: () => _openOrders('toCollect'),
         ),
         StatCard(
           label: 'Listos para entregar',
           value: '${repository.readyCount}',
           icon: Icons.room_service_outlined,
+          helpText: 'Pedidos que ya puede llevar el mesero.',
           onTap: () => _openOrders('ready'),
         ),
         StatCard(
@@ -267,6 +309,7 @@ class _KpiGrid extends StatelessWidget {
           value: '${repository.todayOrderCount}',
           icon: Icons.receipt_long_outlined,
           accent: const Color(0xFF2563EB),
+          helpText: 'Todos los pedidos registrados en el día.',
           onTap: () => _openOrders('all'),
         ),
       ],
@@ -276,6 +319,7 @@ class _KpiGrid extends StatelessWidget {
           value: '${repository.freeTables}',
           icon: Icons.check_circle_outline_rounded,
           accent: AppTheme.success,
+          helpText: 'Mesas donde puedes abrir un pedido nuevo.',
           onTap: () => onNavigate(AppTab.tables),
         ),
         StatCard(
@@ -283,6 +327,7 @@ class _KpiGrid extends StatelessWidget {
           value: '${repository.occupiedTables}',
           icon: Icons.groups_outlined,
           accent: const Color(0xFF2563EB),
+          helpText: 'Mesas con pedido abierto. Toca para verlas.',
           onTap: () => onNavigate(AppTab.tables),
         ),
         StatCard(
@@ -290,6 +335,7 @@ class _KpiGrid extends StatelessWidget {
           value: '${repository.ordersToCollect.length}',
           icon: Icons.payments_outlined,
           accent: AppTheme.warning,
+          helpText: 'Pedidos que el cliente debe pagar.',
           onTap: () => _openOrders('toCollect'),
         ),
         StatCard(
@@ -297,6 +343,7 @@ class _KpiGrid extends StatelessWidget {
           value: '${repository.readyCount}',
           icon: Icons.room_service_outlined,
           accent: AppTheme.success,
+          helpText: 'Pedidos listos para llevar a la mesa.',
           onTap: () => _openOrders('ready'),
         ),
       ],
@@ -306,12 +353,14 @@ class _KpiGrid extends StatelessWidget {
           value: '${repository.pendingCount}',
           icon: Icons.hourglass_top_rounded,
           accent: AppTheme.warning,
+          helpText: 'Pedidos nuevos que aún no empezaste.',
           onTap: () => _openOrders('pending'),
         ),
         StatCard(
           label: 'En preparación',
           value: '${repository.preparingCount}',
           icon: Icons.soup_kitchen_outlined,
+          helpText: 'Pedidos que estás cocinando ahora.',
           onTap: () => _openOrders('preparing'),
         ),
         StatCard(
@@ -319,6 +368,7 @@ class _KpiGrid extends StatelessWidget {
           value: '${repository.readyCount}',
           icon: Icons.room_service_outlined,
           accent: AppTheme.success,
+          helpText: 'Pedidos terminados, listos para el servicio.',
           onTap: () => _openOrders('ready'),
         ),
         StatCard(
@@ -326,6 +376,7 @@ class _KpiGrid extends StatelessWidget {
           value: '${repository.todayOrderCount}',
           icon: Icons.receipt_long_outlined,
           accent: const Color(0xFF2563EB),
+          helpText: 'Total de pedidos registrados hoy.',
           onTap: () => _openOrders('all'),
         ),
       ],

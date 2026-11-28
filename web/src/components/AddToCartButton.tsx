@@ -58,7 +58,7 @@ export function AddToCartButton({
         {item.status === "unavailable"
           ? "No disponible"
           : atMax
-            ? "Límite por insumos"
+            ? "Límite por ingredientes"
             : added
               ? (
                 <>

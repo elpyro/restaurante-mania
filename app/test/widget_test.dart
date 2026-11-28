@@ -122,7 +122,7 @@ void main() {
     expect(find.text('Inicia sesión'), findsOneWidget);
   });
 
-  testWidgets('un plato agotado explica sus insumos y abre Inventario', (
+  testWidgets('un plato agotado explica sus ingredientes y abre Inventario', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1080, 2400);
@@ -148,7 +148,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Agotado (sin insumos)'), findsWidgets);
+    expect(find.text('Agotado (sin ingredientes)'), findsWidgets);
 
     await tester.enterText(find.byType(TextField), 'Café');
     await tester.pumpAndSettle();

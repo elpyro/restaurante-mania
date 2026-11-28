@@ -66,7 +66,7 @@ export async function PATCH(
     );
     const now = new Date().toISOString();
     if (!existing) {
-      // El ID de la URL es el ID canónico del insumo. `createDocument`
+      // El ID de la URL es el ID canónico del ingrediente. `createDocument`
       // generaría un ID aleatorio y las recetas dejarían de encontrarlo.
       await setDocument(tenantPath(tenantId, "ingredients"), documentId, {
         name: typeof input.name === "string" ? input.name : documentId,
@@ -106,7 +106,7 @@ export async function PATCH(
   } catch (error) {
     console.error("[api/ingredients] PATCH", error);
     return NextResponse.json(
-      { error: "No se pudo guardar el insumo." },
+      { error: "No se pudo guardar el ingrediente." },
       { status: 500 },
     );
   }
@@ -147,7 +147,7 @@ export async function DELETE(
   } catch (error) {
     console.error("[api/ingredients] DELETE", error);
     return NextResponse.json(
-      { error: "No se pudo borrar el insumo." },
+      { error: "No se pudo borrar el ingrediente." },
       { status: 500 },
     );
   }

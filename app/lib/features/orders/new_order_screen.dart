@@ -660,6 +660,11 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                   ),
                 ),
                 const SizedBox(height: 4),
+                const HelpHint(
+                  'El pedido no descuenta ingredientes al crearlo: se descuentan '
+                  'al pasar a preparación o entrega.',
+                ),
+                const SizedBox(height: 8),
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(

@@ -514,6 +514,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
               ],
             ),
           ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 6, 16, 0),
+            child: HelpHint(
+              'Los filtros agrupan pedidos por estado. Al avanzar el estado '
+              'se descuentan los ingredientes de la receta una sola vez.',
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
             child: Row(

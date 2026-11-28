@@ -12,6 +12,7 @@ class StatCard extends StatelessWidget {
     required this.icon,
     this.accent = AppTheme.brand,
     this.subtitle,
+    this.helpText,
     this.onTap,
   });
 
@@ -20,6 +21,8 @@ class StatCard extends StatelessWidget {
   final IconData icon;
   final Color accent;
   final String? subtitle;
+  /// Ayuda breve que se muestra al mantener pulsado el icono de interrogación.
+  final String? helpText;
   final VoidCallback? onTap;
 
   @override
@@ -65,6 +68,15 @@ class StatCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (helpText != null)
+                Tooltip(
+                  message: helpText!,
+                  child: const Icon(
+                    Icons.help_outline_rounded,
+                    size: 14,
+                    color: Color(0xFFA8A29E),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 10),
@@ -101,6 +113,46 @@ class StatCard extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
       child: card,
+    );
+  }
+}
+
+/// Texto de ayuda de una línea, con icono y semántica para lectores de pantalla.
+class HelpHint extends StatelessWidget {
+  const HelpHint(this.text, {super.key, this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: text,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 1),
+            child: Icon(
+              Icons.help_outline_rounded,
+              size: 13,
+              color: Color(0xFFA8A29E),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              text,
+              style: style ??
+                  const TextStyle(
+                    fontSize: 10.5,
+                    color: Color(0xFF78716C),
+                    height: 1.35,
+                  ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

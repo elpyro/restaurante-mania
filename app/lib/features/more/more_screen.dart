@@ -7,10 +7,9 @@ import '../../core/data/repository.dart';
 import '../../core/models/role.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/common.dart';
 import '../appearance/appearance_screen.dart';
-import '../inventory/inventory_screen.dart';
 import '../inventory_losses/inventory_losses_screen.dart';
-import '../menu/menu_admin_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../reports/reports_screen.dart';
 import '../settings/settings_screen.dart';
@@ -24,6 +23,22 @@ class MoreScreen extends StatelessWidget {
     final repository = context.watch<RestaurantRepository>();
     final role = repository.role ?? UserRole.admin;
     final user = repository.currentUser;
+
+    // `AppShell` ya muestra esta pestaña solo a administradores. La guardia
+    // evita exponerla si en el futuro se agrega a otro rol por error.
+    if (role != UserRole.admin) {
+      return ListView(
+        padding: const EdgeInsets.all(24),
+        children: const [
+          EmptyState(
+            icon: Icons.lock_outline_rounded,
+            title: 'Solo administradores',
+            message:
+                'Esta sección está disponible únicamente para administradores.',
+          ),
+        ],
+      );
+    }
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
@@ -142,10 +157,20 @@ class MoreScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 4),
+          child: HelpHint(
+            'Espacio de administradores. Al agregar ingredientes a la receta '
+            'de un plato, el stock se descuenta del inventario al preparar '
+            'los pedidos.',
+          ),
+        ),
+        const SizedBox(height: 12),
         _MenuTile(
           icon: Icons.bar_chart_rounded,
           label: 'Reportes de ventas',
           subtitle: 'Ventas, ticket promedio y productos top',
+          helpText: 'Consulta las ventas del turno o de un rango de fechas.',
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => const ReportsScreen(showAppBar: true),
@@ -156,6 +181,7 @@ class MoreScreen extends StatelessWidget {
           icon: Icons.settings_outlined,
           label: 'Configuración',
           subtitle: 'Restaurante, conexión y datos demo',
+          helpText: 'Cambia los datos del restaurante y la conexión con la web.',
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
           ),
@@ -166,6 +192,7 @@ class MoreScreen extends StatelessWidget {
           subtitle: repository.notificationPreferences.silentAll
               ? 'Todos los avisos silenciados'
               : 'Push, tono e importancia por categoría',
+          helpText: 'Ajusta los avisos de pedidos, stock y cierre de turno.',
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => const NotificationsScreen(),
@@ -176,20 +203,10 @@ class MoreScreen extends StatelessWidget {
           icon: Icons.palette_outlined,
           label: 'Apariencia',
           subtitle: 'Colores y textos de la web pública',
+          helpText: 'Personaliza cómo se ve el restaurante en la web.',
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => const AppearanceScreen(),
-            ),
-          ),
-        ),
-        _MenuTile(
-          icon: Icons.inventory_2_outlined,
-          label: 'Inventario',
-          subtitle:
-              '${repository.ingredients.length} insumos · ${repository.lowStockIngredients.length} con stock bajo',
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const InventoryScreen(showAppBar: true),
             ),
           ),
         ),
@@ -200,19 +217,10 @@ class MoreScreen extends StatelessWidget {
             subtitle:
                 '${repository.inventoryLosses.length} registro(s) · '
                 '${repository.pendingInventoryLosses.length} pendiente(s)',
+            helpText: 'Registra mermas y caducidades con foto y auditoría.',
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => const InventoryLossesScreen(),
-              ),
-            ),
-          ),
-          _MenuTile(
-            icon: Icons.restaurant_menu_outlined,
-            label: 'Menú',
-            subtitle: '${repository.menuItems.length} productos registrados',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const MenuAdminScreen(showAppBar: true),
               ),
             ),
           ),
@@ -221,27 +229,18 @@ class MoreScreen extends StatelessWidget {
             label: 'Usuarios',
             subtitle:
                 '${repository.users.length} cuentas · alta, edición y roles',
+            helpText: 'Crea usuarios y asigna roles de administrador, caja, mesero o cocina.',
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const UsersScreen()),
             ),
           ),
         ],
         _MenuTile(
-          icon: Icons.info_outline_rounded,
-          label: 'Acerca de',
-          subtitle: 'Restaurante Manía POS · versión 1.0.0',
-          onTap: () => showAboutDialog(
-            context: context,
-            applicationName: 'Restaurante Manía POS',
-            applicationVersion: '1.0.0',
-            applicationLegalese: 'Sistema integral de restaurantes',
-          ),
-        ),
-        _MenuTile(
           icon: Icons.logout_rounded,
           label: 'Cerrar sesión',
           subtitle: 'Volver a la pantalla de acceso',
           danger: true,
+          helpText: 'Sale de la cuenta actual de este dispositivo.',
           onTap: () => unawaited(repository.logout()),
         ),
       ],
@@ -256,6 +255,7 @@ class _MenuTile extends StatelessWidget {
     required this.subtitle,
     required this.onTap,
     this.danger = false,
+    this.helpText,
   });
 
   final IconData icon;
@@ -263,6 +263,7 @@ class _MenuTile extends StatelessWidget {
   final String subtitle;
   final VoidCallback onTap;
   final bool danger;
+  final String? helpText;
 
   @override
   Widget build(BuildContext context) {
@@ -318,6 +319,15 @@ class _MenuTile extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (helpText != null)
+                  Tooltip(
+                    message: helpText!,
+                    child: const Icon(
+                      Icons.help_outline_rounded,
+                      size: 16,
+                      color: Color(0xFFA8A29E),
+                    ),
+                  ),
                 const Icon(
                   Icons.chevron_right_rounded,
                   color: Color(0xFFA8A29E),

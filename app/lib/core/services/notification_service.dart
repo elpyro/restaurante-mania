@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_core/firebase_core.dart';
@@ -254,16 +255,93 @@ class NotificationService {
   static const legacyChannelId = 'rm_pos_alerts';
   static const channelDescription = 'Alertas del restaurante';
 
+  /// Eventos ya mostrados, compartidos entre isolates y reinicios. FCM y el
+  /// polling pueden entregar el mismo cambio con markers distintos; la clave
+  /// de dedupe elimina ese sufijo antes de comparar.
+  static const recentEventsKey = 'rm_notification_events_v1';
+  static const _dedupeTtl = Duration(minutes: 10);
+
   final FlutterLocalNotificationsPlugin _local =
       FlutterLocalNotificationsPlugin();
-  final Set<String> _recentEventIds = <String>{};
+  final Map<String, int> _recentEvents = <String, int>{};
 
+  bool _recentEventsLoaded = false;
   bool _initialized = false;
   bool _pluginReady = false;
   String? _token;
   NotificationPreferences _preferences = const NotificationPreferences();
   void Function(Map<String, dynamic> data)? _onTap;
   void Function(String token)? _onTokenRefresh;
+
+  /// `new_order:tenant:id:marker` y `new_order:tenant:id:local` son el mismo
+  /// evento. La clave canónica conserva tipo, tenant e identificador.
+  static String dedupeKey(String eventId) {
+    final parts = eventId.split(':');
+    const knownTypes = <String>{
+      'new_order',
+      'order_ready',
+      'low_stock',
+      'out_of_stock',
+      'shift_closed',
+    };
+    if (parts.length >= 3 && knownTypes.contains(parts.first)) {
+      return parts.take(3).join(':');
+    }
+    return eventId;
+  }
+
+  Future<void> _loadRecentEvents() async {
+    if (_recentEventsLoaded) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(recentEventsKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          final cutoff = DateTime.now().millisecondsSinceEpoch -
+              _dedupeTtl.inMilliseconds;
+          for (final entry in decoded.entries) {
+            final value = entry.value;
+            if (value is int && value >= cutoff) {
+              _recentEvents[entry.key.toString()] = value;
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // Sin almacenamiento el dedupe sigue funcionando en memoria.
+    }
+    _recentEventsLoaded = true;
+  }
+
+  Future<void> _saveRecentEvents() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(recentEventsKey, jsonEncode(_recentEvents));
+    } catch (_) {
+      // Best-effort: no bloquea la notificación.
+    }
+  }
+
+  /// Devuelve `true` cuando el evento debe mostrarse y lo marca como visto.
+  Future<bool> _claimEvent(String eventId) async {
+    await _loadRecentEvents();
+    final key = dedupeKey(eventId);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final cutoff = now - _dedupeTtl.inMilliseconds;
+    _recentEvents.removeWhere((_, value) => value < cutoff);
+    if (_recentEvents.containsKey(key)) return false;
+    _recentEvents[key] = now;
+    if (_recentEvents.length > 120) {
+      final oldest = _recentEvents.entries.toList()
+        ..sort((a, b) => a.value.compareTo(b.value));
+      for (final entry in oldest.take(_recentEvents.length - 120)) {
+        _recentEvents.remove(entry.key);
+      }
+    }
+    unawaited(_saveRecentEvents());
+    return true;
+  }
 
   Future<void> initialize({
     required NotificationPreferences preferences,
@@ -283,11 +361,13 @@ class NotificationService {
         badge: true,
         sound: true,
       );
+      // La APK muestra el aviso con flutter_local_notifications. Evitamos que
+      // FCM lo muestre también si algún emisor incluye bloque `notification`.
       await FirebaseMessaging.instance
           .setForegroundNotificationPresentationOptions(
-        alert: true,
+        alert: false,
         badge: true,
-        sound: true,
+        sound: false,
       );
       FirebaseMessaging.onMessage.listen(showRemote);
       FirebaseMessaging.onMessageOpenedApp.listen((message) {
@@ -452,8 +532,7 @@ class NotificationService {
       'title': title,
       'body': body,
       'orderId': ?orderId,
-      'eventId': '${type.value}:$tenantId:${orderId ?? title}:'
-          '${DateTime.now().microsecondsSinceEpoch}',
+      'eventId': '${type.value}:$tenantId:${orderId ?? title}:local',
     });
   }
 
@@ -480,12 +559,7 @@ class NotificationService {
     final eventId = (data['eventId']?.toString() ?? '').isNotEmpty
         ? data['eventId']!.toString()
         : '${type.value}:${data['tenantId'] ?? ''}:${data['orderId'] ?? ''}';
-    if (_recentEventIds.contains(eventId)) return;
-    _recentEventIds.add(eventId);
-    if (_recentEventIds.length > 120) {
-      _recentEventIds.clear();
-      _recentEventIds.add(eventId);
-    }
+    if (!await _claimEvent(eventId)) return;
 
     final title = data['title']?.toString().trim().isNotEmpty == true
         ? data['title']!.toString()

@@ -55,7 +55,7 @@ enum SalesBucket { hour, day, week, month }
 /// Reconcilia el inventario local con el feed publicado por la web.
 ///
 /// La web es la fuente de verdad de `stock`, `minStock`, `name` y `unit`.
-/// Los insumos con cambios pendientes de subir ganan (offline-first) y no se
+/// Los ingredientes con cambios pendientes de subir ganan (offline-first) y no se
 /// borran aunque ya no estén en el servidor. El `cost` es local: la web no lo
 /// publica, así que se conserva.
 @visibleForTesting
@@ -708,7 +708,7 @@ class RestaurantRepository extends ChangeNotifier {
     _syncFuture = null;
   }
 
-  /// El insumo del café se llamaba `cafe-huila` en versiones anteriores; la
+  /// El ingrediente del café se llamaba `cafe-huila` en versiones anteriores; la
   /// web y Firestore usan `cafe`. Migrar evita que la app siga descontando un
   /// documento que no existe en el catálogo compartido.
   static const _legacyCafeIngredientId = 'cafe-huila';
@@ -1132,7 +1132,7 @@ class RestaurantRepository extends ChangeNotifier {
   /// 2. Deriva un ID desde el nombre y busca un slug disponible en
   ///    `tenants/{id}` (añade `-2`, `-3`, … si ya está ocupado).
   /// 3. Escribe la instancia con la plantilla genérica: `tenants/{id}`,
-  ///    configuración, categoría, dos platillos, insumos, usuario admin y la
+  ///    configuración, categoría, dos platillos, ingredientes, usuario admin y la
   ///    membresía en `all_user/{email}`.
   /// 4. Cambia el repositorio al tenant nuevo y aplica la configuración para
   ///    que las mesas se creen antes de mostrar el POS.
@@ -1300,7 +1300,7 @@ class RestaurantRepository extends ChangeNotifier {
     }
 
     // Catálogo mínimo de la plantilla: las categorías fijas, dos platillos y
-    // sus insumos con receta. La web y el POS leen los mismos documentos.
+    // sus ingredientes con receta. La web y el POS leen los mismos documentos.
     Future<void> writeTemplateDoc({
       required String path,
       required Map<String, dynamic> body,
@@ -1330,7 +1330,7 @@ class RestaurantRepository extends ChangeNotifier {
       await writeTemplateDoc(
         path: '/api/ingredients/${Uri.encodeComponent(ingredient.id)}',
         body: ingredient.toJson(),
-        label: 'el insumo ${ingredient.name}',
+        label: 'el ingrediente ${ingredient.name}',
       );
     }
 
@@ -3015,14 +3015,14 @@ class RestaurantRepository extends ChangeNotifier {
 
   /// Porciones preparables con el stock local; null si no hay receta o si
   /// faltan datos de inventario. Es la única fuente de verdad para decidir si
-  /// un plato está agotado por insumos (etiqueta y estado)
+  /// un plato está agotado por ingredientes (etiqueta y estado)
   int? _preparableServings(MenuItem item) {
     if (item.recipe.isEmpty) return null;
     int? max;
     for (final line in item.recipe) {
       if (line.quantity <= 0) continue;
       final ingredient = ingredientById(line.ingredientId);
-      // Insumo de la receta sin documento = agotado, nunca ilimitado.
+      // Ingrediente de la receta sin documento = agotado, nunca ilimitado.
       final stock = ingredient?.stock ?? 0;
       final servings = stock <= 0 ? 0 : (stock / line.quantity).floor();
       max = max == null ? servings : (servings < max ? servings : max);
@@ -3260,7 +3260,7 @@ class RestaurantRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Insumos que consume un pedido completo (receta × cantidad).
+  /// Ingredientes que consume un pedido completo (receta × cantidad).
   Map<String, double> consumptionForOrder(Order order) {
     final result = <String, double>{};
     for (final orderItem in order.items) {
@@ -3384,7 +3384,7 @@ class RestaurantRepository extends ChangeNotifier {
   bool isMenuItemOutOfStockByIngredients(MenuItem item) =>
       _preparableServings(item) == 0;
 
-  /// Insumos de [item] que no alcanzan para una porción. Es la explicación
+  /// Ingredientes de [item] que no alcanzan para una porción. Es la explicación
   /// de `isMenuItemOutOfStockByIngredients` y usa el mismo criterio que
   /// `_preparableServings`: stock menor que la cantidad de la receta.
   List<IngredientShortage> outOfStockIngredientsFor(MenuItem item) {
@@ -3683,7 +3683,7 @@ class RestaurantRepository extends ChangeNotifier {
     _orders.insert(0, order);
 
     // El pedido se toma en Pendiente desde la APK, así que ahí se consumen los
-    // insumos exactamente una vez (flag inventoryDeducted). Los pedidos de la
+    // ingredientes exactamente una vez (flag inventoryDeducted). Los pedidos de la
     // web los descuenta la web cuando pasan a Confirmado.
     var savedOrder = _orders[0];
     if (order.source != 'web' && !order.inventoryDeducted) {
@@ -4206,7 +4206,7 @@ class RestaurantRepository extends ChangeNotifier {
     var inventoryDeducted = order.inventoryDeducted;
     if (order.inventoryDeducted &&
         (order.source != 'web' || useDirectFirestore)) {
-      // Descontar solo los insumos de las líneas agregadas. En web-API los
+      // Descontar solo los ingredientes de las líneas agregadas. En web-API los
       // pedidos web los descuenta la web; en Firestore directo la APK.
       final deltaOrder = Order(
         id: order.id,

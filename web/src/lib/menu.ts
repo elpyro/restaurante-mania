@@ -72,7 +72,7 @@ function computeMaxServings(
   if (!stocks || recipe.length === 0) return null;
   let max = Number.POSITIVE_INFINITY;
   for (const line of recipe) {
-    // Si el documento del insumo no existe, el plato está agotado: tratarlo
+    // Si el documento del ingrediente no existe, el plato está agotado: tratarlo
     // como "sin límite" permitiría vender más de lo que se puede preparar.
     const stock = stocks.get(line.ingredientId) ?? 0;
     const canMake = stock <= 0 ? 0 : Math.floor(stock / line.quantity);
@@ -269,7 +269,7 @@ type DemoItemStatus = MenuItem & {
  * `manual = true` fija un bloqueo que el trigger de stock no puede levantar.
  * `reason` distingue un toggle manual de un agotamiento calculado por stock.
  * Al marcar «Disponible» se limpia el bloqueo y se guarda el estado que
- * realmente permiten los insumos.
+ * realmente permiten los ingredientes.
  */
 export async function setMenuItemStatus(
   id: string,
@@ -439,7 +439,7 @@ export async function syncMenuStatusesFromStock(
   return updated;
 }
 
-/** Un plato sin insumos no es vendible aunque su estado manual diga lo contrario. */
+/** Un plato sin ingredientes no es vendible aunque su estado manual diga lo contrario. */
 export function isSoldOutByIngredients(menuItem: MenuItem): boolean {
   return menuItem.maxServings === 0;
 }

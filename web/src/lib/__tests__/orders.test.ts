@@ -257,13 +257,13 @@ describe("estado final y descuento de inventario", () => {
   });
 });
 
-describe("stock con insumos ausentes", () => {
+describe("stock con ingredientes ausentes", () => {
   afterEach(() => {
     rest.isFirestoreConfigured.mockReturnValue(false);
     rest.listDocuments.mockReset();
   });
 
-  it("trata un insumo de receta sin documento como agotado", async () => {
+  it("trata un ingrediente de receta sin documento como agotado", async () => {
     rest.isFirestoreConfigured.mockReturnValue(true);
     rest.listDocuments.mockImplementation(async (collection: string) =>
       collection === "tenants/mania/ingredients"
@@ -353,7 +353,7 @@ describe("reconciliación con Firestore al actualizar un pedido", () => {
         expect.objectContaining({ status: "cancelled", inventoryDeducted: false }),
       );
 
-      // Ninguna lectura de insumos debe usar el `revalidate = 60` por defecto.
+      // Ninguna lectura de ingredientes debe usar el `revalidate = 60` por defecto.
       const ingredientCalls = rest.listDocuments.mock.calls.filter(
         (call) => call[0] === "tenants/mania/ingredients",
       );

@@ -92,7 +92,7 @@ void main() {
       expect(stock(fuegoStock, 'camaron'), greaterThan(0));
     });
 
-    test('verde agota el ajiaco y cambia sus insumos', () {
+    test('verde agota el ajiaco y cambia sus ingredientes', () {
       final verde = SeedData.menuItemsFor('verde');
       final ajiaco = verde.firstWhere((item) => item.id == 'item-ajiaco');
       expect(ajiaco.status, MenuItemStatus.unavailable);

@@ -45,7 +45,7 @@ describe("PATCH /api/ingredients/[id]", () => {
     });
   });
 
-  it("crea el insumo con el ID de la URL, no con uno aleatorio", async () => {
+  it("crea el ingrediente con el ID de la URL, no con uno aleatorio", async () => {
     mocks.getDocument.mockResolvedValue(null);
 
     const response = await PATCH(
@@ -63,7 +63,7 @@ describe("PATCH /api/ingredients/[id]", () => {
     expect(await response.json()).toMatchObject({ ok: true, id: "cafe" });
   });
 
-  it("actualiza solo los campos publicados cuando el insumo ya existe", async () => {
+  it("actualiza solo los campos publicados cuando el ingrediente ya existe", async () => {
     mocks.getDocument.mockResolvedValue({ name: "Cafe", stock: 10 });
 
     const response = await PATCH(request({ stock: 25 }), context);

@@ -73,7 +73,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
               backgroundColor: AppTheme.brand,
               foregroundColor: Colors.white,
               icon: const Icon(Icons.add_rounded),
-              label: const Text('Nuevo insumo'),
+              label: const Text('Nuevo ingrediente'),
             )
           : null,
       body: Column(
@@ -87,7 +87,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     controller: _searchController,
                     onChanged: (value) => setState(() => _query = value),
                     decoration: const InputDecoration(
-                      hintText: 'Buscar insumo',
+                      hintText: 'Buscar ingrediente',
                       prefixIcon: Icon(Icons.search_rounded, size: 20),
                     ),
                   ),
@@ -95,12 +95,19 @@ class _InventoryScreenState extends State<InventoryScreen> {
               ],
             ),
           ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: HelpHint(
+              'Aquí se descuentan los ingredientes de las recetas al preparar '
+              'pedidos. Stock bajo avisa al llegar al mínimo.',
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
             child: Row(
               children: [
                 _SummaryCard(
-                  label: 'Insumos',
+                  label: 'Ingredientes',
                   value: '${repository.ingredients.length}',
                   color: AppTheme.ink,
                   selected: _filter == _InventoryFilter.all,
@@ -139,9 +146,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: SectionHeader(
               title: switch (_filter) {
-                _InventoryFilter.low => 'Insumos con stock bajo',
-                _InventoryFilter.out => 'Insumos sin stock',
-                _InventoryFilter.all => 'Todos los insumos',
+                _InventoryFilter.low => 'Ingredientes con stock bajo',
+                _InventoryFilter.out => 'Ingredientes sin stock',
+                _InventoryFilter.all => 'Todos los ingredientes',
               },
               padding: const EdgeInsets.only(top: 4, bottom: 8),
               action: Text(
@@ -159,7 +166,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     padding: EdgeInsets.all(16),
                     child: EmptyState(
                       icon: Icons.inventory_2_outlined,
-                      title: 'Sin insumos',
+                      title: 'Sin ingredientes',
                       message: 'Agrega los ingredientes del restaurante.',
                     ),
                   )
@@ -184,7 +191,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             final confirmed = await showDialog<bool>(
                               context: context,
                               builder: (dialogContext) => AlertDialog(
-                                title: const Text('Eliminar insumo'),
+                                title: const Text('Eliminar ingrediente'),
                                 content: Text(
                                   '¿Eliminar "${ingredient.name}" del inventario?',
                                 ),
@@ -751,7 +758,7 @@ class _IngredientEditorDialogState extends State<_IngredientEditorDialog> {
     );
     final cost = double.tryParse(_cost.text.replaceAll(',', '.').trim());
     if (name.length < 2) {
-      setState(() => _error = 'Escribe el nombre del insumo.');
+      setState(() => _error = 'Escribe el nombre del ingrediente.');
       return;
     }
     if (stock == null || stock < 0) {
@@ -776,7 +783,7 @@ class _IngredientEditorDialogState extends State<_IngredientEditorDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(widget.ingredient == null ? 'Nuevo insumo' : 'Editar insumo'),
+      title: Text(widget.ingredient == null ? 'Nuevo ingrediente' : 'Editar ingrediente'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -834,6 +841,11 @@ class _IngredientEditorDialogState extends State<_IngredientEditorDialog> {
               decoration: const InputDecoration(
                 labelText: 'Costo unitario (opcional)',
               ),
+            ),
+            const SizedBox(height: 8),
+            const HelpHint(
+              'El stock mínimo define cuándo aparece el aviso. El costo es '
+              'solo para control interno y no se publica en la web.',
             ),
             if (_error != null) ...[
               const SizedBox(height: 10),
