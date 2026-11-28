@@ -36,12 +36,13 @@ void main() {
     await pumpApp(tester);
 
     expect(find.text('Inicia sesión'), findsOneWidget);
-    expect(find.text('Administrador'), findsOneWidget);
-    expect(find.text('Cajero'), findsOneWidget);
-    expect(find.text('Mesero'), findsOneWidget);
-    expect(find.text('Cocinero'), findsOneWidget);
+    expect(find.byType(TextField), findsNWidgets(2));
+    expect(find.widgetWithText(FilledButton, 'Ingresar'), findsOneWidget);
 
-    await tester.tap(find.text('Administrador'));
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'admin@restaurante.com');
+    await tester.enterText(fields.at(1), '1234');
+    await tester.tap(find.widgetWithText(FilledButton, 'Ingresar'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Valentina'), findsWidgets);
@@ -51,22 +52,25 @@ void main() {
     expect(find.text('Ventas últimos 7 días'), findsNothing);
     expect(find.text('Mesas ocupadas'), findsOneWidget);
     expect(find.text('0/10'), findsOneWidget);
-    expect(find.byType(NavigationDestination), findsNWidgets(4));
+    expect(find.byType(NavigationDestination), findsNWidgets(5));
   });
 
-  testWidgets('admin abre mesas desde la tarjeta sin pestaña en la barra', (
+  testWidgets('admin abre mesas desde el dashboard y la barra', (
     tester,
   ) async {
     await pumpApp(tester);
-    await tester.tap(find.text('Administrador'));
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'admin@restaurante.com');
+    await tester.enterText(fields.at(1), '1234');
+    await tester.tap(find.widgetWithText(FilledButton, 'Ingresar'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Mesas'), findsNothing);
+    expect(find.text('Mesas'), findsWidgets);
     await tester.tap(find.text('Mesas ocupadas'));
     await tester.pumpAndSettle();
 
     expect(find.text('10 mesas'), findsOneWidget);
-    expect(find.text('Mesas'), findsOneWidget);
+    expect(find.text('Mesas'), findsWidgets);
   });
 
   testWidgets('permite iniciar sesión con correo y contraseña', (tester) async {
@@ -101,7 +105,10 @@ void main() {
   ) async {
     await pumpApp(tester);
 
-    await tester.tap(find.text('Mesero'));
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'mesero@restaurante.com');
+    await tester.enterText(fields.at(1), '1234');
+    await tester.tap(find.widgetWithText(FilledButton, 'Ingresar'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Camila'), findsWidgets);
@@ -168,7 +175,10 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester);
-    await tester.tap(find.text('Cajero'));
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'cajero@restaurante.com');
+    await tester.enterText(fields.at(1), '1234');
+    await tester.tap(find.widgetWithText(FilledButton, 'Ingresar'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Reportes'));
     await tester.pumpAndSettle();

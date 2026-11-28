@@ -41,7 +41,7 @@ describe("verifyAdminIdToken", () => {
     mocks.listDocuments.mockResolvedValue([]);
   });
 
-  it("acepta el claim de administrador sin consultar Firestore", async () => {
+  it("acepta el claim de administrador como fallback cuando no hay rol en el tenant", async () => {
     mocks.verifyIdToken.mockResolvedValue({
       uid: "uid-1",
       email: "admin@restaurante.com",
@@ -52,7 +52,6 @@ describe("verifyAdminIdToken", () => {
 
     expect(identity.role).toBe("admin");
     expect(identity.roleSource).toBe("claim");
-    expect(mocks.getDocument).not.toHaveBeenCalled();
   });
 
   it("usa el rol del documento users/{uid} cuando no hay claim", async () => {

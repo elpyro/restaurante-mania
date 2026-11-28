@@ -365,7 +365,14 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     super.initState();
     final settings = context.read<RestaurantRepository>().settings;
     _maxTableCount = settings.tableCount;
-    _availableTypes = OrderType.values.where((type) {
+    // «En mesa» va primero para que sea la opción visible y predeterminada
+    // cuando el restaurante tiene mesas configuradas.
+    const preferredOrder = [
+      OrderType.table,
+      OrderType.pickup,
+      OrderType.delivery,
+    ];
+    _availableTypes = preferredOrder.where((type) {
       final enabled = settings.deliveryOptions[type.name] ?? true;
       return type != OrderType.table || (_maxTableCount > 0 && enabled);
     }).toList();

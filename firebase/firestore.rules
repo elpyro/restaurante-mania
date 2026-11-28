@@ -107,12 +107,13 @@ service cloud.firestore {
 
     match /all_user/{email} {
       // Solo cuentas autenticadas. El documento siempre representa al correo
-      // de su ID; el dueño y los admins del tenant lo mantienen sincronizado.
+      // de su ID; el dueño mantiene su propio índice.
       allow read: if isSignedIn();
       allow create, update: if isSignedIn()
+        && request.auth.token.email == email
         && request.resource.data is map
         && (!('email' in request.resource.data) || request.resource.data.email == email);
-      allow delete: if isSignedIn();
+      allow delete: if false;
     }
 
     // -------------------------------------------------------------------

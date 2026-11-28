@@ -9,11 +9,16 @@ const mocks = vi.hoisted(() => ({
   tenantPath: vi.fn(
     (tenantId: string, collection: string) => `tenants/${tenantId}/${collection}`,
   ),
+  requireApiRole: vi.fn(),
 }));
 
 vi.mock("@/lib/firebase/rest", () => mocks);
 vi.mock("@/lib/menu", () => ({
   syncMenuStatusesFromStock: mocks.syncMenuStatusesFromStock,
+}));
+vi.mock("@/lib/api-auth", () => ({
+  INVENTORY_ROLES: new Set(["admin", "cook"]),
+  requireApiRole: mocks.requireApiRole,
 }));
 
 import { PATCH } from "../route";
@@ -34,6 +39,10 @@ describe("PATCH /api/ingredients/[id]", () => {
     mocks.setDocument.mockReset();
     mocks.syncMenuStatusesFromStock.mockReset();
     mocks.syncMenuStatusesFromStock.mockResolvedValue([]);
+    mocks.requireApiRole.mockReset();
+    mocks.requireApiRole.mockResolvedValue({
+      identity: { uid: "u1", role: "admin", roleSource: "firestore" },
+    });
   });
 
   it("crea el insumo con el ID de la URL, no con uno aleatorio", async () => {

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const rest = vi.hoisted(() => ({
   createDocument: vi.fn(),
@@ -9,9 +9,14 @@ const rest = vi.hoisted(() => ({
   tenantPath: vi.fn(
     (tenantId: string, collection: string) => `tenants/${tenantId}/${collection}`,
   ),
+  requireApiRole: vi.fn(),
 }));
 
 vi.mock("@/lib/firebase/rest", () => rest);
+vi.mock("@/lib/api-auth", () => ({
+  STAFF_ROLES: new Set(["admin", "cashier", "waiter", "cook"]),
+  requireApiRole: rest.requireApiRole,
+}));
 
 import { GET, POST } from "@/app/api/visits/route";
 import {
@@ -63,12 +68,20 @@ function visitRequest(tenantId: string, visitorId: string): Request {
   });
 }
 
+beforeEach(() => {
+  rest.requireApiRole.mockReset();
+  rest.requireApiRole.mockResolvedValue({
+    identity: { uid: "test-admin", role: "admin", roleSource: "firestore" },
+  });
+});
+
 afterEach(() => {
   resetDemoStateForTests();
   rest.isFirestoreConfigured.mockReturnValue(false);
   rest.getDocument.mockReset();
   rest.listDocuments.mockReset();
   rest.setDocument.mockReset();
+  rest.requireApiRole.mockReset();
 });
 
 describe("aislamiento de catálogo y configuración", () => {

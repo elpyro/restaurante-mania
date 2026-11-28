@@ -5,10 +5,13 @@ import {
   listDocuments,
   tenantPath,
 } from "@/lib/firebase/rest";
+import { INVENTORY_ROLES, requireApiRole } from "@/lib/api-auth";
 import { resolveTenantFromRequest } from "@/lib/tenants";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const NO_STORE = { "Cache-Control": "no-store" } as const;
 
 function demoIngredients(tenantId: string) {
   return Object.entries(getDemoState(tenantId).stocks).map(([id, stock]) => ({
@@ -24,6 +27,8 @@ function demoIngredients(tenantId: string) {
 /** Inventario compartido: la app offline-first lo sincroniza con este feed. */
 export async function GET(request: Request) {
   const tenantId = resolveTenantFromRequest(request);
+  const auth = await requireApiRole(request, tenantId, INVENTORY_ROLES);
+  if (auth.error) return auth.error;
   if (!isFirestoreConfigured()) {
     return NextResponse.json(
       { tenantId, ingredients: demoIngredients(tenantId), configured: false },

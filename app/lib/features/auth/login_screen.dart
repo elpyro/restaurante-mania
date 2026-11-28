@@ -5,9 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/data/repository.dart';
-import '../../core/data/seed_data.dart';
 import 'create_restaurant_screen.dart';
-import '../../core/models/role.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -21,10 +19,8 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   static const _lastEmailKey = 'rm_last_email_v1';
 
-  final _emailController = TextEditingController(text: 'admin@restaurante.com');
-  final _passwordController = TextEditingController(
-    text: AuthService.firebaseApiKey.isEmpty ? SeedData.demoPassword : '',
-  );
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
   bool _obscure = true;
   bool _loading = false;
   String? _error;
@@ -87,8 +83,7 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       if (!ok) {
         setState(() {
-          _error =
-              'Credenciales inválidas. Usa una cuenta demo y la clave 1234.';
+          _error = 'Credenciales inválidas. Verifica tu correo y contraseña.';
         });
       }
     } on AuthException catch (error) {
@@ -359,7 +354,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         Text(
                           _usesFirebase
                               ? 'Acceso con tu cuenta registrada.'
-                              : 'Demo: cualquier cuenta de la lista · clave 1234',
+                              : 'Configura Firebase para iniciar sesión.',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 11,
@@ -380,50 +375,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           color: Color(0xFFA8A29E),
                         ),
                       ),
-                    )
-                  else ...[
-                    const SizedBox(height: 18),
-                    const Row(
-                      children: [
-                        Expanded(child: Divider()),
-                        Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 10),
-                          child: Text(
-                            'ACCESO RÁPIDO DEMO',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.8,
-                              color: Color(0xFF78716C),
-                            ),
-                          ),
-                        ),
-                        Expanded(child: Divider()),
-                      ],
                     ),
-                    const SizedBox(height: 12),
-                    GridView.count(
-                      crossAxisCount: 2,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      mainAxisSpacing: 10,
-                      crossAxisSpacing: 10,
-                      childAspectRatio: 1.55,
-                      children: UserRole.values
-                          .map((role) => _RoleCard(
-                                role: role,
-                                onTap: () => repository.loginAs(role),
-                              ))
-                          .toList(),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Los datos se guardan en este dispositivo.',
-                      textAlign: TextAlign.center,
-                      style:
-                          TextStyle(fontSize: 10.5, color: Color(0xFFA8A29E)),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -533,62 +485,5 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
     controller.dispose();
-  }
-}
-
-class _RoleCard extends StatelessWidget {
-  const _RoleCard({required this.role, required this.onTap});
-
-  final UserRole role;
-  final VoidCallback onTap;
-
-  IconData get _icon => switch (role) {
-        UserRole.admin => Icons.admin_panel_settings_outlined,
-        UserRole.cashier => Icons.point_of_sale_outlined,
-        UserRole.waiter => Icons.room_service_outlined,
-        UserRole.cook => Icons.soup_kitchen_outlined,
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFEDEAE6)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Icon(_icon, size: 22, color: AppTheme.brandDark),
-              Text(
-                role.label,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.ink,
-                ),
-              ),
-              Text(
-                role.description,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 9.5,
-                  color: Color(0xFF78716C),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }

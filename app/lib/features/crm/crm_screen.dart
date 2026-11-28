@@ -610,9 +610,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
           initialCustomerName: customer.name,
           initialCustomerPhone: customer.phone,
           initialDeliveryAddress: customer.address,
-          initialType: customer.lastType == OrderType.table
-              ? OrderType.pickup
-              : customer.lastType,
+          initialType: OrderType.table,
         ),
       ),
     );

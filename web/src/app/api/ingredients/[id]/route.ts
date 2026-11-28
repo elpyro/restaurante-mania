@@ -6,11 +6,14 @@ import {
   setDocument,
   tenantPath,
 } from "@/lib/firebase/rest";
+import { INVENTORY_ROLES, requireApiRole } from "@/lib/api-auth";
 import { syncMenuStatusesFromStock } from "@/lib/menu";
 import { resolveTenantFromRequest } from "@/lib/tenants";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const NO_STORE = { "Cache-Control": "no-store" } as const;
 
 function numberField(value: unknown): number | null {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
@@ -24,15 +27,17 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const tenantId = resolveTenantFromRequest(request);
+  const auth = await requireApiRole(request, tenantId, INVENTORY_ROLES);
+  if (auth.error) return auth.error;
   const { id } = await params;
   const documentId = id.trim();
   if (!documentId) {
-    return NextResponse.json({ error: "ID inválido." }, { status: 400 });
+    return NextResponse.json({ error: "ID inválido." }, { status: 400, headers: NO_STORE });
   }
   if (!isFirestoreConfigured()) {
     return NextResponse.json(
       { ok: false, error: "Firestore no configurado" },
-      { status: 503 },
+      { status: 503, headers: NO_STORE },
     );
   }
 
@@ -112,15 +117,17 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const tenantId = resolveTenantFromRequest(request);
+  const auth = await requireApiRole(request, tenantId, INVENTORY_ROLES);
+  if (auth.error) return auth.error;
   const { id } = await params;
   const documentId = id.trim();
   if (!documentId) {
-    return NextResponse.json({ error: "ID inválido." }, { status: 400 });
+    return NextResponse.json({ error: "ID inválido." }, { status: 400, headers: NO_STORE });
   }
   if (!isFirestoreConfigured()) {
     return NextResponse.json(
       { ok: false, error: "Firestore no configurado" },
-      { status: 503 },
+      { status: 503, headers: NO_STORE },
     );
   }
   try {

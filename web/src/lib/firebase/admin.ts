@@ -142,6 +142,19 @@ export async function verifyAdminIdToken(
     throw new AdminUnavailableError("Firebase Admin no está configurado en el servidor.");
   }
   const decoded = await getAuth(app).verifyIdToken(token);
+  const storedRole = await resolveStoredRole(decoded.uid, tenantId, decoded.email);
+  if (storedRole) {
+    return {
+      uid: decoded.uid,
+      email: decoded.email,
+      role: storedRole,
+      roleSource: "firestore",
+    };
+  }
+
+  // Solo aceptar claim admin global si no hay rol de tenant; preferir rol de
+  // tenant para aislamiento. El claim global no debe otorgar acceso a tenants
+  // donde el usuario no tiene membresía explícita.
   if (decoded.role === "admin") {
     return {
       uid: decoded.uid,
@@ -151,11 +164,10 @@ export async function verifyAdminIdToken(
     };
   }
 
-  const storedRole = await resolveStoredRole(decoded.uid, tenantId, decoded.email);
   return {
     uid: decoded.uid,
     email: decoded.email,
-    role: storedRole ?? decoded.role,
-    roleSource: storedRole ? "firestore" : "none",
+    role: undefined,
+    roleSource: "none",
   };
 }

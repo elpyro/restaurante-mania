@@ -4,12 +4,18 @@ import {
   CashShiftValidationError,
   closeCashShift,
 } from "@/lib/cash-shifts";
+import { CASH_SHIFT_ROLES, requireApiRole } from "@/lib/api-auth";
 import { resolveTenantFromRequest } from "@/lib/tenants";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const NO_STORE = { "Cache-Control": "no-store" } as const;
+
 export async function POST(request: Request) {
+  const tenantId = resolveTenantFromRequest(request);
+  const auth = await requireApiRole(request, tenantId, CASH_SHIFT_ROLES);
+  if (auth.error) return auth.error;
   let body: unknown;
   try {
     body = await request.json();
@@ -20,7 +26,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Cuerpo inválido." }, { status: 400 });
   }
   const payload = (body as Record<string, unknown>).shift ?? body;
-  const tenantId = resolveTenantFromRequest(request);
   try {
     const result = await closeCashShift(payload, tenantId);
     return NextResponse.json(result, {

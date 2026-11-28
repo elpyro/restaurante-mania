@@ -1,11 +1,42 @@
 import { NextResponse } from "next/server";
 import { syncMenuStatusesFromStock } from "@/lib/menu";
 import { getOrderById, OrderValidationError, updateOrder } from "@/lib/orders";
+import { ORDER_READ_ROLES, ORDER_WRITE_ROLES, requireApiRole } from "@/lib/api-auth";
 import { resolveTenantFromRequest } from "@/lib/tenants";
 import type { OrderStatus, PaymentStatus } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const NO_STORE = { "Cache-Control": "no-store" } as const;
+
+function publicOrderView(order: Record<string, unknown>) {
+  const items = Array.isArray(order.items)
+    ? order.items.map((item) => {
+        if (!item || typeof item !== "object") return null;
+        const row = item as Record<string, unknown>;
+        return {
+          id: row.id,
+          name: row.name,
+          quantity: row.quantity,
+          price: row.price,
+        };
+      }).filter(Boolean)
+    : [];
+  return {
+    id: order.id,
+    code: order.code,
+    status: order.status,
+    type: order.type,
+    createdAt: order.createdAt,
+    items,
+    subtotal: order.subtotal,
+    tax: order.tax,
+    total: order.total,
+    paymentMethod: order.paymentMethod,
+    paymentStatus: order.paymentStatus,
+  };
+}
 
 export async function GET(
   request: Request,
@@ -17,10 +48,18 @@ export async function GET(
   if (!order) {
     return NextResponse.json(
       { error: "Pedido no encontrado o no accesible." },
-      { status: 404 },
+      { status: 404, headers: NO_STORE },
     );
   }
-  return NextResponse.json({ order }, { headers: { "Cache-Control": "no-store" } });
+
+  const auth = await requireApiRole(request, tenantId, ORDER_READ_ROLES);
+  if (auth.error) {
+    return NextResponse.json(
+      { order: publicOrderView(order as unknown as Record<string, unknown>) },
+      { headers: NO_STORE },
+    );
+  }
+  return NextResponse.json({ order }, { headers: NO_STORE });
 }
 
 export async function PATCH(
@@ -28,6 +67,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const tenantId = resolveTenantFromRequest(request);
+  const auth = await requireApiRole(request, tenantId, ORDER_WRITE_ROLES);
+  if (auth.error) return auth.error;
   const { id } = await params;
   let body: unknown;
   try {

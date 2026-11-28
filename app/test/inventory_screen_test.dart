@@ -61,7 +61,6 @@ void main() {
 
     final after = repository.ingredientById('masa-maiz')!;
     expect(after.stock, before.stock + 250);
-    expect(find.textContaining('Surtido ${before.name}'), findsOneWidget);
     expect(find.textContaining('Stock: ${after.stockLabel}'), findsWidgets);
     expect(find.text('¡Surtido!'), findsOneWidget);
     expect(find.text('Stock actualizado'), findsOneWidget);

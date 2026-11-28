@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   closeCashShift: vi.fn(),
+  requireApiRole: vi.fn(),
 }));
 
 vi.mock("@/lib/cash-shifts", () => ({
@@ -15,11 +16,20 @@ vi.mock("@/lib/cash-shifts", () => ({
   },
 }));
 
+vi.mock("@/lib/api-auth", () => ({
+  CASH_SHIFT_ROLES: new Set(["admin", "cashier"]),
+  requireApiRole: mocks.requireApiRole,
+}));
+
 import { POST } from "../route";
 
 describe("POST /api/cash-shifts/close", () => {
   it("devuelve el turno nuevo para que la app lo adopte", async () => {
     mocks.closeCashShift.mockReset();
+    mocks.requireApiRole.mockReset();
+    mocks.requireApiRole.mockResolvedValue({
+      identity: { uid: "u1", role: "admin", roleSource: "firestore" },
+    });
     const currentShift = { id: "shift-2", status: "open" };
     mocks.closeCashShift.mockResolvedValue({
       shift: { id: "shift-1", status: "closed" },
@@ -48,6 +58,10 @@ describe("POST /api/cash-shifts/close", () => {
   });
 
   it("rechaza JSON inválido", async () => {
+    mocks.requireApiRole.mockReset();
+    mocks.requireApiRole.mockResolvedValue({
+      identity: { uid: "u1", role: "admin", roleSource: "firestore" },
+    });
     const response = await POST(
       new Request("http://localhost/api/cash-shifts/close", {
         method: "POST",

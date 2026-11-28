@@ -1,15 +1,31 @@
 rules_version = '2';
 
 // Las imágenes globales de la plantilla son públicas: la web y la APK las
-// cargan por URL sin token. El resto de Storage requiere sesión iniciada.
+// cargan por URL sin token. Los recursos de tenant requieren sesión iniciada
+// y se limitan a rutas de tenant con tamaño/tipo controlados.
 service firebase.storage {
   match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isImageUpload() {
+      return request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
     match /imagenesglobales/{fileName} {
       allow read: if true;
-      allow write: if request.auth != null;
+      allow write: if isSignedIn() && isImageUpload();
     }
+
+    match /tenants/{tenantId}/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isImageUpload();
+    }
+
     match /{allPaths=**} {
-      allow read, write: if request.auth != null;
+      allow read, write: if false;
     }
   }
 }

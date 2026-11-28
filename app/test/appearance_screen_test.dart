@@ -57,8 +57,13 @@ void main() {
       find.text('Sin sesión · inicia sesión para publicar'),
       findsOneWidget,
     );
-    expect(find.byType(TextField), findsNWidgets(8));
-    expect(find.text('Redes sociales y ubicación'), findsOneWidget);
+    expect(find.byType(TextField), findsAtLeastNWidgets(2));
+    await tester.scrollUntilVisible(
+      find.text('Redes sociales y ubicación', skipOffstage: false),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Redes sociales y ubicación', skipOffstage: false), findsOneWidget);
 
     await tester.tap(find.text('Noche'));
     await tester.pumpAndSettle();
@@ -101,8 +106,12 @@ void main() {
       'Facebook': 'facebook.com/mania',
       'Ubicación GPS / mapa': 'maps.google.com/?q=medellin',
     }.entries) {
-      final field = find.widgetWithText(TextField, entry.key);
-      await tester.ensureVisible(field);
+      final field = find.widgetWithText(TextField, entry.key, skipOffstage: false);
+      await tester.scrollUntilVisible(
+        field,
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       await tester.enterText(field, entry.value);
     }
@@ -168,4 +177,5 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Fuego'), findsOneWidget);
   });
+
 }

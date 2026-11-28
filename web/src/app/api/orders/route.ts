@@ -1,17 +1,19 @@
 import { NextResponse } from "next/server";
 import { createOrder, listOrders, OrderValidationError } from "@/lib/orders";
+import { ORDER_READ_ROLES, requireApiRole } from "@/lib/api-auth";
 import { resolveTenantFromRequest } from "@/lib/tenants";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const NO_STORE = { "Cache-Control": "no-store" } as const;
+
 export async function GET(request: Request) {
   const tenantId = resolveTenantFromRequest(request);
+  const auth = await requireApiRole(request, tenantId, ORDER_READ_ROLES);
+  if (auth.error) return auth.error;
   const orders = await listOrders(tenantId);
-  return NextResponse.json(
-    { tenantId, orders },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  return NextResponse.json({ tenantId, orders }, { headers: NO_STORE });
 }
 
 export async function POST(request: Request) {

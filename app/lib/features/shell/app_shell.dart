@@ -169,11 +169,7 @@ class _AppShellState extends State<AppShell> {
     final destinations = _destinationsFor(role);
     final index = _index < destinations.length ? _index : 0;
     final destination = destinations[index];
-    // El admin abre «Mesas» desde una tarjeta del Inicio: el destino sigue en
-    // el IndexedStack, pero no se muestra en la barra inferior.
-    final navDestinations = role == UserRole.admin
-        ? destinations.where((item) => item.tab != AppTab.tables).toList()
-        : destinations;
+    final navDestinations = destinations;
     final navIndex = navDestinations.indexWhere(
       (item) => item.tab == destination.tab,
     );
@@ -319,8 +315,6 @@ class _AppShellState extends State<AppShell> {
         children: destinations.map((item) => item.builder()).toList(),
       ),
       bottomNavigationBar: NavigationBar(
-        // NavigationBar no admite -1; mientras el admin ve «Mesas» (sin icono
-        // en la barra) se marca «Inicio», que es desde donde se accede.
         selectedIndex: navIndex < 0 ? 0 : navIndex,
         onDestinationSelected: (value) => setState(() {
           _index = destinations.indexOf(navDestinations[value]);

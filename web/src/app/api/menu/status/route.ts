@@ -6,14 +6,19 @@ import {
   tenantPath,
 } from "@/lib/firebase/rest";
 import { getMenu } from "@/lib/menu";
+import { STAFF_ROLES, requireApiRole } from "@/lib/api-auth";
 import { resolveTenantFromRequest } from "@/lib/tenants";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const NO_STORE = { "Cache-Control": "no-store" } as const;
+
 /** Estado de todos los platos, incluidos los agotados, para reconciliar la app. */
 export async function GET(request: Request) {
   const tenantId = resolveTenantFromRequest(request);
+  const auth = await requireApiRole(request, tenantId, STAFF_ROLES);
+  if (auth.error) return auth.error;
   const menu = await getMenu(tenantId);
 
   type Detail = { manualStatus: string | null; statusReason: string | null };

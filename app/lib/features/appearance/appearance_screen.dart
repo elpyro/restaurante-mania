@@ -355,7 +355,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             physics: const NeverScrollableScrollPhysics(),
             mainAxisSpacing: 10,
             crossAxisSpacing: 10,
-            childAspectRatio: 1.25,
+            childAspectRatio: 1.05,
             children: AppearancePreset.values.map((preset) {
               return _PresetCard(
                 preset: preset,
@@ -928,6 +928,28 @@ class _ColorDialogState extends State<_ColorDialog> {
   }
 }
 
+/// Punto saturación/valor del cuadro HSV. `value = 1` es arriba.
+class ColorPickerSV {
+  const ColorPickerSV(this.saturation, this.value);
+
+  final double saturation;
+  final double value;
+}
+
+/// Convierte una posición local del cuadro a saturación/valor usando el
+/// tamaño real del widget (no las restricciones del `SingleChildScrollView`).
+ColorPickerSV colorPickerSV(Offset position, Size size) {
+  return ColorPickerSV(
+    (position.dx / size.width).clamp(0.0, 1.0),
+    (1 - position.dy / size.height).clamp(0.0, 1.0),
+  );
+}
+
+/// Posición del indicador dentro del cuadro: abajo cuando el brillo es bajo.
+Alignment colorPickerAlignment(ColorPickerSV sv) {
+  return Alignment(sv.saturation * 2 - 1, 1 - sv.value * 2);
+}
+
 /// Selector HSV integrado (sin dependencias extra): toque el cuadro para elegir
 /// saturación/brillo y deslice la barra para el tono.
 class _ColorPickerDialog extends StatefulWidget {
@@ -978,10 +1000,9 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
   }
 
   void _updateSV(Offset position, Size size) {
-    final saturation = (position.dx / size.width).clamp(0.0, 1.0);
-    final value = (1 - position.dy / size.height).clamp(0.0, 1.0);
+    final sv = colorPickerSV(position, size);
     setState(() {
-      _hsv = _hsv.withSaturation(saturation).withValue(value);
+      _hsv = _hsv.withSaturation(sv.saturation).withValue(sv.value);
       _setHex(_toHex(_hsv.toColor()));
     });
   }
@@ -997,11 +1018,17 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
           children: [
             LayoutBuilder(
               builder: (context, constraints) {
+                // `SingleChildScrollView` no acota la altura: usar
+                // `constraints.biggest` daba Infinity y el indicador quedaba
+                // siempre arriba. Forzamos el tamaño real del cuadro (160 px).
+                final size = constraints.constrain(
+                  const Size(double.infinity, 160),
+                );
                 return GestureDetector(
                   onTapDown: (details) =>
-                      _updateSV(details.localPosition, constraints.biggest),
+                      _updateSV(details.localPosition, size),
                   onPanUpdate: (details) =>
-                      _updateSV(details.localPosition, constraints.biggest),
+                      _updateSV(details.localPosition, size),
                   child: Container(
                     height: 160,
                     width: double.infinity,
@@ -1018,9 +1045,8 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                           colors: [Colors.transparent, Colors.black],
                         ),
                       ),
-                      alignment: Alignment(
-                        _hsv.saturation * 2 - 1,
-                        1 - _hsv.value * 2,
+                      alignment: colorPickerAlignment(
+                        ColorPickerSV(_hsv.saturation, _hsv.value),
                       ),
                       child: Container(
                         width: 16,
@@ -1175,6 +1201,7 @@ class _PresetCard extends StatelessWidget {
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
                         badge.isEmpty ? '🍽️ Cocina colombiana' : badge,
@@ -1187,16 +1214,18 @@ class _PresetCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 2),
-                      Text(
-                        heroTitle.isEmpty
-                            ? 'El sabor de casa'
-                            : heroTitle.replaceAll('\n', ' '),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
+                      Flexible(
+                        child: Text(
+                          heroTitle.isEmpty
+                              ? 'El sabor de casa'
+                              : heroTitle.replaceAll('\n', ' '),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ],

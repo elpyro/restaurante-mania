@@ -6,6 +6,7 @@ import {
   tenantPath,
 } from "@/lib/firebase/rest";
 import { getDemoState } from "@/lib/demo-store";
+import { STAFF_ROLES, requireApiRole } from "@/lib/api-auth";
 import {
   isDemoTenant,
   resolveTenantFromRequest,
@@ -152,6 +153,8 @@ function sorted(visits: StoredVisit[]): StoredVisit[] {
 
 export async function GET(request: Request) {
   const tenantId = resolveTenantFromRequest(request);
+  const auth = await requireApiRole(request, tenantId, STAFF_ROLES);
+  if (auth.error) return auth.error;
   if (!isFirestoreConfigured()) {
     return NextResponse.json(
       { tenantId, visits: sorted(demoVisits(tenantId)), configured: false },
@@ -168,7 +171,7 @@ export async function GET(request: Request) {
     console.error("[api/visits] GET", error);
     return NextResponse.json(
       { error: "No se pudieron cargar las visitas" },
-      { status: 500 },
+      { status: 500, headers: { "Cache-Control": "no-store" } },
     );
   }
 }
