@@ -8,6 +8,8 @@ import 'package:app/features/auth/login_screen.dart';
 import 'package:app/core/models/role.dart';
 import 'package:app/core/widgets/common.dart';
 import 'package:app/features/dashboard/dashboard_screen.dart';
+import 'package:app/features/inventory_losses/inventory_losses_screen.dart';
+import 'package:app/features/menu/menu_admin_screen.dart';
 import 'package:app/features/settings/settings_screen.dart';
 
 void main() {
@@ -61,7 +63,6 @@ void main() {
         'Pedidos por cobrar',
         'En preparación',
         'Pedidos listos',
-        'Ingredientes agotados',
         'Mesas ocupadas',
         'Ver página web',
       ],
@@ -86,6 +87,8 @@ void main() {
     expect(subtitle, contains('registrados'));
     expect(subtitle, contains('bajos'));
     expect(subtitle, contains('agotados'));
+    expect(subtitle.split('\n'), hasLength(3));
+    expect(ingredientCard.subtitleMaxLines, 3);
   });
 
   testWidgets('Ver página web avisa que el hosting está en proceso', (
@@ -194,6 +197,111 @@ void main() {
     expect(find.text('Apariencia de la web'), findsOneWidget);
     expect(find.text('Apariencia'), findsNothing);
   });
+
+  testWidgets(
+    'El editor de producto sube Ingredientes por porción y quita emoji y SKU',
+    (tester) async {
+      final repository = await loadRepository();
+      repository.loginAs(UserRole.admin);
+      await pumpScreen(
+        tester,
+        repository,
+        const MenuAdminScreen(showAppBar: true),
+      );
+
+      await tester.tap(find.text('Nuevo plato'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Emoji'), findsNothing);
+      expect(find.text('SKU'), findsNothing);
+      expect(find.text('Ingredientes por porción'), findsOneWidget);
+      expect(find.text('Guardar'), findsOneWidget);
+    },
+  );
+
+  testWidgets('La receta puede crear un ingrediente que aún no existe', (
+    tester,
+  ) async {
+    final repository = await loadRepository();
+    repository.loginAs(UserRole.admin);
+    await pumpScreen(
+      tester,
+      repository,
+      const MenuAdminScreen(showAppBar: true),
+    );
+
+    await tester.tap(find.text('Nuevo plato'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ingredientes por porción'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Crear ingrediente'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Nuevo ingrediente'), findsOneWidget);
+    await tester.enterText(_field('Nombre *').last, 'Aji dulce');
+    await tester.enterText(_field('Stock actual *').last, '100');
+    await tester.enterText(_field('Stock mínimo *').last, '10');
+    await tester.tap(find.text('Guardar').last);
+    await tester.pumpAndSettle();
+
+    expect(
+      repository.ingredients.map((ingredient) => ingredient.name),
+      contains('Aji dulce'),
+    );
+    expect(find.text('Aji dulce'), findsWidgets);
+    await tester.tap(find.text('Agregar'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 ingrediente(s) en la receta'), findsOneWidget);
+  });
+
+  testWidgets('La ayuda de pérdidas explica el descuento del inventario', (
+    tester,
+  ) async {
+    final repository = await loadRepository();
+    repository.loginAs(UserRole.admin);
+    await pumpScreen(tester, repository, const RegisterLossScreen());
+
+    expect(
+      find.textContaining(
+        'Registra pérdidas de ingredientes para descontarlas del inventario',
+      ),
+      findsOneWidget,
+    );
+
+    await pumpScreen(tester, repository, const InventoryLossesScreen());
+    expect(
+      find.textContaining(
+        'Registra pérdidas de ingredientes para descontarlas del inventario',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('El Inicio del administrador cabe en una pantalla pequeña', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = await loadRepository();
+    repository.loginAs(UserRole.admin);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<RestaurantRepository>.value(
+        value: repository,
+        child: const MaterialApp(
+          home: DashboardScreen(onNavigate: _noopNavigate),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+  });
 }
+
+Finder _field(String label) => find.byWidgetPredicate(
+  (widget) => widget is TextField && widget.decoration?.labelText == label,
+);
 
 void _noopNavigate(_) {}

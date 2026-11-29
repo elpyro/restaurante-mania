@@ -143,9 +143,10 @@ class _RegisterLossScreenState extends State<RegisterLossScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
             const HelpHint(
-              'Esta pantalla registra pérdidas por caducidad o merma. Úsala '
-              'para elegir ingrediente, cantidad y una foto. Tip: si no hay '
-              'conexión, el registro se sincroniza después.',
+              'Registra pérdidas de ingredientes para descontarlas del '
+              'inventario y que la preparación de los platos no se vea '
+              'afectada. Úsala para indicar motivo, cantidad y foto. Tip: las '
+              'recetas siguen iguales y el stock se ajusta una sola vez.',
             ),
             const SizedBox(height: 18),
             const Text(
@@ -434,10 +435,10 @@ class _InventoryLossesScreenState extends State<InventoryLossesScreen> {
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: HelpHint(
-              'Esta pantalla lista las pérdidas de ingredientes registradas. '
-              'Úsala para revisar fotos, cantidades y pendientes de '
-              'sincronización. Tip: una pérdida informa al control interno, '
-              'no descuenta stock de un pedido.',
+              'Registra pérdidas de ingredientes para descontarlas del '
+              'inventario sin afectar la preparación de los platos. Úsala para '
+              'revisar motivos, cantidades, fotos y pendientes de sincronización. '
+              'Tip: el ajuste se refleja en el stock, no en las recetas.',
             ),
           ),
           Expanded(

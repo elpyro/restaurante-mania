@@ -233,9 +233,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
     RestaurantRepository repository, {
     Ingredient? ingredient,
   }) async {
-    final draft = await showDialog<_IngredientDraft>(
+    final draft = await showDialog<IngredientDraft>(
       context: context,
-      builder: (_) => _IngredientEditorDialog(ingredient: ingredient),
+      builder: (_) => IngredientEditorDialog(ingredient: ingredient),
     );
     if (draft == null) return;
     if (ingredient == null) {
@@ -687,8 +687,8 @@ class _RestockDialogState extends State<_RestockDialog> {
   }
 }
 
-class _IngredientDraft {
-  const _IngredientDraft({
+class IngredientDraft {
+  const IngredientDraft({
     required this.name,
     required this.unit,
     required this.stock,
@@ -703,17 +703,16 @@ class _IngredientDraft {
   final double cost;
 }
 
-class _IngredientEditorDialog extends StatefulWidget {
-  const _IngredientEditorDialog({this.ingredient});
+class IngredientEditorDialog extends StatefulWidget {
+  const IngredientEditorDialog({super.key, this.ingredient});
 
   final Ingredient? ingredient;
 
   @override
-  State<_IngredientEditorDialog> createState() =>
-      _IngredientEditorDialogState();
+  State<IngredientEditorDialog> createState() => IngredientEditorDialogState();
 }
 
-class _IngredientEditorDialogState extends State<_IngredientEditorDialog> {
+class IngredientEditorDialogState extends State<IngredientEditorDialog> {
   late final TextEditingController _name;
   late final TextEditingController _stock;
   late final TextEditingController _minStock;
@@ -772,7 +771,7 @@ class _IngredientEditorDialogState extends State<_IngredientEditorDialog> {
       return;
     }
     Navigator.of(context).pop(
-      _IngredientDraft(
+      IngredientDraft(
         name: name,
         unit: _unit,
         stock: stock,

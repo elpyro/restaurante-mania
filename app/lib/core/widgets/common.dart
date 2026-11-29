@@ -12,6 +12,7 @@ class StatCard extends StatelessWidget {
     required this.icon,
     this.accent = AppTheme.brand,
     this.subtitle,
+    this.subtitleMaxLines = 1,
     this.onTap,
   });
 
@@ -20,6 +21,10 @@ class StatCard extends StatelessWidget {
   final IconData icon;
   final Color accent;
   final String? subtitle;
+
+  /// Líneas permitidas en el subtítulo. Las tarjetas que resumen inventario
+  /// necesitan tres líneas para no perder información.
+  final int subtitleMaxLines;
   final VoidCallback? onTap;
 
   @override
@@ -85,9 +90,13 @@ class StatCard extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               subtitle!,
-              maxLines: 1,
+              maxLines: subtitleMaxLines,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 10.5, color: Color(0xFF78716C)),
+              style: const TextStyle(
+                fontSize: 10.5,
+                height: 1.2,
+                color: Color(0xFF78716C),
+              ),
             ),
           ],
         ],
@@ -98,6 +107,31 @@ class StatCard extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
       child: card,
+    );
+  }
+}
+
+/// Contenido de un bottom sheet que se puede desplazar y que se eleva mientras
+/// el teclado está abierto, para que el último botón nunca quede oculto.
+class SheetContent extends StatelessWidget {
+  const SheetContent({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.fromLTRB(18, 12, 18, 20),
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedPadding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.decelerate,
+      child: SingleChildScrollView(
+        child: Padding(padding: padding, child: child),
+      ),
     );
   }
 }

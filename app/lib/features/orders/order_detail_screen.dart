@@ -583,6 +583,7 @@ class OrderDetailScreen extends StatelessWidget {
                         if (payable.length > 1 && table != null) {
                           final confirmed = await showModalBottomSheet<bool>(
                             context: context,
+                            isScrollControlled: true,
                             useSafeArea: true,
                             backgroundColor: Colors.white,
                             shape: const RoundedRectangleBorder(
@@ -590,13 +591,7 @@ class OrderDetailScreen extends StatelessWidget {
                                 top: Radius.circular(24),
                               ),
                             ),
-                            builder: (ctx) => Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                18,
-                                12,
-                                18,
-                                20,
-                              ),
+                            builder: (ctx) => SheetContent(
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 crossAxisAlignment: CrossAxisAlignment.start,

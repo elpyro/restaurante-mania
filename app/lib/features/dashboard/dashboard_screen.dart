@@ -268,9 +268,10 @@ class _KpiGrid extends StatelessWidget {
           icon: Icons.inventory_2_outlined,
           accent: AppTheme.warning,
           subtitle:
-              '${repository.ingredients.length} registrados · '
-              '${repository.lowStockIngredients.length} bajos · '
+              '${repository.ingredients.length} registrados\n'
+              '${repository.lowStockIngredients.length} bajos\n'
               '${repository.ingredients.where((i) => i.stock <= 0).length} agotados',
+          subtitleMaxLines: 3,
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => const InventoryScreen(showAppBar: true),
@@ -310,18 +311,6 @@ class _KpiGrid extends StatelessWidget {
           icon: Icons.room_service_outlined,
           accent: AppTheme.success,
           onTap: () => _openOrders('ready'),
-        ),
-        StatCard(
-          label: 'Ingredientes agotados',
-          value: '${repository.ingredients.where((i) => i.stock <= 0).length}',
-          icon: Icons.inventory_2_outlined,
-          accent: AppTheme.danger,
-          subtitle: '${repository.lowStockIngredients.length} con stock bajo',
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const InventoryScreen(showAppBar: true),
-            ),
-          ),
         ),
         StatCard(
           label: 'Mesas ocupadas',
@@ -435,7 +424,8 @@ class _KpiGrid extends StatelessWidget {
       physics: const NeverScrollableScrollPhysics(),
       mainAxisSpacing: 10,
       crossAxisSpacing: 10,
-      childAspectRatio: 1.5,
+      // La ficha de Ingredientes muestra tres líneas de detalle.
+      childAspectRatio: role == UserRole.admin ? 1.05 : 1.5,
       children: cards,
     );
   }

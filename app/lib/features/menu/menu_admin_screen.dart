@@ -55,11 +55,9 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
         description: draft.description,
         price: draft.price,
         categoryId: draft.categoryId,
-        emoji: draft.emoji,
       );
       await repository.upsertMenuItem(
         created.copyWith(
-          sku: draft.sku,
           imageUrl: draft.imageUrl,
           videoUrl: draft.videoUrl,
           recipeSteps: draft.recipeSteps,
@@ -79,8 +77,6 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
           price: draft.price,
           categoryId: draft.categoryId,
           categorySlug: category?.slug ?? item.categorySlug,
-          emoji: draft.emoji,
-          sku: draft.sku,
           imageUrl: draft.imageUrl,
           videoUrl: draft.videoUrl,
           recipeSteps: draft.recipeSteps,
@@ -464,8 +460,6 @@ class _MenuDraft {
     required this.description,
     required this.price,
     required this.categoryId,
-    required this.emoji,
-    required this.sku,
     required this.imageUrl,
     required this.videoUrl,
     required this.recipeSteps,
@@ -480,8 +474,6 @@ class _MenuDraft {
   final String description;
   final double price;
   final String categoryId;
-  final String emoji;
-  final String sku;
   final String imageUrl;
   final String videoUrl;
   final String recipeSteps;
@@ -511,8 +503,6 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
   late final TextEditingController _name;
   late final TextEditingController _description;
   late final TextEditingController _price;
-  late final TextEditingController _emoji;
-  late final TextEditingController _sku;
   late final TextEditingController _imageUrl;
   late final TextEditingController _videoUrl;
   late final TextEditingController _recipeSteps;
@@ -520,6 +510,7 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
   late final TextEditingController _prepMinutes;
   late final TextEditingController _allergens;
   late String _categoryId;
+  late List<Ingredient> _ingredients;
   late List<RecipeIngredient> _recipe;
   String? _error;
 
@@ -531,8 +522,6 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
     _price = TextEditingController(
       text: widget.item == null ? '' : widget.item!.price.toStringAsFixed(0),
     );
-    _emoji = TextEditingController(text: widget.item?.emoji ?? '🍽️');
-    _sku = TextEditingController(text: widget.item?.sku ?? '');
     _imageUrl = TextEditingController(text: widget.item?.imageUrl ?? '');
     _videoUrl = TextEditingController(text: widget.item?.videoUrl ?? '');
     _recipeSteps = TextEditingController(text: widget.item?.recipeSteps ?? '');
@@ -552,6 +541,7 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
     _categoryId =
         widget.item?.categoryId ??
         (widget.categories.isEmpty ? '' : widget.categories.first.id);
+    _ingredients = List<Ingredient>.from(widget.ingredients);
     _recipe = List<RecipeIngredient>.from(widget.item?.recipe ?? const []);
   }
 
@@ -560,8 +550,6 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
     _name.dispose();
     _description.dispose();
     _price.dispose();
-    _emoji.dispose();
-    _sku.dispose();
     _imageUrl.dispose();
     _videoUrl.dispose();
     _recipeSteps.dispose();
@@ -569,18 +557,20 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
   }
 
   String _ingredientName(String id) {
-    final matches = widget.ingredients.where((item) => item.id == id);
+    final matches = _ingredients.where((item) => item.id == id);
     return matches.isEmpty ? id : matches.first.name;
   }
 
   Future<void> _addRecipeLine() async {
-    if (widget.ingredients.isEmpty) return;
     final result = await showDialog<_RecipeLineDraft>(
       context: context,
-      builder: (_) => _RecipeLineDialog(ingredients: widget.ingredients),
+      builder: (_) => _RecipeLineDialog(ingredients: _ingredients),
     );
     if (result == null) return;
     setState(() {
+      if (result.createdIngredient != null) {
+        _ingredients = [..._ingredients, result.createdIngredient!];
+      }
       _recipe = [..._recipe, result.toRecipe()];
     });
   }
@@ -713,8 +703,6 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
         description: _description.text.trim(),
         price: price,
         categoryId: _categoryId,
-        emoji: _emoji.text.trim().isEmpty ? '🍽️' : _emoji.text.trim(),
-        sku: _sku.text.trim(),
         imageUrl: _imageUrl.text.trim(),
         videoUrl: _videoUrl.text.trim(),
         recipeSteps: _recipeSteps.text.trim(),
@@ -734,6 +722,8 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
     final isNew = widget.item == null;
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      constraints: const BoxConstraints(maxWidth: 680),
       titlePadding: EdgeInsets.zero,
       contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
       actionsPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -818,20 +808,123 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
                 prefixText: '\$ ',
               ),
             ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _emoji,
-              decoration: const InputDecoration(
-                labelText: 'Emoji',
-                helperText: 'Ej.: 🍛, 🥤, 🍰',
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: _addRecipeLine,
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          AppTheme.brand.withValues(alpha: 0.16),
+                          AppTheme.brand.withValues(alpha: 0.05),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: AppTheme.brand.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(9),
+                          decoration: BoxDecoration(
+                            color: AppTheme.brand,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.restaurant_menu_outlined,
+                            size: 20,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Ingredientes por porción',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppTheme.ink,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _recipe.isEmpty
+                                    ? 'Toca para definir la receta'
+                                    : '${_recipe.length} ingrediente(s) en la receta',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Color(0xFF78716C),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.arrow_forward_rounded,
+                          color: AppTheme.brand,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _sku,
-              decoration: const InputDecoration(labelText: 'SKU'),
+            const Padding(
+              padding: EdgeInsets.only(top: 8, bottom: 6),
+              child: HelpHint(
+                'Esta receta define qué ingredientes consume cada plato. '
+                'Úsala para mantener el inventario exacto. Tip: el stock baja '
+                'al pasar el pedido a preparación.',
+              ),
             ),
-            const SizedBox(height: 10),
+            if (_recipe.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 6),
+                child: Text(
+                  'Sin receta estructurada.',
+                  style: TextStyle(fontSize: 11, color: Color(0xFFA8A29E)),
+                ),
+              )
+            else
+              Column(
+                children: List.generate(_recipe.length, (index) {
+                  final line = _recipe[index];
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${_ingredientName(line.ingredientId)} · '
+                            '${line.quantity}',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.close_rounded, size: 16),
+                          onPressed: () => _removeRecipeLine(index),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ),
+            const SizedBox(height: 14),
             Row(
               children: [
                 Expanded(
@@ -919,66 +1012,6 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
               maxLines: 4,
               decoration: const InputDecoration(hintText: '1. ...\n2. ...'),
             ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                const Text(
-                  'Ingredientes por porción',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.ink,
-                  ),
-                ),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: _addRecipeLine,
-                  icon: const Icon(Icons.add_rounded, size: 16),
-                  label: const Text('Agregar'),
-                ),
-              ],
-            ),
-            const Padding(
-              padding: EdgeInsets.only(bottom: 6),
-              child: HelpHint(
-                'Esta receta define qué ingredientes consume cada plato. '
-                'Úsala para mantener el inventario exacto. Tip: el stock baja '
-                'al pasar el pedido a preparación.',
-              ),
-            ),
-            if (_recipe.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 6),
-                child: Text(
-                  'Sin receta estructurada.',
-                  style: TextStyle(fontSize: 11, color: Color(0xFFA8A29E)),
-                ),
-              )
-            else
-              Column(
-                children: List.generate(_recipe.length, (index) {
-                  final line = _recipe[index];
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${_ingredientName(line.ingredientId)} · '
-                            '${line.quantity}',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.close_rounded, size: 16),
-                          onPressed: () => _removeRecipeLine(index),
-                        ),
-                      ],
-                    ),
-                  );
-                }),
-              ),
             if (_error != null) ...[
               const SizedBox(height: 10),
               Text(
@@ -1022,10 +1055,18 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
 }
 
 class _RecipeLineDraft {
-  const _RecipeLineDraft({required this.ingredientId, required this.quantity});
+  const _RecipeLineDraft({
+    required this.ingredientId,
+    required this.quantity,
+    this.createdIngredient,
+  });
 
   final String ingredientId;
   final double quantity;
+
+  /// Ingrediente creado desde este diálogo, para que el editor pueda mostrar
+  /// su nombre aunque la lista original estuviera desactualizada.
+  final Ingredient? createdIngredient;
 
   RecipeIngredient toRecipe() =>
       RecipeIngredient(ingredientId: ingredientId, quantity: quantity);
@@ -1041,13 +1082,16 @@ class _RecipeLineDialog extends StatefulWidget {
 }
 
 class _RecipeLineDialogState extends State<_RecipeLineDialog> {
-  late String _ingredientId;
+  late List<Ingredient> _ingredients;
+  String? _ingredientId;
   final _quantityController = TextEditingController(text: '1');
+  bool _creating = false;
 
   @override
   void initState() {
     super.initState();
-    _ingredientId = widget.ingredients.first.id;
+    _ingredients = List<Ingredient>.from(widget.ingredients);
+    if (_ingredients.isNotEmpty) _ingredientId = _ingredients.first.id;
   }
 
   @override
@@ -1056,44 +1100,133 @@ class _RecipeLineDialogState extends State<_RecipeLineDialog> {
     super.dispose();
   }
 
+  Future<void> _createIngredient() async {
+    setState(() => _creating = true);
+    Ingredient? created;
+    try {
+      final draft = await showDialog<IngredientDraft>(
+        context: context,
+        builder: (_) => const IngredientEditorDialog(),
+      );
+      if (draft != null && mounted) {
+        final repository = context.read<RestaurantRepository>();
+        created = await repository.addIngredient(
+          name: draft.name,
+          unit: draft.unit,
+          stock: draft.stock,
+          minStock: draft.minStock,
+          cost: draft.cost,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo crear el ingrediente: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _creating = false);
+    }
+    final newIngredient = created;
+    if (newIngredient == null || !mounted) return;
+    setState(() {
+      _ingredients = [..._ingredients, newIngredient];
+      _ingredientId = newIngredient.id;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('"${newIngredient.name}" se agregó al inventario.'),
+      ),
+    );
+  }
+
+  void _confirm() {
+    final ingredientId = _ingredientId;
+    if (ingredientId == null) return;
+    final quantity = double.tryParse(
+      _quantityController.text.replaceAll(',', '.').trim(),
+    );
+    if (quantity == null || quantity <= 0) return;
+    final created = _ingredients.where(
+      (ingredient) => !widget.ingredients.any((old) => old.id == ingredient.id),
+    );
+    Navigator.of(context).pop(
+      _RecipeLineDraft(
+        ingredientId: ingredientId,
+        quantity: quantity,
+        createdIngredient: created.isEmpty ? null : created.first,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Agregar ingrediente a la receta'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Padding(
-            padding: EdgeInsets.only(bottom: 10),
-            child: HelpHint(
-              'Aquí se indica cuánto consume una porción. Úsalo para calibrar '
-              'el inventario. Tip: el stock baja al pasar a preparación.',
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(bottom: 10),
+              child: HelpHint(
+                'Aquí se indica cuánto consume una porción. Úsalo para calibrar '
+                'el inventario. Tip: el stock baja al pasar a preparación.',
+              ),
             ),
-          ),
-          DropdownButtonFormField<String>(
-            initialValue: _ingredientId,
-            decoration: const InputDecoration(labelText: 'Ingrediente'),
-            items: widget.ingredients
-                .map(
-                  (ingredient) => DropdownMenuItem<String>(
-                    value: ingredient.id,
-                    child: Text(ingredient.name),
-                  ),
-                )
-                .toList(),
-            onChanged: (value) {
-              if (value != null) setState(() => _ingredientId = value);
-            },
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _quantityController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: 'Cantidad por porción',
+            if (_ingredients.isEmpty)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF7ED),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFFED7AA)),
+                ),
+                child: const Text(
+                  'Todavía no hay ingredientes en el inventario. Crea uno para '
+                  'poder agregarlo a la receta.',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF9A3412)),
+                ),
+              )
+            else
+              DropdownButtonFormField<String>(
+                initialValue: _ingredientId,
+                decoration: const InputDecoration(labelText: 'Ingrediente'),
+                items: _ingredients
+                    .map(
+                      (ingredient) => DropdownMenuItem<String>(
+                        value: ingredient.id,
+                        child: Text(ingredient.name),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) setState(() => _ingredientId = value);
+                },
+              ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _quantityController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Cantidad por porción',
+              ),
             ),
-          ),
-        ],
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _creating ? null : _createIngredient,
+                icon: const Icon(Icons.add_circle_outline, size: 18),
+                label: const Text('Crear ingrediente'),
+              ),
+            ),
+          ],
+        ),
       ),
       actions: [
         TextButton(
@@ -1101,15 +1234,7 @@ class _RecipeLineDialogState extends State<_RecipeLineDialog> {
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: () {
-            final qty = double.tryParse(
-              _quantityController.text.replaceAll(',', '.').trim(),
-            );
-            if (qty == null || qty <= 0) return;
-            Navigator.of(
-              context,
-            ).pop(_RecipeLineDraft(ingredientId: _ingredientId, quantity: qty));
-          },
+          onPressed: _ingredientId == null ? null : _confirm,
           child: const Text('Agregar'),
         ),
       ],
