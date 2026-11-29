@@ -5,6 +5,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+/// Punto de red inyectable en tests; producción usa `HttpClient`.
+typedef AuthPost =
+    Future<Map<String, dynamic>> Function(
+      Uri uri,
+      Map<String, dynamic> payload,
+    );
+
 class AuthException implements Exception {
   const AuthException(this.message, {this.code});
 
@@ -23,8 +30,9 @@ class AuthException implements Exception {
 /// Evita añadir los plugins nativos de Firebase y, por lo tanto, no exige
 /// `google-services.json`. Los tokens se guardan en flutter_secure_storage.
 class AuthService {
-  AuthService({FlutterSecureStorage? storage})
-    : _storage = storage ?? const FlutterSecureStorage();
+  AuthService({FlutterSecureStorage? storage, AuthPost? post})
+    : _storage = storage ?? const FlutterSecureStorage(),
+      _postJson = post ?? _postHttp;
 
   /// Clave pública de Firebase Web (no es un secreto).
   ///
@@ -45,6 +53,9 @@ class AuthService {
       ? _compiledApiKey
       : (kReleaseMode ? _productionFirebaseApiKey : '');
 
+  /// Los doubles de tests pueden declarar clave aunque el build no la tenga.
+  bool get hasApiKey => firebaseApiKey.isNotEmpty;
+
   static const idTokenKey = 'rm_firebase_id_token_v1';
   static const refreshTokenKey = 'rm_firebase_refresh_token_v1';
   static const expiryKey = 'rm_firebase_token_expiry_v1';
@@ -61,6 +72,7 @@ class AuthService {
   static const _passwordResetPath = '/v1/accounts:sendOobCode';
 
   final FlutterSecureStorage _storage;
+  final AuthPost _postJson;
 
   /// `true` únicamente cuando el usuario pulsó «Cerrar sesión».
   Future<bool> get wasLoggedOut async {
@@ -109,7 +121,7 @@ class AuthService {
 
   /// Inicia sesión con Firebase Auth y persiste el idToken/refreshToken.
   Future<String> signIn(String email, String password) async {
-    if (AuthService.firebaseApiKey.isEmpty) {
+    if (!hasApiKey) {
       throw const AuthException(
         'Falta FIREBASE_WEB_API_KEY. Configura la clave pública de Firebase.',
       );
@@ -135,7 +147,7 @@ class AuthService {
   /// Crea una cuenta nueva con correo y contraseña, guardando los tokens.
   /// Si el correo ya existe, Firebase devuelve `EMAIL_EXISTS`.
   Future<String> signUp(String email, String password) async {
-    if (AuthService.firebaseApiKey.isEmpty) {
+    if (!hasApiKey) {
       throw const AuthException(
         'Falta FIREBASE_WEB_API_KEY. Configura la clave pública de Firebase.',
       );
@@ -163,7 +175,7 @@ class AuthService {
   /// Funciona sin sesión previa: es la vía oficial cuando el service account
   /// de desarrollo no tiene permisos de Auth Admin.
   Future<void> sendPasswordReset(String email) async {
-    if (AuthService.firebaseApiKey.isEmpty) {
+    if (!hasApiKey) {
       throw const AuthException(
         'Falta FIREBASE_WEB_API_KEY. Configura la clave pública de Firebase.',
       );
@@ -182,7 +194,7 @@ class AuthService {
 
   /// Renueva el idToken usando el refreshToken guardado.
   Future<String> refresh() async {
-    if (AuthService.firebaseApiKey.isEmpty) {
+    if (!hasApiKey) {
       throw const AuthException(
         'Falta FIREBASE_WEB_API_KEY. Configura la clave pública de Firebase.',
       );
@@ -193,29 +205,17 @@ class AuthService {
       throw const AuthException('Sesión caducada. Vuelve a iniciar sesión.');
     }
 
-    try {
-      final body = await _post(
-        Uri.https('securetoken.googleapis.com', _refreshPath, {
-          'key': AuthService.firebaseApiKey,
-        }),
-        {'grant_type': 'refresh_token', 'refresh_token': refreshToken},
-      );
-      return _saveTokenResponse(body, isRefresh: true);
-    } on AuthException catch (error) {
-      // Solo Firebase puede declarar el refresh token inválido. Un error de
-      // red (_post lo convierte en AuthException sin código) debe conservar
-      // los tokens para permitir entrar a la última sesión sin conexión.
-      if (_invalidTokenCodes.contains(error.code)) await logout();
-      rethrow;
-    }
+    // Ni la caducidad ni la falta de red borran la sesión: propagamos el
+    // AuthException con su código y el repositorio decide marcar
+    // `needsFirebaseReLogin` sin descartar el último usuario local.
+    final body = await _post(
+      Uri.https('securetoken.googleapis.com', _refreshPath, {
+        'key': AuthService.firebaseApiKey,
+      }),
+      {'grant_type': 'refresh_token', 'refresh_token': refreshToken},
+    );
+    return _saveTokenResponse(body, isRefresh: true);
   }
-
-  static const _invalidTokenCodes = <String>{
-    'INVALID_REFRESH_TOKEN',
-    'TOKEN_EXPIRED',
-    'USER_DISABLED',
-    'USER_NOT_FOUND',
-  };
 
   /// Devuelve un idToken vigente, renovándolo 60 segundos antes de caducar.
   Future<String> getIdToken() async {
@@ -269,7 +269,10 @@ class AuthService {
 
   Future<void> clear() => logout();
 
-  Future<Map<String, dynamic>> _post(
+  Future<Map<String, dynamic>> _post(Uri uri, Map<String, dynamic> payload) =>
+      _postJson(uri, payload);
+
+  static Future<Map<String, dynamic>> _postHttp(
     Uri uri,
     Map<String, dynamic> payload,
   ) async {

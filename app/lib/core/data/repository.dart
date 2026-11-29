@@ -341,7 +341,10 @@ class RestaurantRepository extends ChangeNotifier {
   /// Descubre instancias creadas desde la APK (`tenants/{id}` en Firestore)
   /// antes de resolver el tenant guardado. Sin esto, un restaurante nuevo se
   /// normalizaría a `mania` al reiniciar la app.
-  static Future<void> _loadTenantRegistry(AuthService auth) async {
+  static Future<void> _loadTenantRegistry(
+    AuthService auth,
+    SharedPreferences prefs,
+  ) async {
     if (!_directFirestoreByDefault || AuthService.firebaseApiKey.isEmpty)
       return;
     try {
@@ -357,22 +360,24 @@ class RestaurantRepository extends ChangeNotifier {
       if (!response.ok) return;
       final rows = response.json?['tenants'];
       if (rows is! List) return;
+      final discovered = <TenantDefinition>[];
       for (final row in rows) {
         if (row is! Map<String, dynamic>) continue;
         final id = (row['id'] as String?)?.trim().toLowerCase() ?? '';
         if (!isValidTenantId(id)) continue;
         final name = (row['name'] as String?)?.trim();
-        registerTenant(
-          TenantDefinition(
-            id: id,
-            label: name?.isNotEmpty == true ? name! : id,
-            description: (row['description'] as String?) ?? '',
-            emoji: (row['emoji'] as String?) ?? '🍽️',
-          ),
+        final definition = TenantDefinition(
+          id: id,
+          label: name?.isNotEmpty == true ? name! : id,
+          description: (row['description'] as String?) ?? '',
+          emoji: (row['emoji'] as String?) ?? '🍽️',
         );
+        registerTenant(definition);
+        discovered.add(definition);
       }
+      if (discovered.isNotEmpty) await cacheTenants(discovered, prefs);
     } catch (_) {
-      // Registro en caliente best-effort: los tenants fijos siguen funcionando.
+      // Registro en caliente best-effort: la caché ya resolvió el tenant activo.
     }
   }
 
@@ -385,9 +390,13 @@ class RestaurantRepository extends ChangeNotifier {
     ApiTransport? transport,
   }) async {
     final rawPrefs = await SharedPreferences.getInstance();
+    // La caché se aplica ANTES de resolver `rm_tenant_id_v1`: sin ella un
+    // restaurante dinámico caería a `mania` al arrancar offline.
+    await loadCachedTenants(rawPrefs);
     final notificationPreferences = await NotificationPreferences.load();
     final registryAuth = authService ?? AuthService();
-    await _loadTenantRegistry(registryAuth);
+    // El refresco remoto es best-effort y puede tardar (o fallar sin red).
+    unawaited(_loadTenantRegistry(registryAuth, rawPrefs));
     var deviceId = rawPrefs.getString(_kDeviceId)?.trim() ?? '';
     if (deviceId.isEmpty) {
       deviceId =
@@ -1120,7 +1129,7 @@ class RestaurantRepository extends ChangeNotifier {
     String password, {
     String? tenantId,
   }) async {
-    if (AuthService.firebaseApiKey.isEmpty) {
+    if (!_authService.hasApiKey) {
       throw StateError(
         'Firebase no está configurado. Define FIREBASE_WEB_API_KEY.',
       );
@@ -1142,8 +1151,8 @@ class RestaurantRepository extends ChangeNotifier {
           await switchTenant(target);
         }
       } else if (memberships.length > 1) {
-        await _authService.logout();
-        _firebaseSignedIn = false;
+        // El signIn ya guardó tokens válidos: cancelar el selector no debe
+        // borrar la sesión ni escribir `rm_logged_out_v1`.
         throw TenantSelectionRequiredException(memberships);
       }
       // Si 0 memberships, fallback al comportamiento anterior (tenant actual).
@@ -1171,8 +1180,8 @@ class RestaurantRepository extends ChangeNotifier {
     }
 
     if (resolved == null) {
-      await _authService.logout();
-      _firebaseSignedIn = false;
+      // Error de permisos/perfil, no un logout: conservamos la sesión Firebase
+      // y el último usuario local para que la APK no vuelva al Login.
       throw ArgumentError(
         'Tu cuenta no tiene un rol asignado en la instancia «${this.tenantId}». '
         'Un administrador debe crearla en tenants/${this.tenantId}/users.',
@@ -1218,7 +1227,7 @@ class RestaurantRepository extends ChangeNotifier {
     required String countryCode,
     required String phone,
   }) async {
-    if (AuthService.firebaseApiKey.isEmpty) {
+    if (!_authService.hasApiKey) {
       throw StateError(
         'Firebase no está configurado. Define FIREBASE_WEB_API_KEY.',
       );
@@ -5174,6 +5183,7 @@ class RestaurantRepository extends ChangeNotifier {
     await _prefs.remove(_kPendingRestaurantConfig);
     await _prefs.remove(_kPendingConfigPatch);
     await _prefs.remove(_kPendingFeaturedItems);
+    await clearTenantCache(await SharedPreferences.getInstance());
     try {
       await _authService.logout();
     } catch (_) {}
