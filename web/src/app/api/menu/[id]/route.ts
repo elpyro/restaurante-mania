@@ -3,7 +3,7 @@ import {
   AdminUnavailableError,
   verifyAdminIdToken,
 } from "@/lib/firebase/admin";
-import { setMenuItemFeatured, setMenuItemStatus } from "@/lib/menu";
+import { deleteMenuItem, setMenuItemFeatured, setMenuItemStatus } from "@/lib/menu";
 import { resolveTenantFromRequest } from "@/lib/tenants";
 
 export const runtime = "nodejs";
@@ -124,6 +124,33 @@ export async function PATCH(
     return NextResponse.json(
       { error: "No se pudo actualizar el plato." },
       { status: 500 },
+    );
+  }
+}
+
+/** Borrado definitivo de un plato, solicitado por la app administrativa. */
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const tenantId = resolveTenantFromRequest(request);
+  const unauthorized = await requireAdmin(request, tenantId);
+  if (unauthorized) return unauthorized;
+  const { id } = await params;
+  try {
+    const deleted = await deleteMenuItem(id, tenantId);
+    if (!deleted) {
+      return NextResponse.json(
+        { error: "Plato no encontrado." },
+        { status: 404, headers: NO_STORE },
+      );
+    }
+    return NextResponse.json({ item: deleted }, { headers: NO_STORE });
+  } catch (error) {
+    console.error("[api/menu] No se pudo eliminar el plato:", error);
+    return NextResponse.json(
+      { error: "No se pudo eliminar el plato." },
+      { status: 500, headers: NO_STORE },
     );
   }
 }

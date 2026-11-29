@@ -134,6 +134,8 @@ class RestaurantRepository extends ChangeNotifier {
     required List<WebVisit> webVisits,
     required Map<String, Map<String, dynamic>> pendingMenuStatuses,
     required Set<String> dirtyMenuItemIds,
+    required Set<String> deletedMenuItemIds,
+    required Set<String> pendingMenuItemDeletes,
     required Map<String, Map<String, dynamic>> pendingIngredientStocks,
     required CashShift activeShift,
     required List<CashShift> closedShifts,
@@ -171,6 +173,8 @@ class RestaurantRepository extends ChangeNotifier {
        _webVisits = webVisits,
        _pendingMenuStatuses = pendingMenuStatuses,
        _dirtyMenuItemIds = dirtyMenuItemIds,
+       _deletedMenuItemIds = deletedMenuItemIds,
+       _pendingMenuItemDeletes = pendingMenuItemDeletes,
        _pendingIngredientStocks = pendingIngredientStocks,
        _activeShift = activeShift,
        _closedShifts = closedShifts,
@@ -217,6 +221,13 @@ class RestaurantRepository extends ChangeNotifier {
   static const _kPendingRestaurantConfig = 'rm_pending_restaurant_config_v1';
   static const _kPendingConfigPatch = 'rm_pending_config_patch_v1';
   static const _kPendingFeaturedItems = 'rm_pending_featured_items_v1';
+
+  /// IDs borrados en este dispositivo: impide que un plato eliminado vuelva a
+  /// aparecer al re-sembrar datos o al sondear `/api/menu`.
+  static const _kDeletedMenuItemIds = 'rm_deleted_menu_item_ids_v1';
+
+  /// Cola de DELETE aún no confirmados por el backend (supervivencia a reinicios).
+  static const _kPendingMenuItemDeletes = 'rm_pending_menu_item_deletes_v1';
 
   /// URL de la web pública para importar los pedidos creados en línea (solo
   /// transporte web/QA; en producción se usa Firestore directo).
@@ -275,6 +286,8 @@ class RestaurantRepository extends ChangeNotifier {
   final bool _webSyncEnabled;
   Map<String, Map<String, dynamic>> _pendingMenuStatuses = {};
   Set<String> _dirtyMenuItemIds = {};
+  Set<String> _deletedMenuItemIds = {};
+  Set<String> _pendingMenuItemDeletes = {};
   // Solo publicamos estados/favoritos de platos que existen en Firestore.
   // Sin esto, una semilla local crearía documentos parciales con solo `status`.
   bool _serverMenuCatalogLoaded = false;
@@ -439,11 +452,16 @@ class RestaurantRepository extends ChangeNotifier {
         ? SeedData.menuItemsFor(activeTenantId)
         : const <MenuItem>[];
     final migratedItems = _migrateRecipeIngredientIds(storedItems);
-    final items = storedItems.isEmpty
-        ? seedItems
-        : (seedDemo
-              ? _hydrateSeedExtras(migratedItems, seedItems)
-              : migratedItems);
+    final deletedMenuItemIds = _readDeletedMenuItemIds(prefs);
+    final pendingMenuItemDeletes = _readPendingMenuItemDeletes(prefs);
+    final items =
+        (storedItems.isEmpty
+                ? seedItems
+                : (seedDemo
+                      ? _hydrateSeedExtras(migratedItems, seedItems)
+                      : migratedItems))
+            .where((item) => !deletedMenuItemIds.contains(item.id))
+            .toList();
     final storedIngredients = _readList<Ingredient>(
       prefs,
       _kIngredients,
@@ -585,6 +603,8 @@ class RestaurantRepository extends ChangeNotifier {
       webVisits: webVisits,
       pendingMenuStatuses: pendingMenuStatuses,
       dirtyMenuItemIds: dirtyMenuItemIds,
+      deletedMenuItemIds: deletedMenuItemIds,
+      pendingMenuItemDeletes: pendingMenuItemDeletes,
       pendingIngredientStocks: pendingIngredientStocks,
       activeShift: activeShift,
       closedShifts: closedShifts,
@@ -678,6 +698,8 @@ class RestaurantRepository extends ChangeNotifier {
     _serverUrl = other._serverUrl;
     _pendingMenuStatuses = other._pendingMenuStatuses;
     _dirtyMenuItemIds = other._dirtyMenuItemIds;
+    _deletedMenuItemIds = other._deletedMenuItemIds;
+    _pendingMenuItemDeletes = other._pendingMenuItemDeletes;
     _serverMenuCatalogLoaded = other._serverMenuCatalogLoaded;
     _serverMenuCatalogIds = other._serverMenuCatalogIds;
     _pendingIngredientStocks = other._pendingIngredientStocks;
@@ -925,6 +947,30 @@ class RestaurantRepository extends ChangeNotifier {
 
   static Set<String> _readDirtyMenuItemIds(TenantPreferences prefs) {
     final raw = prefs.getString(_kPendingMenuItemPatches);
+    if (raw == null || raw.isEmpty) return <String>{};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return <String>{};
+      return decoded.whereType<String>().toSet();
+    } catch (_) {
+      return <String>{};
+    }
+  }
+
+  static Set<String> _readDeletedMenuItemIds(TenantPreferences prefs) {
+    final raw = prefs.getString(_kDeletedMenuItemIds);
+    if (raw == null || raw.isEmpty) return <String>{};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return <String>{};
+      return decoded.whereType<String>().toSet();
+    } catch (_) {
+      return <String>{};
+    }
+  }
+
+  static Set<String> _readPendingMenuItemDeletes(TenantPreferences prefs) {
+    final raw = prefs.getString(_kPendingMenuItemDeletes);
     if (raw == null || raw.isEmpty) return <String>{};
     try {
       final decoded = jsonDecode(raw);
@@ -1533,9 +1579,7 @@ class RestaurantRepository extends ChangeNotifier {
         raw.forEach((key, value) {
           final device = key?.toString().trim() ?? '';
           final token = value?.toString().trim() ?? '';
-          if (device.isNotEmpty &&
-              device != _deviceId &&
-              token.isNotEmpty) {
+          if (device.isNotEmpty && device != _deviceId && token.isNotEmpty) {
             tokens[device] = token;
           }
         });
@@ -1868,6 +1912,7 @@ class RestaurantRepository extends ChangeNotifier {
       unawaited(pullInventoryLosses());
       unawaited(_flushPendingMenuStatuses());
       unawaited(_flushPendingFeaturedItems());
+      unawaited(_flushDeletedMenuItems());
       unawaited(_pullWebCatalogState());
       unawaited(_flushPendingCashShiftClosures());
       unawaited(pullCashShifts());
@@ -1880,6 +1925,7 @@ class RestaurantRepository extends ChangeNotifier {
   /// estados del menú y turnos de caja. La usa el gesto de «actualizar».
   Future<void> refreshAll() async {
     await syncPendingOrders();
+    await _flushDeletedMenuItems();
     await _pullWebCatalogState();
     await pullServerOrders();
     await pullServerCustomers();
@@ -1925,6 +1971,7 @@ class RestaurantRepository extends ChangeNotifier {
     notifyListeners();
 
     try {
+      await _flushDeletedMenuItems();
       final now = DateTime.now();
       final acknowledged = <String>{};
       for (final order in pendingSyncOrders) {
@@ -2042,6 +2089,7 @@ class RestaurantRepository extends ChangeNotifier {
     await pullServerIngredients();
     await pullServerCategories();
     await _flushDirtyMenuItems();
+    await _flushDeletedMenuItems();
     await pullServerMenuCatalog();
     await _flushPendingMenuStatuses();
     await _flushPendingFeaturedItems();
@@ -2269,7 +2317,8 @@ class RestaurantRepository extends ChangeNotifier {
               type: AppNotificationType.newOrder,
               tenantId: tenantId,
               title: 'Pedido nuevo ${order.code}',
-              body: '${order.customerName} · \$${order.total.toStringAsFixed(0)}',
+              body:
+                  '${order.customerName} · \$${order.total.toStringAsFixed(0)}',
               orderId: order.id,
             ),
           );
@@ -2604,7 +2653,7 @@ class RestaurantRepository extends ChangeNotifier {
               .whereType<Map<String, dynamic>>()
               .map((raw) => raw['id'] as String?)
               .whereType<String>()
-              .where((id) => id.isNotEmpty)
+              .where((id) => id.isNotEmpty && !_deletedMenuItemIds.contains(id))
               .toSet()
         : <String>{};
     _serverMenuCatalogLoaded = true;
@@ -2615,6 +2664,9 @@ class RestaurantRepository extends ChangeNotifier {
       if (raw is! Map<String, dynamic>) continue;
       final id = raw['id'] as String?;
       if (id == null || id.isEmpty) continue;
+      // Tombstone local: un plato borrado desde la APK nunca se reincorpora
+      // aunque el catálogo remoto todavía lo publique.
+      if (_deletedMenuItemIds.contains(id)) continue;
       final localIndex = _items.indexWhere((item) => item.id == id);
       final local = localIndex >= 0 ? _items[localIndex] : null;
       final json = Map<String, dynamic>.from(raw)
@@ -3147,8 +3199,9 @@ class RestaurantRepository extends ChangeNotifier {
             ),
           );
         }
-        for (final ingredient
-            in merged.where((item) => item.isLow && item.stock > 0)) {
+        for (final ingredient in merged.where(
+          (item) => item.isLow && item.stock > 0,
+        )) {
           if (wasLow.contains(ingredient.id)) continue;
           unawaited(
             NotificationService.instance.showLocal(
@@ -3538,10 +3591,48 @@ class RestaurantRepository extends ChangeNotifier {
     if (_webSyncEnabled) unawaited(_flushPendingFeaturedItems());
   }
 
+  /// Borrado persistente: el ID se guarda como tombstone (para que ni el seed
+  /// ni el sondeo del catálogo lo devuelvan) y se encola un DELETE remoto.
   Future<void> deleteMenuItem(String itemId) async {
     _items.removeWhere((item) => item.id == itemId);
+    _dirtyMenuItemIds.remove(itemId);
+    _pendingMenuStatuses.remove(itemId);
+    _pendingFeaturedItems.remove(itemId);
+    _serverMenuCatalogIds.remove(itemId);
+    _deletedMenuItemIds.add(itemId);
+    _pendingMenuItemDeletes.add(itemId);
     await _persistItems();
+    await _persistDirtyMenuItemIds();
+    await _persistPendingMenuStatuses();
+    await _persistPendingFeaturedItems();
+    await _persistDeletedMenuItemIds();
+    await _persistPendingMenuItemDeletes();
     notifyListeners();
+    await _flushDeletedMenuItems();
+  }
+
+  /// Envía los DELETE pendientes al backend. Si falla o no hay conexión, la
+  /// cola sigue guardada y se reintenta al reconectar o en el próximo sondeo.
+  Future<void> _flushDeletedMenuItems() async {
+    if (_pendingMenuItemDeletes.isEmpty || !_webSyncEnabled || !isOnline) {
+      return;
+    }
+    if (!useDirectFirestore && _serverUrl.isEmpty) return;
+    for (final id in _pendingMenuItemDeletes.toList()) {
+      try {
+        final response = await _request(
+          'DELETE',
+          '/api/menu/${Uri.encodeComponent(id)}',
+        );
+        // 404 también confirma que el plato ya no existe en el servidor.
+        if (response.ok || response.statusCode == 404) {
+          _pendingMenuItemDeletes.remove(id);
+        }
+      } catch (_) {
+        // El tombstone permanece; se reintenta en la próxima sincronización.
+      }
+    }
+    await _persistPendingMenuItemDeletes();
   }
 
   // ---------------------------------------------------------------------------
@@ -4442,7 +4533,8 @@ class RestaurantRepository extends ChangeNotifier {
   /// Id estable de este dispositivo (persistido fuera del prefijo de tenant).
   String get deviceId => _deviceId;
 
-  NotificationPreferences get notificationPreferences => _notificationPreferences;
+  NotificationPreferences get notificationPreferences =>
+      _notificationPreferences;
 
   /// Silencia todos los avisos o solo los tipos indicados. Se guarda en el
   /// dispositivo (no por tenant) y se aplica también en el isolate de FCM.
@@ -5120,7 +5212,8 @@ class RestaurantRepository extends ChangeNotifier {
               type: AppNotificationType.shiftClosed,
               tenantId: tenantId,
               title: 'Turno cerrado',
-              body: 'Cierre \$${parsed.total.toStringAsFixed(0)} · '
+              body:
+                  'Cierre \$${parsed.total.toStringAsFixed(0)} · '
                   '${parsed.orderCount} pedido(s)',
               orderId: parsed.id,
             ),
@@ -5155,6 +5248,10 @@ class RestaurantRepository extends ChangeNotifier {
     await _prefs.remove(_kWebVisits);
     await _prefs.remove(_kPendingMenuStatuses);
     await _prefs.remove(_kPendingMenuItemPatches);
+    await _prefs.remove(_kDeletedMenuItemIds);
+    await _prefs.remove(_kPendingMenuItemDeletes);
+    _deletedMenuItemIds = {};
+    _pendingMenuItemDeletes = {};
     await _prefs.remove(_kPendingIngredientStocks);
     await _prefs.remove(_kActiveCashShift);
     await _prefs.remove(_kCashShifts);
@@ -5250,6 +5347,20 @@ class RestaurantRepository extends ChangeNotifier {
     await _prefs.setString(
       _kPendingMenuItemPatches,
       jsonEncode(_dirtyMenuItemIds.toList()),
+    );
+  }
+
+  Future<void> _persistDeletedMenuItemIds() async {
+    await _prefs.setString(
+      _kDeletedMenuItemIds,
+      jsonEncode(_deletedMenuItemIds.toList()),
+    );
+  }
+
+  Future<void> _persistPendingMenuItemDeletes() async {
+    await _prefs.setString(
+      _kPendingMenuItemDeletes,
+      jsonEncode(_pendingMenuItemDeletes.toList()),
     );
   }
 

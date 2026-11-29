@@ -29,8 +29,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
   DateTime _rangeStart() {
     if (_customStart != null) return _customStart!;
     final now = DateTime.now();
-    return DateTime(now.year, now.month, now.day)
-        .subtract(Duration(days: _rangeDays - 1));
+    return DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(Duration(days: _rangeDays - 1));
   }
 
   DateTime _rangeEnd() {
@@ -39,10 +42,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return DateTime(now.year, now.month, now.day, 23, 59, 59);
   }
 
-  List<Order> _scopedOrders(RestaurantRepository repository) =>
-      _historical
-          ? repository.paidOrdersInRange(_rangeStart(), _rangeEnd())
-          : repository.currentShiftOrders;
+  List<Order> _scopedOrders(RestaurantRepository repository) => _historical
+      ? repository.paidOrdersInRange(_rangeStart(), _rangeEnd())
+      : repository.currentShiftOrders;
 
   SalesBucket _bucket() {
     if (!_historical) return SalesBucket.hour;
@@ -164,9 +166,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               TextField(
                 controller: notesController,
                 maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Nota (opcional)',
-                ),
+                decoration: const InputDecoration(labelText: 'Nota (opcional)'),
               ),
               const SizedBox(height: 10),
               const Text(
@@ -206,9 +206,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
       );
     } on StateError catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
     } finally {
       if (mounted) setState(() => _closing = false);
     }
@@ -220,13 +220,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final scoped = _scopedOrders(repository);
     final total = scoped.fold<double>(0, (sum, order) => sum + order.total);
     final average = scoped.isEmpty ? 0.0 : total / scoped.length;
-    final itemsSold = scoped.fold<int>(0, (sum, order) => sum + order.itemCount);
+    final itemsSold = scoped.fold<int>(
+      0,
+      (sum, order) => sum + order.itemCount,
+    );
     final topProducts = repository.topProducts(limit: 5, orders: scoped);
     final maxQuantity = topProducts.isEmpty
         ? 0
         : topProducts
-            .map((product) => product.quantity)
-            .reduce((a, b) => a > b ? a : b);
+              .map((product) => product.quantity)
+              .reduce((a, b) => a > b ? a : b);
     final payments = repository.salesByPaymentMethodFor(scoped).entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
 
@@ -243,6 +246,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         children: [
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: HelpHint(
+              'Elige «Turno actual» o «Histórico». Toca «Ventas cobradas» para '
+              'ver el detalle de cada pedido; el ticket promedio es el total '
+              'entre pedidos y «Productos vendidos» cuenta unidades, no pedidos.',
+            ),
+          ),
           _ShiftHeader(
             shift: repository.activeShift,
             pendingClosures: repository.pendingCashShiftClosures.length,
@@ -302,7 +313,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   icon: Icons.payments_outlined,
                   accent: AppTheme.success,
                   subtitle: '${scoped.length} pedidos · Ver detalle',
-                  helpText: 'Toca para ver el detalle de cada pedido cobrado.',
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => SalesDetailScreen(orders: scoped),
@@ -317,7 +327,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   value: formatCop(average),
                   icon: Icons.trending_up_rounded,
                   accent: const Color(0xFF2563EB),
-                  helpText: 'Promedio por pedido cobrado en el rango elegido.',
                 ),
               ),
             ],
@@ -330,7 +339,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   label: 'Productos vendidos',
                   value: '$itemsSold',
                   icon: Icons.inventory_2_outlined,
-                  helpText: 'Unidades vendidas, no pedidos.',
                 ),
               ),
               const SizedBox(width: 10),
@@ -340,7 +348,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   value: formatCop(repository.pendingPayments),
                   icon: Icons.account_balance_wallet_outlined,
                   accent: AppTheme.warning,
-                  helpText: 'Pedidos entregados que todavía no se han cobrado.',
                 ),
               ),
             ],
@@ -352,7 +359,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
             const EmptyState(
               icon: Icons.bar_chart_outlined,
               title: 'Aún no hay ventas registradas',
-              message: 'Cuando cobres pedidos verás aquí el ranking de productos.',
+              message:
+                  'Cuando cobres pedidos verás aquí el ranking de productos.',
             )
           else
             Container(
@@ -364,8 +372,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ),
               child: Column(
                 children: topProducts.map((product) {
-                  final ratio =
-                      maxQuantity == 0 ? 0.0 : product.quantity / maxQuantity;
+                  final ratio = maxQuantity == 0
+                      ? 0.0
+                      : product.quantity / maxQuantity;
                   return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Column(
@@ -488,8 +497,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   child: InkWell(
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) =>
-                            CashShiftDetailScreen(shift: shift),
+                        builder: (_) => CashShiftDetailScreen(shift: shift),
                       ),
                     ),
                     borderRadius: BorderRadius.circular(16),
@@ -558,7 +566,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
             child: const Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.info_outline_rounded, size: 18, color: AppTheme.warning),
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 18,
+                  color: AppTheme.warning,
+                ),
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -636,7 +648,10 @@ class _ShiftHeader extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   '${orders.length} pedidos · ${formatCop(total)}',
-                  style: const TextStyle(fontSize: 10.5, color: Color(0xFF78716C)),
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    color: Color(0xFF78716C),
+                  ),
                 ),
                 if (pendingClosures > 0)
                   const Text(
@@ -696,18 +711,26 @@ class _SalesChart extends StatelessWidget {
   final SalesBucket bucket;
 
   double get _barWidth => switch (bucket) {
-        SalesBucket.hour => 52,
-        SalesBucket.day => 44,
-        SalesBucket.week => 72,
-        SalesBucket.month => 78,
-      };
+    SalesBucket.hour => 52,
+    SalesBucket.day => 44,
+    SalesBucket.week => 72,
+    SalesBucket.month => 78,
+  };
 
   String _label(DateTime day) => switch (bucket) {
-        SalesBucket.hour => '${twoDigits(day.hour)}h',
-        SalesBucket.day => const ['L', 'M', 'M', 'J', 'V', 'S', 'D'][day.weekday - 1],
-        SalesBucket.week => 'sem ${formatShortDate(day)}',
-        SalesBucket.month => '${day.month}/${day.year % 100}',
-      };
+    SalesBucket.hour => '${twoDigits(day.hour)}h',
+    SalesBucket.day => const [
+      'L',
+      'M',
+      'M',
+      'J',
+      'V',
+      'S',
+      'D',
+    ][day.weekday - 1],
+    SalesBucket.week => 'sem ${formatShortDate(day)}',
+    SalesBucket.month => '${day.month}/${day.year % 100}',
+  };
 
   String _value(double total) {
     if (total <= 0) return '';

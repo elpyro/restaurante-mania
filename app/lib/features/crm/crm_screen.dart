@@ -1,4 +1,4 @@
-﻿import 'dart:io';
+import 'dart:io';
 
 import 'package:excel/excel.dart' hide Border;
 import 'package:flutter/material.dart';
@@ -107,15 +107,14 @@ class _CrmScreenState extends State<CrmScreen> {
         '${dir.path}/clientes_restaurante_mania_${DateTime.now().millisecondsSinceEpoch}.xlsx',
       );
       await file.writeAsBytes(bytes, flush: true);
-      await Share.shareXFiles(
-        [XFile(file.path)],
-        text: 'Clientes Restaurante Manía',
-      );
+      await Share.shareXFiles([
+        XFile(file.path),
+      ], text: 'Clientes Restaurante Manía');
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo exportar: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('No se pudo exportar: $e')));
       }
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -131,6 +130,13 @@ class _CrmScreenState extends State<CrmScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
         children: [
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: HelpHint(
+              'Clientes muestra contactos con teléfono registrado en pedidos, '
+              'recurrentes y etiquetas. Visitas muestra el tráfico web de hoy.',
+            ),
+          ),
           Row(
             children: [
               Expanded(
@@ -172,8 +178,9 @@ class _CrmScreenState extends State<CrmScreen> {
   ) {
     final customers = _filtered(repo.crmCustomers);
     final total = repo.crmCustomers.where((c) => c.hasPhone).length;
-    final repeat =
-        repo.crmCustomers.where((c) => c.hasPhone && c.orderCount > 1).length;
+    final repeat = repo.crmCustomers
+        .where((c) => c.hasPhone && c.orderCount > 1)
+        .length;
     final withTags = repo.crmCustomers
         .where((c) => c.hasPhone && c.tags.isNotEmpty)
         .length;
@@ -192,21 +199,18 @@ class _CrmScreenState extends State<CrmScreen> {
             value: '$total',
             icon: Icons.people_outline_rounded,
             accent: const Color(0xFF2563EB),
-            helpText: 'Clientes con teléfono registrado en pedidos.',
           ),
           StatCard(
             label: 'Recurrentes',
             value: '$repeat',
             icon: Icons.repeat_rounded,
             accent: AppTheme.brand,
-            helpText: 'Clientes con más de un pedido registrado.',
           ),
           StatCard(
             label: 'Con etiquetas',
             value: '$withTags',
             icon: Icons.label_outline_rounded,
             accent: AppTheme.success,
-            helpText: 'Clientes con etiquetas para campañas o seguimiento.',
           ),
         ],
       ),
@@ -248,7 +252,10 @@ class _CrmScreenState extends State<CrmScreen> {
             initialValue: _sort,
             onSelected: (v) => setState(() => _sort = v),
             itemBuilder: (_) => const [
-              PopupMenuItem(value: _CrmSort.recent, child: Text('Más recientes')),
+              PopupMenuItem(
+                value: _CrmSort.recent,
+                child: Text('Más recientes'),
+              ),
               PopupMenuItem(value: _CrmSort.name, child: Text('Nombre')),
               PopupMenuItem(value: _CrmSort.spent, child: Text('Mayor gasto')),
               PopupMenuItem(value: _CrmSort.orders, child: Text('Más pedidos')),
@@ -295,13 +302,15 @@ class _CrmScreenState extends State<CrmScreen> {
               'Solo aparecen clientes con número telefónico registrado en pedidos.',
         )
       else
-        ...customers.map((c) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _CustomerCard(
-                customer: c,
-                onTap: () => _openDetail(context, c),
-              ),
-            )),
+        ...customers.map(
+          (c) => Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _CustomerCard(
+              customer: c,
+              onTap: () => _openDetail(context, c),
+            ),
+          ),
+        ),
     ];
   }
 
@@ -331,14 +340,12 @@ class _CrmScreenState extends State<CrmScreen> {
             value: '${registered.length}',
             icon: Icons.verified_user_outlined,
             accent: const Color(0xFF2563EB),
-            helpText: 'Visitas web de hoy con perfil de cliente.',
           ),
           StatCard(
             label: 'Anónimos hoy',
             value: '${anonymous.length}',
             icon: Icons.person_off_outlined,
             accent: AppTheme.brand,
-            helpText: 'Visitas web de hoy sin identificar.',
           ),
         ],
       ),
@@ -389,7 +396,11 @@ class _CrmScreenState extends State<CrmScreen> {
           const Expanded(
             child: Text(
               'Historial diario',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.ink),
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.ink,
+              ),
             ),
           ),
           IconButton(
@@ -416,7 +427,8 @@ class _CrmScreenState extends State<CrmScreen> {
         const EmptyState(
           icon: Icons.calendar_month_outlined,
           title: 'Sin historial de visitas',
-          message: 'Las visitas realizadas en la web se agruparán por día aquí.',
+          message:
+              'Las visitas realizadas en la web se agruparán por día aquí.',
         )
       else
         ...byDay.entries.map((entry) {
@@ -424,20 +436,30 @@ class _CrmScreenState extends State<CrmScreen> {
           final registered = visits.where((v) => v.registered).length;
           return Card(
             margin: const EdgeInsets.only(bottom: 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
             child: ExpansionTile(
               initiallyExpanded: entry.key == firstDay,
               leading: const Icon(Icons.event_outlined, color: AppTheme.brand),
               title: Text(
                 entry.key,
-                style: const TextStyle(fontWeight: FontWeight.w800, color: AppTheme.ink),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.ink,
+                ),
               ),
               subtitle: Text(
                 '${visits.length} visita${visits.length == 1 ? '' : 's'} · $registered registrados · ${visits.length - registered} anónimos',
-                style: const TextStyle(fontSize: 11.5, color: Color(0xFF78716C)),
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: Color(0xFF78716C),
+                ),
               ),
               children: [
-                ...visits.take(40).map(
+                ...visits
+                    .take(40)
+                    .map(
                       (visit) => Padding(
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                         child: _VisitTile(visit: visit),
@@ -448,7 +470,10 @@ class _CrmScreenState extends State<CrmScreen> {
                     padding: const EdgeInsets.only(bottom: 10),
                     child: Text(
                       'Y ${visits.length - 40} visitas más de este día',
-                      style: const TextStyle(fontSize: 11, color: Color(0xFF78716C)),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFF78716C),
+                      ),
                     ),
                   ),
               ],
@@ -524,7 +549,10 @@ class _CustomerCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       customer.phone,
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF78716C)),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF78716C),
+                      ),
                     ),
                     if (customer.tags.isNotEmpty)
                       Padding(
@@ -532,21 +560,31 @@ class _CustomerCard extends StatelessWidget {
                         child: Wrap(
                           spacing: 4,
                           runSpacing: 4,
-                          children: customer.tags.take(3).map((t) => Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.brand.withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  t,
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppTheme.brandDark,
+                          children: customer.tags
+                              .take(3)
+                              .map(
+                                (t) => Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.brand.withValues(
+                                      alpha: 0.1,
+                                    ),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    t,
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppTheme.brandDark,
+                                    ),
                                   ),
                                 ),
-                              )).toList(),
+                              )
+                              .toList(),
                         ),
                       ),
                   ],
@@ -566,7 +604,10 @@ class _CustomerCard extends StatelessWidget {
                   ),
                   Text(
                     '${customer.orderCount} pedido${customer.orderCount == 1 ? '' : 's'}',
-                    style: const TextStyle(fontSize: 11, color: Color(0xFF78716C)),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF78716C),
+                    ),
                   ),
                 ],
               ),
@@ -607,7 +648,10 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
     }
   }
 
-  Future<void> _createOrder(BuildContext context, CustomerRecord customer) async {
+  Future<void> _createOrder(
+    BuildContext context,
+    CustomerRecord customer,
+  ) async {
     Navigator.of(context).pop();
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -624,7 +668,9 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
   @override
   Widget build(BuildContext context) {
     final repo = context.watch<RestaurantRepository>();
-    final customer = repo.crmCustomers.where((c) => c.id == widget.customerId).firstOrNull;
+    final customer = repo.crmCustomers
+        .where((c) => c.id == widget.customerId)
+        .firstOrNull;
     if (customer == null) {
       return const Padding(
         padding: EdgeInsets.all(24),
@@ -636,8 +682,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
     final normalized = customer.normalizedPhone;
     final orders = repo.orders.where((o) {
       return o.customerPhone.replaceAll(RegExp(r'\D'), '') == normalized;
-    }).toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    }).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
     final name = customer.name.trim().isNotEmpty ? customer.name : 'Cliente';
 
@@ -667,20 +712,35 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                     CircleAvatar(
                       radius: 28,
                       backgroundColor: AppTheme.brand.withValues(alpha: 0.12),
-                      child: Text(_initials(name),
-                          style: const TextStyle(
-                              fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.brandDark)),
+                      child: Text(
+                        _initials(name),
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.brandDark,
+                        ),
+                      ),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(name,
-                              style: const TextStyle(
-                                  fontSize: 22, fontWeight: FontWeight.w800, color: AppTheme.ink)),
-                          Text(customer.phone,
-                              style: const TextStyle(fontSize: 14, color: Color(0xFF78716C))),
+                          Text(
+                            name,
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.ink,
+                            ),
+                          ),
+                          Text(
+                            customer.phone,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: Color(0xFF78716C),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -695,11 +755,16 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                       onPressed: () => _openWhatsApp(customer.phone),
                       icon: const Icon(Icons.chat_outlined, size: 18),
                       label: const Text('WhatsApp'),
-                      style: FilledButton.styleFrom(backgroundColor: const Color(0xFF16A34A)),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF16A34A),
+                      ),
                     ),
                     OutlinedButton.icon(
                       onPressed: () => _createOrder(context, customer),
-                      icon: const Icon(Icons.add_shopping_cart_rounded, size: 18),
+                      icon: const Icon(
+                        Icons.add_shopping_cart_rounded,
+                        size: 18,
+                      ),
                       label: const Text('Crear pedido'),
                     ),
                   ],
@@ -709,21 +774,55 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    _InfoChip(icon: Icons.receipt_long_outlined, label: '${customer.orderCount} pedidos'),
-                    _InfoChip(icon: Icons.payments_outlined, label: formatCop(customer.totalSpent)),
-                    _InfoChip(icon: Icons.calendar_today_outlined, label: 'Último: ${formatDateTime(customer.lastOrderAt)}'),
+                    _InfoChip(
+                      icon: Icons.receipt_long_outlined,
+                      label: '${customer.orderCount} pedidos',
+                    ),
+                    _InfoChip(
+                      icon: Icons.payments_outlined,
+                      label: formatCop(customer.totalSpent),
+                    ),
+                    _InfoChip(
+                      icon: Icons.calendar_today_outlined,
+                      label: 'Último: ${formatDateTime(customer.lastOrderAt)}',
+                    ),
                   ],
                 ),
-                _InfoRow(icon: Icons.location_on_outlined, label: 'Dirección', value: customer.address.isNotEmpty ? customer.address : 'No registrada'),
-                _InfoRow(icon: Icons.history_rounded, label: 'Cliente desde', value: formatDateTime(customer.createdAt)),
+                _InfoRow(
+                  icon: Icons.location_on_outlined,
+                  label: 'Dirección',
+                  value: customer.address.isNotEmpty
+                      ? customer.address
+                      : 'No registrada',
+                ),
+                _InfoRow(
+                  icon: Icons.history_rounded,
+                  label: 'Cliente desde',
+                  value: formatDateTime(customer.createdAt),
+                ),
                 if (customer.addresses.isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  const Text('Direcciones usadas', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF57534E))),
+                  const Text(
+                    'Direcciones usadas',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF57534E),
+                    ),
+                  ),
                   const SizedBox(height: 4),
-                  ...customer.addresses.map((a) => Padding(
-                        padding: const EdgeInsets.only(bottom: 2),
-                        child: Text('• $a', style: const TextStyle(fontSize: 12, color: Color(0xFF78716C))),
-                      )),
+                  ...customer.addresses.map(
+                    (a) => Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Text(
+                        '• $a',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF78716C),
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
                 const SizedBox(height: 16),
                 const SectionHeader(title: 'Etiquetas'),
@@ -731,13 +830,15 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    ...customer.tags.map((t) => InputChip(
-                          label: Text(t),
-                          onDeleted: () {
-                            final next = [...customer.tags]..remove(t);
-                            repo.updateCustomer(customer.copyWith(tags: next));
-                          },
-                        )),
+                    ...customer.tags.map(
+                      (t) => InputChip(
+                        label: Text(t),
+                        onDeleted: () {
+                          final next = [...customer.tags]..remove(t);
+                          repo.updateCustomer(customer.copyWith(tags: next));
+                        },
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -752,11 +853,15 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                           fillColor: const Color(0xFFFAFAF9),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: Color(0xFFEDEAE6)),
+                            borderSide: const BorderSide(
+                              color: Color(0xFFEDEAE6),
+                            ),
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: Color(0xFFEDEAE6)),
+                            borderSide: const BorderSide(
+                              color: Color(0xFFEDEAE6),
+                            ),
                           ),
                         ),
                         onSubmitted: (_) => _addTag(repo, customer),
@@ -810,34 +915,54 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 const SizedBox(height: 16),
                 const SectionHeader(title: 'Historial de pedidos'),
                 if (orders.isEmpty)
-                  const Text('Sin pedidos registrados.', style: TextStyle(color: Color(0xFF78716C)))
+                  const Text(
+                    'Sin pedidos registrados.',
+                    style: TextStyle(color: Color(0xFF78716C)),
+                  )
                 else
-                  ...orders.map((o) => Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFAFAF9),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: const Color(0xFFEDEAE6)),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(o.code,
-                                      style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.ink)),
-                                  Text('${formatDateTime(o.createdAt)} · ${o.status.label}',
-                                      style: const TextStyle(fontSize: 11, color: Color(0xFF78716C))),
-                                ],
-                              ),
+                  ...orders.map(
+                    (o) => Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFAFAF9),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFEDEAE6)),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  o.code,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: AppTheme.ink,
+                                  ),
+                                ),
+                                Text(
+                                  '${formatDateTime(o.createdAt)} · ${o.status.label}',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: Color(0xFF78716C),
+                                  ),
+                                ),
+                              ],
                             ),
-                            Text(formatCop(o.total),
-                                style: const TextStyle(fontWeight: FontWeight.w800, color: AppTheme.brandDark)),
-                          ],
-                        ),
-                      )),
+                          ),
+                          Text(
+                            formatCop(o.total),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.brandDark,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -867,14 +992,23 @@ class _InfoChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(color: const Color(0xFFF5F5F4), borderRadius: BorderRadius.circular(999)),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF5F5F4),
+        borderRadius: BorderRadius.circular(999),
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 14, color: const Color(0xFF57534E)),
           const SizedBox(width: 4),
-          Text(label,
-              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF57534E))),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF57534E),
+            ),
+          ),
         ],
       ),
     );
@@ -882,7 +1016,11 @@ class _InfoChip extends StatelessWidget {
 }
 
 class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.icon, required this.label, required this.value});
+  const _InfoRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
   final IconData icon;
   final String label;
   final String value;
@@ -898,11 +1036,20 @@ class _InfoRow extends StatelessWidget {
           const SizedBox(width: 8),
           SizedBox(
             width: 80,
-            child: Text(label, style: const TextStyle(fontSize: 12, color: Color(0xFF78716C))),
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF78716C)),
+            ),
           ),
           Expanded(
-            child: Text(value,
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.ink)),
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.ink,
+              ),
+            ),
           ),
         ],
       ),
@@ -961,7 +1108,10 @@ class _PanelChip extends StatelessWidget {
               if (badge != null) ...[
                 const SizedBox(width: 6),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1,
+                  ),
                   decoration: BoxDecoration(
                     color: selected
                         ? Colors.white.withValues(alpha: 0.22)
@@ -1013,7 +1163,10 @@ class _VisitCounterCard extends StatelessWidget {
                   color: Colors.white.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Icon(Icons.visibility_rounded, color: Colors.white),
+                child: const Icon(
+                  Icons.visibility_rounded,
+                  color: Colors.white,
+                ),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -1083,7 +1236,9 @@ class _VisitTile extends StatelessWidget {
                   ? Icons.verified_user_outlined
                   : Icons.person_outline_rounded,
               size: 18,
-              color: visit.registered ? const Color(0xFF2563EB) : AppTheme.brandDark,
+              color: visit.registered
+                  ? const Color(0xFF2563EB)
+                  : AppTheme.brandDark,
             ),
           ),
           const SizedBox(width: 12),
@@ -1104,22 +1259,32 @@ class _VisitTile extends StatelessWidget {
                 if (visit.registered && visit.customerPhone.isNotEmpty)
                   Text(
                     visit.customerPhone,
-                    style: const TextStyle(fontSize: 11, color: Color(0xFF78716C)),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF78716C),
+                    ),
                   ),
                 Text(
                   formatDateTime(visit.occurredAt),
-                  style: const TextStyle(fontSize: 11, color: Color(0xFF78716C)),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF78716C),
+                  ),
                 ),
                 const SizedBox(height: 4),
                 InkWell(
-                  onTap: canOpen ? () => _launchReference(visit.referenceUrl) : null,
+                  onTap: canOpen
+                      ? () => _launchReference(visit.referenceUrl)
+                      : null,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         Icons.link_rounded,
                         size: 13,
-                        color: canOpen ? AppTheme.brandDark : const Color(0xFFA8A29E),
+                        color: canOpen
+                            ? AppTheme.brandDark
+                            : const Color(0xFFA8A29E),
                       ),
                       const SizedBox(width: 4),
                       Flexible(
@@ -1130,7 +1295,9 @@ class _VisitTile extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
-                            color: canOpen ? AppTheme.brandDark : const Color(0xFFA8A29E),
+                            color: canOpen
+                                ? AppTheme.brandDark
+                                : const Color(0xFFA8A29E),
                           ),
                         ),
                       ),
@@ -1155,7 +1322,11 @@ Future<void> _launchReference(String url) async {
 }
 
 String _initials(String name) {
-  final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  final parts = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((p) => p.isNotEmpty)
+      .toList();
   if (parts.isEmpty) return '?';
   if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
   return (parts[0].substring(0, 1) + parts[1].substring(0, 1)).toUpperCase();

@@ -6,11 +6,8 @@ import 'package:provider/provider.dart';
 import '../../core/data/repository.dart';
 import '../../core/models/role.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
-import '../appearance/appearance_screen.dart';
 import '../inventory_losses/inventory_losses_screen.dart';
-import '../notifications/notifications_screen.dart';
 import '../reports/reports_screen.dart';
 import '../settings/settings_screen.dart';
 import '../users/users_screen.dart';
@@ -94,69 +91,6 @@ class MoreScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFEDEAE6)),
-          ),
-          child: Column(
-            children: [
-              ListTile(
-                leading: Icon(
-                  repository.isOnline
-                      ? Icons.cloud_done_outlined
-                      : Icons.cloud_off_rounded,
-                  color:
-                      repository.isOnline ? AppTheme.success : AppTheme.warning,
-                ),
-                title: Text(
-                  repository.isOnline ? 'En línea' : 'Sin conexión',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                subtitle: Text(
-                  repository.pendingSyncCount > 0
-                      ? '${repository.pendingSyncCount} pedido(s) por sincronizar'
-                      : 'Todos los pedidos están sincronizados',
-                  style: const TextStyle(fontSize: 11),
-                ),
-                trailing: repository.isSyncing
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : IconButton(
-                        tooltip: 'Sincronizar',
-                        onPressed: repository.isOnline &&
-                                !repository.isSyncing
-                            ? repository.syncPendingOrders
-                            : null,
-                        icon: const Icon(Icons.sync_rounded),
-                      ),
-              ),
-              const Divider(height: 1),
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.schedule_rounded, size: 20),
-                title: const Text(
-                  'Última sincronización',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                ),
-                subtitle: Text(
-                  repository.lastSync == null
-                      ? 'Nunca'
-                      : formatDateTime(repository.lastSync!),
-                  style: const TextStyle(fontSize: 10.5),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 4),
           child: HelpHint(
@@ -170,7 +104,6 @@ class MoreScreen extends StatelessWidget {
           icon: Icons.bar_chart_rounded,
           label: 'Reportes de ventas',
           subtitle: 'Ventas, ticket promedio y productos top',
-          helpText: 'Consulta las ventas del turno o de un rango de fechas.',
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => const ReportsScreen(showAppBar: true),
@@ -180,34 +113,9 @@ class MoreScreen extends StatelessWidget {
         _MenuTile(
           icon: Icons.settings_outlined,
           label: 'Configuración',
-          subtitle: 'Restaurante, conexión y datos demo',
-          helpText: 'Cambia los datos del restaurante y la conexión con la web.',
+          subtitle: 'Restaurante, entrega, apariencia y avisos',
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
-          ),
-        ),
-        _MenuTile(
-          icon: Icons.notifications_none_rounded,
-          label: 'Notificaciones',
-          subtitle: repository.notificationPreferences.silentAll
-              ? 'Todos los avisos silenciados'
-              : 'Push, tono e importancia por categoría',
-          helpText: 'Ajusta los avisos de pedidos, stock y cierre de turno.',
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const NotificationsScreen(),
-            ),
-          ),
-        ),
-        _MenuTile(
-          icon: Icons.palette_outlined,
-          label: 'Apariencia',
-          subtitle: 'Colores y textos de la web pública',
-          helpText: 'Personaliza cómo se ve el restaurante en la web.',
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const AppearanceScreen(),
-            ),
           ),
         ),
         if (role == UserRole.admin) ...[
@@ -217,7 +125,6 @@ class MoreScreen extends StatelessWidget {
             subtitle:
                 '${repository.inventoryLosses.length} registro(s) · '
                 '${repository.pendingInventoryLosses.length} pendiente(s)',
-            helpText: 'Registra mermas y caducidades con foto y auditoría.',
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => const InventoryLossesScreen(),
@@ -229,7 +136,6 @@ class MoreScreen extends StatelessWidget {
             label: 'Usuarios',
             subtitle:
                 '${repository.users.length} cuentas · alta, edición y roles',
-            helpText: 'Crea usuarios y asigna roles de administrador, caja, mesero o cocina.',
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const UsersScreen()),
             ),
@@ -240,7 +146,6 @@ class MoreScreen extends StatelessWidget {
           label: 'Cerrar sesión',
           subtitle: 'Volver a la pantalla de acceso',
           danger: true,
-          helpText: 'Sale de la cuenta actual de este dispositivo.',
           onTap: () => unawaited(repository.logout()),
         ),
       ],
@@ -255,7 +160,6 @@ class _MenuTile extends StatelessWidget {
     required this.subtitle,
     required this.onTap,
     this.danger = false,
-    this.helpText,
   });
 
   final IconData icon;
@@ -263,7 +167,6 @@ class _MenuTile extends StatelessWidget {
   final String subtitle;
   final VoidCallback onTap;
   final bool danger;
-  final String? helpText;
 
   @override
   Widget build(BuildContext context) {
@@ -319,15 +222,6 @@ class _MenuTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (helpText != null)
-                  Tooltip(
-                    message: helpText!,
-                    child: const Icon(
-                      Icons.help_outline_rounded,
-                      size: 16,
-                      color: Color(0xFFA8A29E),
-                    ),
-                  ),
                 const Icon(
                   Icons.chevron_right_rounded,
                   color: Color(0xFFA8A29E),

@@ -7,7 +7,6 @@ import 'package:app/core/data/repository.dart';
 import 'package:app/core/models/restaurant_appearance.dart';
 import 'package:app/core/models/role.dart';
 import 'package:app/features/appearance/appearance_screen.dart';
-import 'package:app/features/more/more_screen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -29,7 +28,7 @@ void main() {
     return repository;
   }
 
-  testWidgets('el tile de Apariencia abre la pantalla y guarda el preset elegido', (
+  testWidgets('la pantalla de Apariencia guarda el preset elegido', (
     tester,
   ) async {
     final repository = await loadRepository(tester);
@@ -38,17 +37,12 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider<RestaurantRepository>.value(
         value: repository,
-        child: const MaterialApp(home: Scaffold(body: MoreScreen())),
+        child: const MaterialApp(home: Scaffold(body: AppearanceScreen())),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Apariencia'), findsOneWidget);
-    expect(find.byIcon(Icons.palette_outlined), findsOneWidget);
-
-    await tester.tap(find.text('Apariencia'));
-    await tester.pumpAndSettle();
-
+    expect(find.text('Apariencia de la web'), findsOneWidget);
     expect(find.byType(AppearanceScreen), findsOneWidget);
     for (final label in ['Manía', 'Fuego', 'Verde', 'Noche']) {
       expect(find.text(label), findsOneWidget);

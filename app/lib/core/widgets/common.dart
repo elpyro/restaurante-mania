@@ -1,4 +1,4 @@
-﻿import 'dart:io';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 
@@ -12,7 +12,6 @@ class StatCard extends StatelessWidget {
     required this.icon,
     this.accent = AppTheme.brand,
     this.subtitle,
-    this.helpText,
     this.onTap,
   });
 
@@ -21,8 +20,6 @@ class StatCard extends StatelessWidget {
   final IconData icon;
   final Color accent;
   final String? subtitle;
-  /// Ayuda breve que se muestra al mantener pulsado el icono de interrogación.
-  final String? helpText;
   final VoidCallback? onTap;
 
   @override
@@ -68,15 +65,6 @@ class StatCard extends StatelessWidget {
                   ),
                 ),
               ),
-              if (helpText != null)
-                Tooltip(
-                  message: helpText!,
-                  child: const Icon(
-                    Icons.help_outline_rounded,
-                    size: 14,
-                    color: Color(0xFFA8A29E),
-                  ),
-                ),
             ],
           ),
           const SizedBox(height: 10),
@@ -99,10 +87,7 @@ class StatCard extends StatelessWidget {
               subtitle!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 10.5,
-                color: Color(0xFF78716C),
-              ),
+              style: const TextStyle(fontSize: 10.5, color: Color(0xFF78716C)),
             ),
           ],
         ],
@@ -143,7 +128,8 @@ class HelpHint extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: style ??
+              style:
+                  style ??
                   const TextStyle(
                     fontSize: 10.5,
                     color: Color(0xFF78716C),
@@ -241,10 +227,7 @@ class EmptyState extends StatelessWidget {
               ),
             ),
           ],
-          if (action != null) ...[
-            const SizedBox(height: 16),
-            action!,
-          ],
+          if (action != null) ...[const SizedBox(height: 16), action!],
         ],
       ),
     );
@@ -307,13 +290,13 @@ class ConnectivityBadge extends StatelessWidget {
     final color = syncing
         ? AppTheme.brand
         : online
-            ? AppTheme.success
-            : AppTheme.danger;
+        ? AppTheme.success
+        : AppTheme.danger;
     final label = syncing
         ? 'Sincronizando'
         : online
-            ? 'En línea'
-            : 'Sin conexión';
+        ? 'En línea'
+        : 'Sin conexión';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
@@ -375,20 +358,20 @@ class MenuItemImage extends StatelessWidget {
     final content = url.isEmpty
         ? fallback()
         : (url.startsWith('http://') || url.startsWith('https://'))
-            ? Image.network(
-                url,
-                width: size,
-                height: size,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => fallback(),
-              )
-            : Image.file(
-                File(url),
-                width: size,
-                height: size,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => fallback(),
-              );
+        ? Image.network(
+            url,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => fallback(),
+          )
+        : Image.file(
+            File(url),
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => fallback(),
+          );
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
@@ -401,4 +384,3 @@ class MenuItemImage extends StatelessWidget {
     );
   }
 }
-

@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 import '../../core/data/repository.dart';
 import '../../core/models/restaurant_settings.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/utils/formatters.dart';
+import '../../core/widgets/common.dart';
+import '../appearance/appearance_screen.dart';
+import '../notifications/notifications_screen.dart';
 import 'schedule_dialog.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -179,34 +181,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Future<void> _reset(RestaurantRepository repository) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Borrar datos locales'),
-        content: const Text(
-          'Se borrarán los datos locales, la sesión, la caché y las colas '
-          'pendientes de este dispositivo. Tendrás que iniciar sesión de nuevo.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppTheme.danger),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Borrar datos'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    await repository.resetDemoData();
-    if (!mounted) return;
-    Navigator.of(context).popUntil((route) => route.isFirst);
-  }
-
   @override
   Widget build(BuildContext context) {
     final repository = context.watch<RestaurantRepository>();
@@ -216,287 +190,314 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         children: [
-          const _SectionLabel('Datos del restaurante'),
-          TextField(
-            controller: _name,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(labelText: 'Nombre'),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: _editSchedule,
-            icon: const Icon(Icons.schedule, size: 18),
-            label: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Horario · establecer zona horaria y horario de trabajo',
-                  style: Theme.of(context).textTheme.labelLarge,
-                ),
-                Text(
-                  '${_schedule.hoursLabel} · ${_schedule.timeZone}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Color(0xFF78716C),
-                  ),
-                ),
-              ],
-            ),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(56),
-              alignment: Alignment.centerLeft,
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: HelpHint(
+              'Abre una sección para cambiarla y guarda con su botón. '
+              'Apariencia y Notificaciones se aplican al instante; '
+              'Última sincronización se muestra en la barra superior.',
             ),
           ),
-          const SizedBox(height: 10),
-          Row(
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                _error!,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.danger,
+                ),
+              ),
+            ),
+          _SettingsSection(
+            title: 'Datos del restaurante',
+            icon: Icons.storefront_outlined,
+            initiallyExpanded: true,
             children: [
-              SizedBox(
-                width: 90,
-                child: TextField(
-                  controller: _countryCode,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'País',
-                    hintText: '+57',
-                  ),
+              const HelpHint(
+                'Nombre, horario, contacto y métodos de pago publicados en la '
+                'web y usados por los asistentes de IA.',
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _name,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Nombre'),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: _editSchedule,
+                icon: const Icon(Icons.schedule, size: 18),
+                label: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Horario · establecer zona horaria y horario de trabajo',
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    Text(
+                      '${_schedule.hoursLabel} · ${_schedule.timeZone}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFF78716C),
+                      ),
+                    ),
+                  ],
+                ),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(56),
+                  alignment: Alignment.centerLeft,
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextField(
-                  controller: _phone,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Teléfono',
-                    helperText: 'También se usa para WhatsApp',
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _city,
-            decoration: const InputDecoration(labelText: 'Ciudad'),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _address,
-            decoration: const InputDecoration(labelText: 'Dirección'),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _currency,
-            decoration: const InputDecoration(
-              labelText: 'Moneda',
-              hintText: 'COP',
-              helperText: 'Código ISO de 3 letras',
-            ),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _tableCount,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Cantidad de mesas',
-              helperText:
-                  'Mesas con las que opera el restaurante (0 = sin mesas).',
-            ),
-          ),
-          const SizedBox(height: 10),
-          _switchCard(
-            value: _isOpen,
-            title: 'Restaurante abierto',
-            subtitle: 'Controla si la web pública acepta pedidos.',
-            onChanged: (value) => setState(() => _isOpen = value),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _error!,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppTheme.danger,
-              ),
-            ),
-          ],
-          const SizedBox(height: 12),
-          FilledButton.icon(
-            onPressed: () => _save(repository),
-            icon: const Icon(Icons.save_outlined, size: 18),
-            label: const Text('Guardar cambios'),
-          ),
-          const _SectionLabel('Entrega en la web'),
-          _switchCard(
-            value: _showOrderTypeOptions,
-            title: 'Mostrar «¿Cómo quieres recibirlo?»',
-            subtitle: 'Si lo desactivas, la web usará un solo tipo de pedido.',
-            onChanged: (value) => setState(() => _showOrderTypeOptions = value),
-          ),
-          const SizedBox(height: 8),
-          _switchCard(
-            value: _deliveryOptions['pickup'] ?? true,
-            title: 'Para recoger',
-            subtitle: 'El cliente recoge en el restaurante.',
-            onChanged: (value) =>
-                setState(() => _deliveryOptions['pickup'] = value),
-          ),
-          const SizedBox(height: 8),
-          _switchCard(
-            value: _deliveryOptions['delivery'] ?? true,
-            title: 'Domicilio',
-            subtitle: 'Entrega en la dirección del cliente.',
-            onChanged: (value) =>
-                setState(() => _deliveryOptions['delivery'] = value),
-          ),
-          const SizedBox(height: 8),
-          _switchCard(
-            value: _deliveryOptions['table'] ?? true,
-            title: 'En mesa',
-            subtitle: 'Pedido desde la mesa del restaurante.',
-            onChanged: (value) =>
-                setState(() => _deliveryOptions['table'] = value),
-          ),
-          const _SectionLabel('Métodos de pago'),
-          ...RestaurantSettings.availablePaymentMethods.map((method) {
-            final enabled = _paymentMethods.contains(method);
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
+              const SizedBox(height: 10),
+              Row(
                 children: [
                   SizedBox(
-                    width: 24,
-                    child: Checkbox(
-                      value: enabled,
-                      onChanged: (value) => setState(() {
-                        if (value == true) {
-                          if (!_paymentMethods.contains(method)) {
-                            _paymentMethods.add(method);
-                          }
-                        } else {
-                          _paymentMethods.remove(method);
-                        }
-                      }),
+                    width: 90,
+                    child: TextField(
+                      controller: _countryCode,
+                      keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(
+                        labelText: 'País',
+                        hintText: '+57',
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: TextField(
-                      controller: _paymentLabels[method],
-                      enabled: enabled,
-                      decoration: InputDecoration(
-                        labelText:
-                            RestaurantSettings.defaultPaymentLabels[method],
-                        hintText: 'Nombre visible en la web',
+                      controller: _phone,
+                      keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(
+                        labelText: 'Teléfono',
+                        helperText: 'También se usa para WhatsApp',
                       ),
                     ),
                   ),
                 ],
               ),
-            );
-          }),
-          FilledButton.icon(
-            onPressed: () => _save(repository),
-            icon: const Icon(Icons.save_outlined, size: 18),
-            label: const Text('Guardar cambios'),
-          ),
-          const _SectionLabel('Datos para búsqueda de IA'),
-          const Padding(
-            padding: EdgeInsets.only(bottom: 10),
-            child: Text(
-              'Estos textos se publican en los metadatos de la web y en /llms.txt '
-              'para que ChatGPT, Gemini y Perplexity encuentren el restaurante.',
-              style: TextStyle(fontSize: 11, color: Color(0xFF78716C)),
-            ),
-          ),
-          TextField(
-            controller: _aiDescription,
-            maxLength: RestaurantSettings.aiDescriptionMaxLength,
-            maxLines: 4,
-            decoration: const InputDecoration(
-              labelText: 'Descripción para IA',
-              hintText: 'Qué comida sirve y qué experiencia ofrece',
-              alignLabelWithHint: true,
-            ),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _aiKeywords,
-            maxLength: RestaurantSettings.aiKeywordsMaxLength,
-            maxLines: 2,
-            decoration: const InputDecoration(
-              labelText: 'Palabras clave',
-              hintText: 'bandeja paisa, ajiaco, restaurante en Medellín',
-              helperText: 'Separa las palabras con comas.',
-            ),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _aiServiceArea,
-            maxLength: RestaurantSettings.aiServiceAreaMaxLength,
-            decoration: const InputDecoration(
-              labelText: 'Zona de servicio',
-              hintText: 'Medellín y área metropolitana',
-            ),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _aiHighlights,
-            maxLength: RestaurantSettings.aiHighlightsMaxLength,
-            maxLines: 2,
-            decoration: const InputDecoration(
-              labelText: 'Aspectos destacados',
-              hintText: 'Pedidos rápidos, cocina colombiana, domicilio',
-            ),
-          ),
-          const SizedBox(height: 12),
-          FilledButton.icon(
-            onPressed: () => _save(repository),
-            icon: const Icon(Icons.save_outlined, size: 18),
-            label: const Text('Guardar datos de IA'),
-          ),
-          _syncCard(repository),
-          const _SectionLabel('Zona de riesgo'),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppTheme.danger,
-              side: const BorderSide(color: Color(0xFFFECDD3)),
-            ),
-            onPressed: () => _reset(repository),
-            icon: const Icon(Icons.delete_outline, size: 18),
-            label: const Text('Borrar datos locales'),
-          ),
-          const _SectionLabel('Acerca de'),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFEDEAE6)),
-            ),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Restaurante Manía POS',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.ink,
-                  ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _city,
+                decoration: const InputDecoration(labelText: 'Ciudad'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _address,
+                decoration: const InputDecoration(labelText: 'Dirección'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _currency,
+                decoration: const InputDecoration(
+                  labelText: 'Moneda',
+                  hintText: 'COP',
+                  helperText: 'Código ISO de 3 letras',
                 ),
-                SizedBox(height: 4),
-                Text(
-                  'Versión 1.0.0 · Restaurante Manía POS',
-                  style: TextStyle(
-                    fontSize: 11,
-                    height: 1.4,
-                    color: Color(0xFF78716C),
-                  ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _tableCount,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Cantidad de mesas',
+                  helperText:
+                      'Mesas con las que opera el restaurante (0 = sin mesas).',
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 10),
+              _switchCard(
+                value: _isOpen,
+                title: 'Restaurante abierto',
+                subtitle: 'Controla si la web pública acepta pedidos.',
+                onChanged: (value) => setState(() => _isOpen = value),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'Métodos de pago',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 8),
+              ...RestaurantSettings.availablePaymentMethods.map((method) {
+                final enabled = _paymentMethods.contains(method);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 24,
+                        child: Checkbox(
+                          value: enabled,
+                          onChanged: (value) => setState(() {
+                            if (value == true) {
+                              if (!_paymentMethods.contains(method)) {
+                                _paymentMethods.add(method);
+                              }
+                            } else {
+                              _paymentMethods.remove(method);
+                            }
+                          }),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: TextField(
+                          controller: _paymentLabels[method],
+                          enabled: enabled,
+                          decoration: InputDecoration(
+                            labelText:
+                                RestaurantSettings.defaultPaymentLabels[method],
+                            hintText: 'Nombre visible en la web',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () => _save(repository),
+                icon: const Icon(Icons.save_outlined, size: 18),
+                label: const Text('Guardar cambios'),
+              ),
+            ],
+          ),
+          _SettingsSection(
+            title: 'Entrega en la web',
+            icon: Icons.delivery_dining_outlined,
+            children: [
+              const HelpHint(
+                'Define cómo recibe el cliente: recoger, domicilio o mesa. '
+                'Debe quedar activa al menos una opción.',
+              ),
+              const SizedBox(height: 12),
+              _switchCard(
+                value: _showOrderTypeOptions,
+                title: 'Mostrar «¿Cómo quieres recibirlo?»',
+                subtitle:
+                    'Si lo desactivas, la web usará un solo tipo de pedido.',
+                onChanged: (value) =>
+                    setState(() => _showOrderTypeOptions = value),
+              ),
+              const SizedBox(height: 8),
+              _switchCard(
+                value: _deliveryOptions['pickup'] ?? true,
+                title: 'Para recoger',
+                subtitle: 'El cliente recoge en el restaurante.',
+                onChanged: (value) =>
+                    setState(() => _deliveryOptions['pickup'] = value),
+              ),
+              const SizedBox(height: 8),
+              _switchCard(
+                value: _deliveryOptions['delivery'] ?? true,
+                title: 'Domicilio',
+                subtitle: 'Entrega en la dirección del cliente.',
+                onChanged: (value) =>
+                    setState(() => _deliveryOptions['delivery'] = value),
+              ),
+              const SizedBox(height: 8),
+              _switchCard(
+                value: _deliveryOptions['table'] ?? true,
+                title: 'En mesa',
+                subtitle: 'Pedido desde la mesa del restaurante.',
+                onChanged: (value) =>
+                    setState(() => _deliveryOptions['table'] = value),
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () => _save(repository),
+                icon: const Icon(Icons.save_outlined, size: 18),
+                label: const Text('Guardar cambios'),
+              ),
+            ],
+          ),
+          _SettingsSection(
+            title: 'Apariencia',
+            icon: Icons.palette_outlined,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: HelpHint(
+                  'Colores, imágenes y textos de la portada de la web. '
+                  'Cada cambio se publica al guardarlo.',
+                ),
+              ),
+              AppearanceScreen(embedded: true),
+            ],
+          ),
+          _SettingsSection(
+            title: 'Notificaciones',
+            icon: Icons.notifications_none_rounded,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: HelpHint(
+                  'Silencia todos los avisos o ajusta sonido e importancia '
+                  'por categoría.',
+                ),
+              ),
+              NotificationsScreen(embedded: true),
+            ],
+          ),
+          _SettingsSection(
+            title: 'Datos para IA',
+            icon: Icons.auto_awesome_outlined,
+            children: [
+              const HelpHint(
+                'Estos textos se publican en los metadatos de la web y en '
+                '/llms.txt para que ChatGPT, Gemini y Perplexity encuentren '
+                'el restaurante.',
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _aiDescription,
+                maxLength: RestaurantSettings.aiDescriptionMaxLength,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  labelText: 'Descripción para IA',
+                  hintText: 'Qué comida sirve y qué experiencia ofrece',
+                  alignLabelWithHint: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _aiKeywords,
+                maxLength: RestaurantSettings.aiKeywordsMaxLength,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Palabras clave',
+                  hintText: 'bandeja paisa, ajiaco, restaurante en Medellín',
+                  helperText: 'Separa las palabras con comas.',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _aiServiceArea,
+                maxLength: RestaurantSettings.aiServiceAreaMaxLength,
+                decoration: const InputDecoration(
+                  labelText: 'Zona de servicio',
+                  hintText: 'Medellín y área metropolitana',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _aiHighlights,
+                maxLength: RestaurantSettings.aiHighlightsMaxLength,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Aspectos destacados',
+                  hintText: 'Pedidos rápidos, cocina colombiana, domicilio',
+                ),
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () => _save(repository),
+                icon: const Icon(Icons.save_outlined, size: 18),
+                label: const Text('Guardar datos de IA'),
+              ),
+            ],
           ),
         ],
       ),
@@ -526,102 +527,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
-
-  String _pendingLabel(RestaurantRepository repository) {
-    final pendingOrders = repository.pendingSyncCount;
-    final pendingConfig = repository.hasPendingRestaurantConfig ? 1 : 0;
-    final total = pendingOrders + pendingConfig;
-    if (total == 0) return 'Todo sincronizado';
-    final parts = <String>[];
-    if (pendingOrders > 0) parts.add('$pendingOrders pedido(s)');
-    if (pendingConfig > 0) parts.add('configuración de la web');
-    return '${parts.join(' y ')} pendientes';
-  }
-
-  Widget _syncCard(RestaurantRepository repository) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFEDEAE6)),
-      ),
-      child: Column(
-        children: [
-          SwitchListTile.adaptive(
-            value: repository.isOnline,
-            onChanged: repository.setOnlineForDemo,
-            title: const Text(
-              'Simular conexión',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-            ),
-            subtitle: Text(
-              repository.isOnline
-                  ? 'En línea: los pedidos nuevos se marcan como sincronizados.'
-                  : 'Sin conexión: los pedidos se guardan en cola local.',
-              style: const TextStyle(fontSize: 11),
-            ),
-          ),
-          const Divider(height: 1),
-          ListTile(
-            dense: true,
-            leading: const Icon(Icons.cloud_upload_outlined, size: 20),
-            title: const Text(
-              'Sincronizar ahora',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-            ),
-            subtitle: Text(
-              _pendingLabel(repository),
-              style: const TextStyle(fontSize: 11),
-            ),
-            trailing: repository.isSyncing
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.chevron_right_rounded),
-            onTap: repository.isOnline && !repository.isSyncing
-                ? repository.syncPendingOrders
-                : null,
-          ),
-          const Divider(height: 1),
-          ListTile(
-            dense: true,
-            leading: const Icon(Icons.schedule_rounded, size: 20),
-            title: const Text(
-              'Última sincronización',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-            ),
-            subtitle: Text(
-              repository.lastSync == null
-                  ? 'Nunca'
-                  : formatDateTime(repository.lastSync!),
-              style: const TextStyle(fontSize: 11),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.label);
+class _SettingsSection extends StatelessWidget {
+  const _SettingsSection({
+    required this.title,
+    required this.icon,
+    required this.children,
+    this.initiallyExpanded = false,
+  });
 
-  final String label;
+  final String title;
+  final IconData icon;
+  final List<Widget> children;
+  final bool initiallyExpanded;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 18, bottom: 8),
-      child: Text(
-        label.toUpperCase(),
-        style: const TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.9,
-          color: Color(0xFFA8A29E),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFEDEAE6)),
+      ),
+      child: ExpansionTile(
+        initiallyExpanded: initiallyExpanded,
+        leading: Icon(icon, size: 20, color: AppTheme.brandDark),
+        title: Text(
+          title,
+          style: const TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w800,
+            color: AppTheme.ink,
+          ),
         ),
+        childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+        children: children,
       ),
     );
   }

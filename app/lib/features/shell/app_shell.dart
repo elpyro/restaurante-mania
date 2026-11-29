@@ -8,6 +8,7 @@ import '../../core/models/app_tab.dart';
 import '../../core/models/role.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
 import '../crm/crm_screen.dart';
 import '../dashboard/dashboard_screen.dart';
@@ -81,8 +82,8 @@ class _AppShellState extends State<AppShell> {
         );
       case AppNotificationType.shiftClosed:
         final hasReports = _destinationsFor(
-              context.read<RestaurantRepository>().role ?? UserRole.admin,
-            ).any((item) => item.tab == AppTab.reports);
+          context.read<RestaurantRepository>().role ?? UserRole.admin,
+        ).any((item) => item.tab == AppTab.reports);
         if (hasReports) {
           _navigate(AppTab.reports);
         } else {
@@ -113,10 +114,8 @@ class _AppShellState extends State<AppShell> {
       label: 'Inicio',
       icon: Icons.home_outlined,
       selectedIcon: Icons.home_rounded,
-      builder: () => DashboardScreen(
-        onNavigate: _navigate,
-        onOpenOrders: _openOrders,
-      ),
+      builder: () =>
+          DashboardScreen(onNavigate: _navigate, onOpenOrders: _openOrders),
     );
     final orders = _Destination(
       tab: AppTab.orders,
@@ -269,23 +268,24 @@ class _AppShellState extends State<AppShell> {
                   syncing: repository.isSyncing,
                 ),
                 const SizedBox(width: 8),
-                if (repository.pendingSyncCount > 0)
-                  Text(
-                    '${repository.pendingSyncCount} pedido(s) por sincronizar',
-                    style: const TextStyle(
+                Expanded(
+                  child: Text(
+                    repository.pendingSyncCount > 0
+                        ? '${repository.pendingSyncCount} pedido(s) por sincronizar'
+                        : 'Última sincronización: ${repository.lastSync == null ? 'nunca' : formatDateTime(repository.lastSync!)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
                       fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.warning,
-                    ),
-                  )
-                else
-                  Text(
-                    'Datos guardados en este dispositivo',
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      color: Color(0xFFA8A29E),
+                      fontWeight: repository.pendingSyncCount > 0
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                      color: repository.pendingSyncCount > 0
+                          ? AppTheme.warning
+                          : const Color(0xFFA8A29E),
                     ),
                   ),
+                ),
                 const Spacer(),
                 if (repository.pendingSyncCount > 0)
                   InkWell(

@@ -173,7 +173,8 @@ class FirestoreTransport implements ApiTransport {
   String get _documentsBase =>
       'https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents';
 
-  String get _base => '$_documentsBase/tenants/${Uri.encodeComponent(tenantId)}';
+  String get _base =>
+      '$_documentsBase/tenants/${Uri.encodeComponent(tenantId)}';
 
   @override
   Future<ApiResponse> send(
@@ -207,12 +208,21 @@ class FirestoreTransport implements ApiTransport {
       } on AuthException catch (error) {
         throw ApiAuthException(error.message);
       }
-      if (token.isEmpty) throw const ApiAuthException('Sin idToken de Firebase');
+      if (token.isEmpty) {
+        throw const ApiAuthException('Sin idToken de Firebase');
+      }
     }
 
-    final route = _resolve(cleanPath, method, query ?? const <String, String>{});
+    final route = _resolve(
+      cleanPath,
+      method,
+      query ?? const <String, String>{},
+    );
     if (route == null) {
-      return ApiResponse(405, jsonEncode({'error': 'Ruta no soportada: $path'}));
+      return ApiResponse(
+        405,
+        jsonEncode({'error': 'Ruta no soportada: $path'}),
+      );
     }
 
     // Firestore REST PATCH **reemplaza** el documento si no se envía
@@ -279,7 +289,9 @@ class FirestoreTransport implements ApiTransport {
     return pairs.join('&');
   }
 
-  static Map<String, Map<String, dynamic>> encodeFields(Map<String, dynamic> data) {
+  static Map<String, Map<String, dynamic>> encodeFields(
+    Map<String, dynamic> data,
+  ) {
     return data.map((key, value) => MapEntry(key, encodeValue(value)));
   }
 
@@ -289,7 +301,9 @@ class FirestoreTransport implements ApiTransport {
     if (value is bool) return {'booleanValue': value};
     if (value is int) return {'integerValue': value.toString()};
     if (value is num) return {'doubleValue': value.toDouble()};
-    if (value is DateTime) return {'timestampValue': value.toUtc().toIso8601String()};
+    if (value is DateTime) {
+      return {'timestampValue': value.toUtc().toIso8601String()};
+    }
     if (value is List) {
       return {
         'arrayValue': {
@@ -299,9 +313,7 @@ class FirestoreTransport implements ApiTransport {
     }
     if (value is Map) {
       return {
-        'mapValue': {
-          'fields': encodeFields(Map<String, dynamic>.from(value)),
-        },
+        'mapValue': {'fields': encodeFields(Map<String, dynamic>.from(value))},
       };
     }
     return {'stringValue': value.toString()};
@@ -352,19 +364,16 @@ class FirestoreTransport implements ApiTransport {
     if (decoded is! Map<String, dynamic>) return const [];
     final documents = decoded['documents'];
     if (documents is! List) return const [];
-    return documents
-        .whereType<Map<String, dynamic>>()
-        .map((doc) {
-          final fields = doc['fields'];
-          if (fields is! Map<String, dynamic>) return <String, dynamic>{};
-          final data = decodeFields(fields);
-          final name = doc['name'];
-          if (name is String && !data.containsKey('id')) {
-            data['id'] = name.split('/').last;
-          }
-          return data;
-        })
-        .toList();
+    return documents.whereType<Map<String, dynamic>>().map((doc) {
+      final fields = doc['fields'];
+      if (fields is! Map<String, dynamic>) return <String, dynamic>{};
+      final data = decodeFields(fields);
+      final name = doc['name'];
+      if (name is String && !data.containsKey('id')) {
+        data['id'] = name.split('/').last;
+      }
+      return data;
+    }).toList();
   }
 
   static Map<String, dynamic> decodeDocument(String body) {
@@ -432,17 +441,28 @@ class FirestoreTransport implements ApiTransport {
     }
     final userMatch = RegExp(r'^/api/users/([^/]+)$').firstMatch(path);
     if (userMatch != null && method == 'GET') {
-      return _Route.get('users', Uri.decodeComponent(userMatch.group(1)!), 'user');
+      return _Route.get(
+        'users',
+        Uri.decodeComponent(userMatch.group(1)!),
+        'user',
+      );
     }
     if (path == '/api/all-users') {
       if (method == 'POST') {
-        return _Route.create('all_user', 'allUser', id: query['id'], root: true);
+        return _Route.create(
+          'all_user',
+          'allUser',
+          id: query['id'],
+          root: true,
+        );
       }
     }
     final allUserMatch = RegExp(r'^/api/all-users/([^/]+)$').firstMatch(path);
     if (allUserMatch != null) {
       final id = Uri.decodeComponent(allUserMatch.group(1)!);
-      if (method == 'GET') return _Route.get('all_user', id, 'allUser', root: true);
+      if (method == 'GET') {
+        return _Route.get('all_user', id, 'allUser', root: true);
+      }
       if (method == 'PATCH' || method == 'POST') {
         return _Route.patch('all_user', id, 'allUser', root: true);
       }
@@ -456,7 +476,11 @@ class FirestoreTransport implements ApiTransport {
     }
     final orderMatch = RegExp(r'^/api/orders/([^/]+)$').firstMatch(path);
     if (orderMatch != null && method == 'PATCH') {
-      return _Route.patch('orders', Uri.decodeComponent(orderMatch.group(1)!), 'order');
+      return _Route.patch(
+        'orders',
+        Uri.decodeComponent(orderMatch.group(1)!),
+        'order',
+      );
     }
     if (path == '/api/customers') {
       if (method == 'GET') return _Route.list('customers', 'customers');
@@ -482,8 +506,9 @@ class FirestoreTransport implements ApiTransport {
       // `/api/menu`).
       return _Route.list('categories', 'categories');
     }
-    final categoryMatch =
-        RegExp(r'^/api/menu/categories/([^/]+)$').firstMatch(path);
+    final categoryMatch = RegExp(
+      r'^/api/menu/categories/([^/]+)$',
+    ).firstMatch(path);
     if (categoryMatch != null) {
       final id = Uri.decodeComponent(categoryMatch.group(1)!);
       if (method == 'PATCH' || method == 'POST') {
@@ -495,16 +520,22 @@ class FirestoreTransport implements ApiTransport {
       return _Route.list('menuItems', 'items');
     }
     final menuMatch = RegExp(r'^/api/menu/([^/]+)$').firstMatch(path);
-    if (menuMatch != null && method == 'PATCH') {
-      return _Route.patch('menuItems', Uri.decodeComponent(menuMatch.group(1)!), 'item');
+    if (menuMatch != null) {
+      final id = Uri.decodeComponent(menuMatch.group(1)!);
+      if (method == 'PATCH') return _Route.patch('menuItems', id, 'item');
+      if (method == 'DELETE') return _Route.delete('menuItems', id);
     }
     if (path == '/api/ingredients' && method == 'GET') {
       return _Route.list('ingredients', 'ingredients');
     }
-    final ingredientMatch = RegExp(r'^/api/ingredients/([^/]+)$').firstMatch(path);
+    final ingredientMatch = RegExp(
+      r'^/api/ingredients/([^/]+)$',
+    ).firstMatch(path);
     if (ingredientMatch != null) {
       final id = Uri.decodeComponent(ingredientMatch.group(1)!);
-      if (method == 'PATCH') return _Route.patch('ingredients', id, 'ingredient');
+      if (method == 'PATCH') {
+        return _Route.patch('ingredients', id, 'ingredient');
+      }
       if (method == 'DELETE') return _Route.delete('ingredients', id);
     }
     if (path == '/api/inventory-losses') {
@@ -548,7 +579,8 @@ class _Route {
   /// Parámetros extra de query (actualmente vacío; los `updateMask` se añaden
   /// en `send`, no aquí).
 
-  factory _Route.list(String collection, String key, {bool root = false}) => _Route._(
+  factory _Route.list(String collection, String key, {bool root = false}) =>
+      _Route._(
         verb: 'GET',
         collection: collection,
         list: true,
@@ -556,39 +588,50 @@ class _Route {
         responseKey: key,
       );
 
-  factory _Route.get(String collection, String id, String key, {bool root = false}) => _Route._(
-        verb: 'GET',
-        collection: collection,
-        id: id,
-        root: root,
-        singleKey: key,
-      );
+  factory _Route.get(
+    String collection,
+    String id,
+    String key, {
+    bool root = false,
+  }) => _Route._(
+    verb: 'GET',
+    collection: collection,
+    id: id,
+    root: root,
+    singleKey: key,
+  );
 
-  factory _Route.create(String collection, String key, {String? id, bool root = false}) => _Route._(
-        // Firestore no acepta `documentId` como query param: para conservar el
-        // id local (y que reintentos offline sean idempotentes) se usa PATCH
-        // sobre la ruta del documento, que crea el documento si no existe.
-        verb: id == null ? 'POST' : 'PATCH',
-        collection: collection,
-        id: id,
-        root: root,
-        singleKey: key,
-      );
+  factory _Route.create(
+    String collection,
+    String key, {
+    String? id,
+    bool root = false,
+  }) => _Route._(
+    // Firestore no acepta `documentId` como query param: para conservar el
+    // id local (y que reintentos offline sean idempotentes) se usa PATCH
+    // sobre la ruta del documento, que crea el documento si no existe.
+    verb: id == null ? 'POST' : 'PATCH',
+    collection: collection,
+    id: id,
+    root: root,
+    singleKey: key,
+  );
 
-  factory _Route.patch(String collection, String id, String key, {bool root = false}) => _Route._(
-        verb: 'PATCH',
-        collection: collection,
-        id: id,
-        root: root,
-        singleKey: key,
-      );
+  factory _Route.patch(
+    String collection,
+    String id,
+    String key, {
+    bool root = false,
+  }) => _Route._(
+    verb: 'PATCH',
+    collection: collection,
+    id: id,
+    root: root,
+    singleKey: key,
+  );
 
-  factory _Route.delete(String collection, String id, {bool root = false}) => _Route._(
-        verb: 'DELETE',
-        collection: collection,
-        id: id,
-        root: root,
-      );
+  factory _Route.delete(String collection, String id, {bool root = false}) =>
+      _Route._(verb: 'DELETE', collection: collection, id: id, root: root);
 
   final String verb;
   final String collection;

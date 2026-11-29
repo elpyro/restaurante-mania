@@ -94,31 +94,6 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
     }
   }
 
-  Future<void> _confirmDelete(
-    RestaurantRepository repository,
-    MenuItem item,
-  ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Eliminar producto'),
-        content: Text('¿Eliminar "${item.name}" del menú?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppTheme.danger),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Eliminar'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) await repository.deleteMenuItem(item.id);
-  }
-
   /// Explica por qué el plato no se puede activar y ofrece ir a Inventario.
   Future<void> _explainOutOfStock(
     RestaurantRepository repository,
@@ -250,6 +225,16 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: HelpHint(
+              canEdit
+                  ? 'Toca un plato para editarlo. Para eliminarlo, abre su '
+                        'editor y usa «Eliminar plato» al final.'
+                  : 'Toca un plato para ver su información. Los cambios '
+                        'requieren permisos de administrador.',
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: TextField(
               controller: _searchController,
               onChanged: (_) => setState(() {}),
@@ -342,100 +327,90 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
                           : item.status.label;
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 8),
-                        child: Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: const Color(0xFFEDEAE6)),
-                          ),
-                          child: Row(
-                            children: [
-                              MenuItemImage(
-                                imageUrl: item.imageUrl,
-                                emoji: item.emoji,
-                                size: 46,
-                                borderRadius: 12,
+                        child: InkWell(
+                          onTap: canEdit
+                              ? () => _openEditor(repository, item: item)
+                              : null,
+                          borderRadius: BorderRadius.circular(16),
+                          child: Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: const Color(0xFFEDEAE6),
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      item.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppTheme.ink,
-                                      ),
-                                    ),
-                                    Text(
-                                      '${category?.name ?? 'Sin categoría'} · ${formatCop(item.price)}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 10.5,
-                                        color: Color(0xFF78716C),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    StatusPill(
-                                      label: statusLabel,
-                                      color: statusColor,
-                                    ),
-                                  ],
+                            ),
+                            child: Row(
+                              children: [
+                                MenuItemImage(
+                                  imageUrl: item.imageUrl,
+                                  emoji: item.emoji,
+                                  size: 46,
+                                  borderRadius: 12,
                                 ),
-                              ),
-                              if (canEdit) ...[
-                                IconButton(
-                                  tooltip: item.featured
-                                      ? 'Quitar de favoritos de la web'
-                                      : 'Mostrar en favoritos de la web',
-                                  color: item.featured
-                                      ? const Color(0xFFF59E0B)
-                                      : const Color(0xFFA8A29E),
-                                  icon: Icon(
-                                    item.featured
-                                        ? Icons.star_rounded
-                                        : Icons.star_border_rounded,
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppTheme.ink,
+                                        ),
+                                      ),
+                                      Text(
+                                        '${category?.name ?? 'Sin categoría'} · ${formatCop(item.price)}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 10.5,
+                                          color: Color(0xFF78716C),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      StatusPill(
+                                        label: statusLabel,
+                                        color: statusColor,
+                                      ),
+                                    ],
                                   ),
-                                  onPressed: () =>
-                                      repository.toggleFavorite(item.id),
                                 ),
-                                Switch.adaptive(
-                                  value: effectivelyAvailable,
-                                  onChanged: (value) {
-                                    if (value && outByIngredients) {
-                                      _explainOutOfStock(repository, item);
-                                      return;
-                                    }
-                                    repository.toggleAvailability(item.id);
-                                  },
-                                ),
-                                PopupMenuButton<String>(
-                                  onSelected: (value) {
-                                    if (value == 'edit') {
-                                      _openEditor(repository, item: item);
-                                    } else if (value == 'delete') {
-                                      _confirmDelete(repository, item);
-                                    }
-                                  },
-                                  itemBuilder: (context) => const [
-                                    PopupMenuItem<String>(
-                                      value: 'edit',
-                                      child: Text('Editar'),
+                                if (canEdit) ...[
+                                  IconButton(
+                                    tooltip: item.featured
+                                        ? 'Quitar de favoritos de la web'
+                                        : 'Mostrar en favoritos de la web',
+                                    color: item.featured
+                                        ? const Color(0xFFF59E0B)
+                                        : const Color(0xFFA8A29E),
+                                    icon: Icon(
+                                      item.featured
+                                          ? Icons.star_rounded
+                                          : Icons.star_border_rounded,
                                     ),
-                                    PopupMenuItem<String>(
-                                      value: 'delete',
-                                      child: Text('Eliminar'),
-                                    ),
-                                  ],
-                                ),
+                                    onPressed: () =>
+                                        repository.toggleFavorite(item.id),
+                                  ),
+                                  Switch.adaptive(
+                                    value: effectivelyAvailable,
+                                    onChanged: (value) {
+                                      if (value && outByIngredients) {
+                                        _explainOutOfStock(repository, item);
+                                        return;
+                                      }
+                                      repository.toggleAvailability(item.id);
+                                    },
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
                       );
@@ -611,6 +586,42 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
     setState(() {
       _recipe = [..._recipe]..removeAt(index);
     });
+  }
+
+  /// Borrado definitivo: el repositorio guarda un tombstone local y envía el
+  /// DELETE al backend, para que el plato no reaparezca al sondear el catálogo.
+  Future<void> _confirmDelete() async {
+    final item = widget.item;
+    if (item == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(Icons.delete_outline_rounded, color: AppTheme.danger),
+        title: const Text('Eliminar plato'),
+        content: Text(
+          '¿Eliminar "${item.name}" del menú? También desaparecerá de la web.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.danger),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final repository = context.read<RestaurantRepository>();
+    await repository.deleteMenuItem(item.id);
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('"${item.name}" se eliminó del menú.')),
+    );
   }
 
   Future<void> _pickImage() async {
@@ -972,6 +983,23 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: AppTheme.danger,
+                ),
+              ),
+            ],
+            if (!isNew) ...[
+              const SizedBox(height: 16),
+              const Divider(height: 1),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.danger,
+                    side: const BorderSide(color: AppTheme.danger),
+                  ),
+                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                  label: const Text('Eliminar plato'),
+                  onPressed: _confirmDelete,
                 ),
               ),
             ],

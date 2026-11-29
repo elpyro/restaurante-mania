@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => {
     verifyAdminIdToken: vi.fn(),
     setMenuItemStatus: vi.fn(),
     setMenuItemFeatured: vi.fn(),
+    deleteMenuItem: vi.fn(),
   };
 });
 
@@ -23,9 +24,10 @@ vi.mock("@/lib/firebase/admin", () => ({
 vi.mock("@/lib/menu", () => ({
   setMenuItemStatus: mocks.setMenuItemStatus,
   setMenuItemFeatured: mocks.setMenuItemFeatured,
+  deleteMenuItem: mocks.deleteMenuItem,
 }));
 
-import { PATCH } from "../route";
+import { DELETE, PATCH } from "../route";
 
 const context = { params: Promise.resolve({ id: "item-1" }) };
 
@@ -45,9 +47,11 @@ describe("PATCH /api/menu/[id]", () => {
     mocks.verifyAdminIdToken.mockReset();
     mocks.setMenuItemStatus.mockReset();
     mocks.setMenuItemFeatured.mockReset();
+    mocks.deleteMenuItem.mockReset();
     mocks.verifyAdminIdToken.mockResolvedValue({ uid: "admin-1", role: "admin" });
     mocks.setMenuItemStatus.mockResolvedValue({ id: "item-1", status: "available" });
     mocks.setMenuItemFeatured.mockResolvedValue({ id: "item-1", featured: true });
+    mocks.deleteMenuItem.mockResolvedValue({ id: "item-1" });
   });
 
   it("rechaza peticiones sin token", async () => {
@@ -114,5 +118,47 @@ describe("PATCH /api/menu/[id]", () => {
     mocks.setMenuItemFeatured.mockResolvedValue(null);
     const response = await PATCH(request({ featured: true }, "Bearer token"), context);
     expect(response.status).toBe(404);
+  });
+});
+
+function deleteRequest(authorization?: string) {
+  return new Request("http://localhost/api/menu/item-1", {
+    method: "DELETE",
+    headers: authorization ? { authorization } : {},
+  });
+}
+
+describe("DELETE /api/menu/[id]", () => {
+  beforeEach(() => {
+    mocks.verifyAdminIdToken.mockReset();
+    mocks.deleteMenuItem.mockReset();
+    mocks.verifyAdminIdToken.mockResolvedValue({ uid: "admin-1", role: "admin" });
+    mocks.deleteMenuItem.mockResolvedValue({ id: "item-1" });
+  });
+
+  it("rechaza borrados sin token o sin rol admin", async () => {
+    expect((await DELETE(deleteRequest(), context)).status).toBe(401);
+    mocks.verifyAdminIdToken.mockResolvedValue({ uid: "user-1", role: "waiter" });
+    expect((await DELETE(deleteRequest("Bearer token"), context)).status).toBe(403);
+    expect(mocks.deleteMenuItem).not.toHaveBeenCalled();
+  });
+
+  it("borra el plato cuando el token es de admin", async () => {
+    const response = await DELETE(deleteRequest("Bearer token"), context);
+    expect(response.status).toBe(200);
+    expect(mocks.deleteMenuItem).toHaveBeenCalledWith("item-1", "mania");
+    expect(await response.json()).toMatchObject({ item: { id: "item-1" } });
+  });
+
+  it("devuelve 404 si el plato ya no existe", async () => {
+    mocks.deleteMenuItem.mockResolvedValue(null);
+    const response = await DELETE(deleteRequest("Bearer token"), context);
+    expect(response.status).toBe(404);
+  });
+
+  it("devuelve 500 si falla el borrado remoto", async () => {
+    mocks.deleteMenuItem.mockRejectedValue(new Error("Firestore caído"));
+    const response = await DELETE(deleteRequest("Bearer token"), context);
+    expect(response.status).toBe(500);
   });
 });

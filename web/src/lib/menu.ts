@@ -10,6 +10,7 @@ import { getRestaurantConfig } from "./restaurant-config";
 import { demoIngredientStocks, demoRecipes, seedCategories, seedMenuItems } from "./seed";
 import { slugify } from "./format";
 import {
+  deleteDocument,
   getDocument,
   isFirestoreConfigured,
   listDocuments,
@@ -507,6 +508,31 @@ export async function setMenuItemFeatured(
   if (existing.featured === featured) return { id: documentId, featured };
   await setDocument(tenantPath(tenantId, "menuItems"), documentId, { featured });
   return { id: documentId, featured };
+}
+
+/** Elimina el plato del catálogo compartido (demo o Firestore). */
+export async function deleteMenuItem(
+  id: string,
+  tenantId = DEFAULT_TENANT_ID,
+): Promise<{ id: string } | null> {
+  const documentId = id.trim();
+  if (!documentId) return null;
+  if (!isFirestoreConfigured()) {
+    const state = getDemoState(tenantId);
+    const index = state.items.findIndex((entry) => entry.id === documentId);
+    if (index < 0) return null;
+    state.items.splice(index, 1);
+    delete state.recipes[documentId];
+    return { id: documentId };
+  }
+  const existing = await getDocument<Record<string, unknown>>(
+    tenantPath(tenantId, "menuItems"),
+    documentId,
+    0,
+  );
+  if (!existing) return null;
+  await deleteDocument(tenantPath(tenantId, "menuItems"), documentId);
+  return { id: documentId };
 }
 
 export async function getItemsByCategory(
