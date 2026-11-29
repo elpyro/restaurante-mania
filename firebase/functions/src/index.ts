@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import { setGlobalOptions } from "firebase-functions/v2";
 import {
   HttpsError,
@@ -13,6 +15,7 @@ import {
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions";
 import { initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
 import { getMessaging } from "firebase-admin/messaging";
 import {
   FieldValue,
@@ -1209,8 +1212,47 @@ export const syncAllUserOnUserWrite = onDocumentWritten(
       );
     }
 
-    // Baja: ya se eliminó la membresía del documento anterior.
-    if (!after) return;
+    // Baja: solo se quita la membresía si no queda otro perfil del mismo
+    // correo en el tenant. Los eventos de Eventarc no garantizan orden: en una
+    // migración u-… → UID real el borrado puede llegar DESPUÉS del alta y no
+    // debe deshacer la membresía recién reconstruida.
+    if (!after) {
+      if (!oldEmail) return;
+      const remaining = await tenantCollection(tenantId, "users")
+        .where("email", "==", oldEmail)
+        .limit(1)
+        .get();
+      if (!remaining.empty) {
+        const survivor = remaining.docs[0];
+        const survivorData = survivor.data() ?? {};
+        const survivorRole = firstText(survivorData, ["role"]) ?? "";
+        if (!USER_ROLES.has(survivorRole)) {
+          await mutateAllUser(oldEmail, (memberships) =>
+            memberships.filter((membership) => membership.tenantId !== tenantId),
+          );
+          return;
+        }
+        const survivorUid =
+          firstText(survivorData, ["uid"]) ?? survivor.id;
+        await mutateAllUser(
+          oldEmail,
+          (memberships) => [
+            ...memberships.filter(
+              (membership) => membership.tenantId !== tenantId,
+            ),
+            {
+              tenantId,
+              role: survivorRole,
+              uid: survivorUid,
+              name: firstText(survivorData, ["name"]) ?? oldEmail,
+              email: oldEmail,
+            },
+          ],
+          firstText(survivorData, ["name"]) ?? oldEmail,
+        );
+      }
+      return;
+    }
     if (!newEmail) return;
     const role = firstText(after, ["role"]) ?? "";
     if (!USER_ROLES.has(role)) {
@@ -1235,6 +1277,156 @@ export const syncAllUserOnUserWrite = onDocumentWritten(
     );
   },
 );
+
+// =============================================================================
+// Cuentas del POS: alta con UID real de Firebase y resolución del perfil del
+// usuario autenticado. Ambas operaciones usan Admin SDK, así que funcionan para
+// cualquier tenant (incluidos los creados desde la APK) sin relajar reglas.
+// =============================================================================
+
+/** Correo verificado del token; las cuentas del POS siempre son email/password. */
+function callableEmail(request: CallableRequest): string | null {
+  return normalizeAllUserEmail(request.auth?.token.email);
+}
+
+/**
+ * Alta/edición de un usuario del tenant con su UID real de Firebase.
+ *
+ * Si el correo ya tiene cuenta se reutiliza su UID (nunca se crea otra). Si no
+ * existe se crea con una contraseña aleatoria que nadie conoce: el usuario
+ * establece la suya con «Recuperar contraseña» desde la APK.
+ */
+export const createTenantUser = onCall(async (request: CallableRequest) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Debes iniciar sesión.");
+  }
+  const payload = (request.data ?? {}) as Record<string, unknown>;
+  const tenantId =
+    normalizeTenantId(payload.tenantId) ??
+    normalizeTenantId(request.auth.token.tenantId) ??
+    DEFAULT_TENANT_ID;
+  const callerRole = await roleInTenant(tenantId, request);
+  if (callerRole !== "admin") {
+    throw new HttpsError(
+      "permission-denied",
+      "Solo un administrador puede gestionar usuarios.",
+    );
+  }
+
+  const name = firstText(payload, ["name"]) ?? "";
+  const email = normalizeAllUserEmail(payload.email);
+  const role = firstText(payload, ["role"]) ?? "";
+  if (name.length < 2 || name.length > 120) {
+    throw new HttpsError("invalid-argument", "El nombre debe tener entre 2 y 120 caracteres.");
+  }
+  if (!email) {
+    throw new HttpsError("invalid-argument", "Correo inválido.");
+  }
+  if (!USER_ROLES.has(role)) {
+    throw new HttpsError(
+      "invalid-argument",
+      "Rol inválido. Usa admin, cashier, waiter o cook.",
+    );
+  }
+
+  const auth = getAuth();
+  let uid: string;
+  try {
+    uid = (await auth.getUserByEmail(email)).uid;
+  } catch (error) {
+    const code = (error as { code?: string }).code;
+    if (code !== "auth/user-not-found") throw error;
+    uid = (
+      await auth.createUser({
+        email,
+        displayName: name,
+        // Contraseña de invitación: se descarta; el usuario la cambia por
+        // «Recuperar contraseña». Así el provider email/password existe.
+        password: randomBytes(32).toString("base64url"),
+      })
+    ).uid;
+  }
+
+  const ref = tenantDoc(tenantId, "users", uid);
+  const existing = (await ref.get()).data() ?? {};
+  const createdAt = firstText(existing, ["createdAt"]) ?? new Date().toISOString();
+  const now = new Date().toISOString();
+  // `uid` siempre presente: el trigger syncAllUserOnUserWrite lo usa para la
+  // memberships global y el login lo consulta por el UID del token.
+  await ref.set({
+    uid,
+    name,
+    email,
+    role,
+    status: "active",
+    createdAt,
+    updatedAt: now,
+  });
+
+  return { id: uid, uid, name, email, role, status: "active", createdAt };
+});
+
+/**
+ * Perfil del usuario autenticado en un tenant. La fuente de verdad es su propia
+ * entrada en `all_user`: si tiene membership en el tenant, se devuelve el
+ * perfil aunque el documento se creara con un ID local (datos históricos).
+ */
+export const getMyTenantProfile = onCall(async (request: CallableRequest) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Debes iniciar sesión.");
+  }
+  const payload = (request.data ?? {}) as Record<string, unknown>;
+  const tenantId =
+    normalizeTenantId(payload.tenantId) ??
+    normalizeTenantId(request.auth.token.tenantId) ??
+    DEFAULT_TENANT_ID;
+  const email = callableEmail(request);
+  if (!email) {
+    throw new HttpsError(
+      "failed-precondition",
+      "La cuenta no tiene un correo asociado.",
+    );
+  }
+
+  const allUser = await db.collection("all_user").doc(email).get();
+  const membership = readAllUserMemberships(
+    allUser.data()?.memberships,
+  ).find((entry) => entry.tenantId === tenantId);
+  if (!membership || !USER_ROLES.has(membership.role)) {
+    throw new HttpsError(
+      "permission-denied",
+      "Tu cuenta no tiene un rol asignado en este restaurante.",
+    );
+  }
+
+  let uid = membership.uid;
+  let profile = uid ? await tenantDoc(tenantId, "users", uid).get() : null;
+  if (!profile?.exists) {
+    // Memberships antiguas con UID local: si el perfil correcto ya existe con
+    // el UID real del token, lo usamos sin depender de reescribir el índice.
+    const owned = await tenantCollection(tenantId, "users")
+      .where("uid", "==", request.auth.uid)
+      .limit(1)
+      .get();
+    if (!owned.empty) {
+      profile = owned.docs[0];
+      uid = owned.docs[0].id;
+    }
+  }
+  if (!profile?.exists) {
+    throw new HttpsError("not-found", "No se encontró el perfil del usuario.");
+  }
+
+  const data = profile.data() ?? {};
+  return {
+    id: uid,
+    uid,
+    name: firstText(data, ["name"]) ?? firstText(data, ["email"]) ?? email,
+    email,
+    role: membership.role,
+    status: firstText(data, ["status"]) ?? "active",
+  };
+});
 
 // =============================================================================
 // dailySalesReport: consolidado del día anterior en reports/{day}.

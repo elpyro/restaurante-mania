@@ -22,6 +22,7 @@ import '../models/role.dart';
 import '../models/web_visit.dart';
 import '../services/auth_service.dart';
 import '../services/connectivity_service.dart';
+import '../services/functions_client.dart';
 import '../services/media_upload_service.dart';
 import '../services/notification_service.dart';
 import 'api_transport.dart';
@@ -145,6 +146,7 @@ class RestaurantRepository extends ChangeNotifier {
     required RestaurantAppearance? pendingRestaurantConfig,
     required Map<String, dynamic>? pendingConfigPatch,
     required Map<String, bool> pendingFeaturedItems,
+    required List<Map<String, dynamic>> pendingUserCreates,
     required bool firebaseSignedIn,
     required AuthService authService,
     required AppUser? currentUser,
@@ -155,6 +157,7 @@ class RestaurantRepository extends ChangeNotifier {
     required ApiTransport api,
     required String deviceId,
     NotificationPreferences? notificationPreferences,
+    FunctionsClient? functionsClient,
   }) : _prefs = prefs,
        _api = api,
        _deviceId = deviceId,
@@ -184,6 +187,8 @@ class RestaurantRepository extends ChangeNotifier {
        _pendingRestaurantConfig = pendingRestaurantConfig,
        _pendingConfigPatch = pendingConfigPatch,
        _pendingFeaturedItems = pendingFeaturedItems,
+       _pendingUserCreates = pendingUserCreates,
+       _functionsClient = functionsClient ?? FunctionsClient(auth: authService),
        _firebaseSignedIn = firebaseSignedIn,
        _authService = authService,
        _currentUser = currentUser,
@@ -221,6 +226,7 @@ class RestaurantRepository extends ChangeNotifier {
   static const _kPendingRestaurantConfig = 'rm_pending_restaurant_config_v1';
   static const _kPendingConfigPatch = 'rm_pending_config_patch_v1';
   static const _kPendingFeaturedItems = 'rm_pending_featured_items_v1';
+  static const _kPendingUserCreates = 'rm_pending_user_creates_v1';
 
   /// IDs borrados en este dispositivo: impide que un plato eliminado vuelva a
   /// aparecer al re-sembrar datos o al sondear `/api/menu`.
@@ -319,6 +325,9 @@ class RestaurantRepository extends ChangeNotifier {
   RestaurantAppearance? _pendingRestaurantConfig;
   Map<String, dynamic>? _pendingConfigPatch;
   Map<String, bool> _pendingFeaturedItems;
+  List<Map<String, dynamic>> _pendingUserCreates = [];
+  bool _flushingUserCreates = false;
+  final FunctionsClient _functionsClient;
   bool _firebaseSignedIn;
   bool _needsFirebaseReLogin = false;
   // No final: `switchTenant` debe reemplazarlo por el transporte del nuevo
@@ -388,6 +397,7 @@ class RestaurantRepository extends ChangeNotifier {
     bool? requireFirebaseSignIn,
     String? tenantId,
     ApiTransport? transport,
+    FunctionsClient? functionsClient,
   }) async {
     final rawPrefs = await SharedPreferences.getInstance();
     // La caché se aplica ANTES de resolver `rm_tenant_id_v1`: sin ella un
@@ -569,6 +579,7 @@ class RestaurantRepository extends ChangeNotifier {
     );
     final pendingConfigPatch = _readPendingConfigPatch(prefs);
     final pendingFeaturedItems = _readPendingFeaturedItems(prefs);
+    final pendingUserCreates = _readPendingUserCreates(prefs);
     final dirtyMenuItemIds = _readDirtyMenuItemIds(prefs);
     var firebaseSignedIn = false;
     var explicitlyLoggedOut = false;
@@ -648,6 +659,8 @@ class RestaurantRepository extends ChangeNotifier {
       pendingRestaurantConfig: pendingConfig,
       pendingConfigPatch: pendingConfigPatch,
       pendingFeaturedItems: pendingFeaturedItems,
+      pendingUserCreates: pendingUserCreates,
+      functionsClient: functionsClient,
       firebaseSignedIn: firebaseSignedIn,
       authService: auth,
       currentUser: currentUser,
@@ -682,6 +695,7 @@ class RestaurantRepository extends ChangeNotifier {
     if (watchConnectivity) {
       repository._startWebPolling();
     }
+    unawaited(repository._flushPendingUserCreates());
 
     return repository;
   }
@@ -702,6 +716,7 @@ class RestaurantRepository extends ChangeNotifier {
         authService: _authService,
         requireFirebaseSignIn: nextId == defaultTenantId ? null : false,
         tenantId: nextId,
+        functionsClient: _functionsClient,
       );
       final rawPrefs = await SharedPreferences.getInstance();
       await rawPrefs.setString(tenantPreferenceKey, nextId);
@@ -744,6 +759,8 @@ class RestaurantRepository extends ChangeNotifier {
     _pendingRestaurantConfig = other._pendingRestaurantConfig;
     _pendingConfigPatch = other._pendingConfigPatch;
     _pendingFeaturedItems = other._pendingFeaturedItems;
+    _pendingUserCreates = other._pendingUserCreates;
+    _flushingUserCreates = false;
     _firebaseSignedIn = other._firebaseSignedIn;
     _needsFirebaseReLogin = false;
     _syncing = false;
@@ -1058,6 +1075,23 @@ class RestaurantRepository extends ChangeNotifier {
     }
   }
 
+  static List<Map<String, dynamic>> _readPendingUserCreates(
+    TenantPreferences prefs,
+  ) {
+    final raw = prefs.getString(_kPendingUserCreates);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+      return decoded
+          .whereType<Map<String, dynamic>>()
+          .where((entry) => (entry['email'] as String?)?.isNotEmpty == true)
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
   static Map<String, bool> _readPendingFeaturedItems(TenantPreferences prefs) {
     final raw = prefs.getString(_kPendingFeaturedItems);
     if (raw == null || raw.isEmpty) return {};
@@ -1158,11 +1192,17 @@ class RestaurantRepository extends ChangeNotifier {
       // Si 0 memberships, fallback al comportamiento anterior (tenant actual).
     }
 
-    // 1) Rol real desde el documento del tenant (fuente de verdad).
+    // 1) Perfil desde la membership global del usuario (Admin SDK). Funciona
+    //    también si el documento se creó con un ID local en una versión anterior.
     AppUser? resolved;
-    if (useDirectFirestore && _webSyncEnabled && isOnline) {
+    if (_webSyncEnabled && isOnline && _authService.hasApiKey) {
+      resolved = await _resolveCallableProfile(email: normalized);
+    }
+    // 2) Rol real desde el documento del tenant cuando la callable no está
+    //    disponible (QA sin Functions desplegadas).
+    if (resolved == null && useDirectFirestore && _webSyncEnabled && isOnline) {
       resolved = await _resolveFirebaseProfile(email: normalized);
-    } else if (_webSyncEnabled && isOnline) {
+    } else if (resolved == null && _webSyncEnabled && isOnline) {
       // Transporte web (QA): `/api/users` solo es admin; si 403 no pasa nada.
       await pullServerUsers();
       final serverMatch = _users.where(
@@ -1171,7 +1211,7 @@ class RestaurantRepository extends ChangeNotifier {
       if (serverMatch.isNotEmpty) resolved = serverMatch.first;
     }
 
-    // 2) Fallback: coincidencia local por correo (offline / tests).
+    // 3) Fallback: coincidencia local por correo (offline / tests).
     if (resolved == null) {
       final localMatch = _users.where(
         (user) => user.email.toLowerCase() == normalized,
@@ -1424,6 +1464,7 @@ class RestaurantRepository extends ChangeNotifier {
         'name': name,
         'email': normalizedEmail,
         'role': 'admin',
+        'status': 'active',
         'createdAt': now,
       },
     );
@@ -1565,6 +1606,27 @@ class RestaurantRepository extends ChangeNotifier {
     }
   }
 
+  /// Resuelve el perfil con la Cloud Function `getMyTenantProfile`, que consulta
+  /// `all_user` con Admin SDK. Así un usuario con membership antigua de ID local
+  /// puede entrar al tenant correcto sin relajar las reglas de Firestore.
+  Future<AppUser?> _resolveCallableProfile({required String email}) async {
+    final result = await _functionsClient.call('getMyTenantProfile', {
+      'tenantId': tenantId,
+    });
+    if (result == null) return null;
+    final uid = (result['uid'] ?? result['id'])?.toString().trim() ?? '';
+    final role = parseUserRole(result['role']?.toString());
+    if (uid.isEmpty || role == null) return null;
+    final profileEmail =
+        result['email']?.toString().toLowerCase() ?? email.toLowerCase();
+    return AppUser(
+      id: uid,
+      name: result['name']?.toString() ?? profileEmail,
+      email: profileEmail,
+      role: role,
+    );
+  }
+
   /// Lee `tenants/{tenantId}/users/{uid}` con el token del usuario (regla
   /// `request.auth.uid == userId`). `null` si no existe o el rol no es válido.
   Future<AppUser?> _resolveFirebaseProfile({required String email}) async {
@@ -1661,8 +1723,9 @@ class RestaurantRepository extends ChangeNotifier {
     if (isEmailTaken(trimmedEmail)) {
       throw ArgumentError('Ya existe un usuario con ese correo.');
     }
-    final user = AppUser(
-      id: newId('u'),
+    final localId = newId('u');
+    var user = AppUser(
+      id: localId,
       name: trimmedName,
       email: trimmedEmail,
       role: role,
@@ -1670,8 +1733,111 @@ class RestaurantRepository extends ChangeNotifier {
     _users = [user, ..._users];
     await _persistUsers();
     notifyListeners();
+
+    // Con Firebase configurado, el alta la hace una callable con Admin SDK:
+    // crea/busca la cuenta y guarda el UID real, `createdAt` y `status`.
+    if (_webSyncEnabled && isOnline && _authService.hasApiKey) {
+      final created = await _createTenantUserThroughFunctions(user);
+      if (created == null) {
+        await _enqueueUserCreate(user);
+        throw StateError(
+          'No se pudo crear la cuenta Firebase. Se reintentará al reconectar.',
+        );
+      }
+      user = await _replaceLocalUserId(localId, created);
+      return user;
+    }
+    // Sin red pero con Firebase configurado: el alta queda en cola y se crea
+    // la cuenta real al reconectar (mismo patrón que el resto de colas).
+    if (_webSyncEnabled && _authService.hasApiKey) {
+      await _enqueueUserCreate(user);
+    }
     await _pushUserToServer(user, delete: false);
     return user;
+  }
+
+  Future<AppUser?> _createTenantUserThroughFunctions(AppUser user) async {
+    final result = await _functionsClient.call('createTenantUser', {
+      'tenantId': tenantId,
+      'name': user.name,
+      'email': user.email,
+      'role': user.role.name,
+    });
+    if (result == null) return null;
+    final uid = (result['uid'] ?? result['id'])?.toString().trim() ?? '';
+    if (uid.isEmpty) return null;
+    return AppUser(
+      id: uid,
+      name: result['name']?.toString() ?? user.name,
+      email: result['email']?.toString() ?? user.email,
+      role: parseUserRole(result['role']?.toString()) ?? user.role,
+    );
+  }
+
+  Future<AppUser> _replaceLocalUserId(String localId, AppUser created) async {
+    final index = _users.indexWhere((user) => user.id == localId);
+    if (index >= 0) _users[index] = created;
+    if (_currentUser?.id == localId) {
+      _currentUser = created;
+      await _prefs.setString(_kSession, jsonEncode(created.toJson()));
+    }
+    await _persistUsers();
+    notifyListeners();
+    return created;
+  }
+
+  Future<void> _enqueueUserCreate(AppUser user) async {
+    _pendingUserCreates.removeWhere(
+      (entry) =>
+          entry['email']?.toString().toLowerCase() == user.email.toLowerCase(),
+    );
+    _pendingUserCreates.add({
+      'localId': user.id,
+      'name': user.name,
+      'email': user.email,
+      'role': user.role.name,
+    });
+    await _persistPendingUserCreates();
+  }
+
+  Future<void> _persistPendingUserCreates() async {
+    if (_pendingUserCreates.isEmpty) {
+      await _prefs.remove(_kPendingUserCreates);
+      return;
+    }
+    await _prefs.setString(
+      _kPendingUserCreates,
+      jsonEncode(_pendingUserCreates),
+    );
+  }
+
+  /// Regulariza las altas creadas sin red: la callable crea la cuenta y el
+  /// perfil con UID real, y se sustituye el ID local en la caché del POS.
+  Future<void> _flushPendingUserCreates() async {
+    if (!_webSyncEnabled || !isOnline || _flushingUserCreates) return;
+    if (_pendingUserCreates.isEmpty || !_authService.hasApiKey) return;
+    _flushingUserCreates = true;
+    try {
+      final snapshot = List<Map<String, dynamic>>.from(_pendingUserCreates);
+      for (final entry in snapshot) {
+        final name = entry['name']?.toString() ?? '';
+        final email = entry['email']?.toString() ?? '';
+        final role = parseUserRole(entry['role']?.toString());
+        final localId = entry['localId']?.toString() ?? '';
+        if (name.isEmpty || email.isEmpty || role == null) continue;
+        final created = await _createTenantUserThroughFunctions(
+          AppUser(id: localId, name: name, email: email, role: role),
+        );
+        if (created == null) continue;
+        await _replaceLocalUserId(localId, created);
+        _pendingUserCreates.removeWhere(
+          (candidate) => candidate['email']?.toString() == email,
+        );
+        await _persistPendingUserCreates();
+      }
+    } finally {
+      _flushingUserCreates = false;
+    }
   }
 
   Future<AppUser> updateUser(
@@ -1713,6 +1879,21 @@ class RestaurantRepository extends ChangeNotifier {
       _currentUser = updated;
       await _prefs.setString(_kSession, jsonEncode(updated.toJson()));
     }
+    final pendingIndex = _pendingUserCreates.indexWhere(
+      (entry) =>
+          entry['localId'] == id ||
+          entry['email']?.toString().toLowerCase() ==
+              current.email.toLowerCase(),
+    );
+    if (pendingIndex >= 0) {
+      _pendingUserCreates[pendingIndex] = {
+        'localId': _pendingUserCreates[pendingIndex]['localId'] ?? id,
+        'name': updated.name,
+        'email': updated.email,
+        'role': updated.role.name,
+      };
+      await _persistPendingUserCreates();
+    }
     await _persistUsers();
     notifyListeners();
     await _pushUserToServer(updated, delete: false);
@@ -1729,19 +1910,30 @@ class RestaurantRepository extends ChangeNotifier {
       throw ArgumentError('Debe quedar al menos un administrador.');
     }
     _users = _users.where((candidate) => candidate.id != id).toList();
+    final hadPending = _pendingUserCreates.any(
+      (entry) =>
+          entry['localId'] == id ||
+          entry['email']?.toString().toLowerCase() == user.email.toLowerCase(),
+    );
+    if (hadPending) {
+      _pendingUserCreates.removeWhere(
+        (entry) =>
+            entry['localId'] == id ||
+            entry['email']?.toString().toLowerCase() ==
+                user.email.toLowerCase(),
+      );
+      await _persistPendingUserCreates();
+    }
     await _persistUsers();
     notifyListeners();
-    await _pushUserToServer(user, delete: true);
+    if (!hadPending) await _pushUserToServer(user, delete: true);
   }
 
   /// Publica el alta, edición o baja de una cuenta en `tenants/{tenant}/users`
   /// a través de la web. El cambio ya quedó guardado en el dispositivo: sin
   /// sesión Firebase o sin conexión se conserva localmente y se reenvía en la
   /// siguiente operación.
-  Future<void> _pushUserToServer(
-    AppUser user, {
-    required bool delete,
-  }) async {
+  Future<void> _pushUserToServer(AppUser user, {required bool delete}) async {
     if (!_webSyncEnabled || !isOnline) return;
     if (!useDirectFirestore && _serverUrl.isEmpty) return;
     final response = delete
@@ -1841,6 +2033,7 @@ class RestaurantRepository extends ChangeNotifier {
       unawaited(pullCashShifts());
       unawaited(_syncRestaurantConfig());
       unawaited(pullServerUsers());
+      unawaited(_flushPendingUserCreates());
     }
   }
 
@@ -1859,6 +2052,7 @@ class RestaurantRepository extends ChangeNotifier {
     await pullInventoryLosses();
     await _syncRestaurantConfig();
     await pullServerUsers();
+    await _flushPendingUserCreates();
   }
 
   Future<void> setOnlineForDemo(bool value) async {
@@ -5183,6 +5377,7 @@ class RestaurantRepository extends ChangeNotifier {
     await _prefs.remove(_kPendingRestaurantConfig);
     await _prefs.remove(_kPendingConfigPatch);
     await _prefs.remove(_kPendingFeaturedItems);
+    await _prefs.remove(_kPendingUserCreates);
     await clearTenantCache(await SharedPreferences.getInstance());
     try {
       await _authService.logout();
