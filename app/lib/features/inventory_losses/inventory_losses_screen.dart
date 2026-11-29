@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -532,12 +533,12 @@ class _LossCard extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
               child: loss.photoUrl != null
-                  ? Image.network(
-                      loss.photoUrl!,
+                  ? CachedNetworkImage(
+                      imageUrl: loss.photoUrl!,
                       height: 140,
                       width: double.infinity,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const SizedBox(
+                      errorWidget: (_, _, _) => const SizedBox(
                         height: 140,
                         child: Center(child: Icon(Icons.broken_image_outlined)),
                       ),

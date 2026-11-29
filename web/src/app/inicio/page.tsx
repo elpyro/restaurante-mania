@@ -65,7 +65,7 @@ export default async function HomePage() {
               alt=""
               fill
               priority
-              unoptimized
+              unoptimized={bannerUrl.toLowerCase().includes(".gif")}
               sizes="100vw"
               className="-z-20 object-cover object-right lg:object-center"
             />
@@ -90,7 +90,7 @@ export default async function HomePage() {
                   width={80}
                   height={80}
                   priority
-                  unoptimized
+                  unoptimized={logoUrl.toLowerCase().includes(".gif")}
                   className="h-16 w-16 rounded-2xl border border-white/30 bg-surface-raised/90 object-contain p-1.5 shadow-glow sm:h-20 sm:w-20"
                 />
               ) : (

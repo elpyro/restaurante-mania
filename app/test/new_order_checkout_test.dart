@@ -1,9 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:app/core/data/repository.dart';
+import 'package:app/core/data/seed_data.dart';
 import 'package:app/features/orders/new_order_screen.dart';
 
 void main() {
@@ -16,6 +19,15 @@ void main() {
   testWidgets('confirmar pedido predetermina En mesa cuando hay mesas', (
     tester,
   ) async {
+    // El widget usa CachedNetworkImage: sin red, sus reintentos mantienen
+    // frames pendientes y pumpAndSettle nunca termina. Semilla sin URLs.
+    SharedPreferences.setMockInitialValues({
+      'rm_menu_items_v1': jsonEncode(
+        SeedData.menuItemsWithRecipes()
+            .map((item) => item.copyWith(imageUrl: '').toJson())
+            .toList(),
+      ),
+    });
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -43,12 +55,21 @@ void main() {
         child: const MaterialApp(home: NewOrderScreen()),
       ),
     );
-    await tester.pumpAndSettle();
+    // CachedNetworkImage mantiene reintentos periódicos: pump finito en vez
+    // de esperar a que no quede ningún frame programado.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     await tester.tap(find.text('Agregar').first);
-    await tester.pumpAndSettle();
+    // CachedNetworkImage mantiene reintentos periódicos: pump finito en vez
+    // de esperar a que no quede ningún frame programado.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Continuar'));
-    await tester.pumpAndSettle();
+    // CachedNetworkImage mantiene reintentos periódicos: pump finito en vez
+    // de esperar a que no quede ningún frame programado.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Confirmar pedido'), findsOneWidget);
 

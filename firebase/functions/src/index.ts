@@ -50,6 +50,8 @@ const db = getFirestore();
 
 const DEFAULT_TENANT_ID = "mania";
 const TENANT_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const USER_ROLES = new Set(["admin", "cashier", "waiter", "cook"]);
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ORDER_STATUSES: OrderStatus[] = [
   "pending",
   "confirmed",
@@ -83,6 +85,94 @@ function tenantCollection(tenantId: string, collection: string) {
 
 function tenantDoc(tenantId: string, collection: string, id: string) {
   return tenantCollection(tenantId, collection).doc(id);
+}
+
+// -----------------------------------------------------------------------------
+// Índice global `all_user/{email}`
+//
+// Es un índice compartido por todos los tenants, así que lo mantiene una Cloud
+// Function con Admin SDK: ni la APK ni la web pueden escribir el documento de
+// otro correo (reglas de Firestore) y las bajas están prohibidas para clientes.
+// -----------------------------------------------------------------------------
+
+interface AllUserMembership {
+  tenantId: string;
+  role: string;
+  uid: string;
+  name: string;
+  email: string;
+}
+
+function normalizeAllUserEmail(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const email = value.trim().toLowerCase();
+  return EMAIL_PATTERN.test(email) ? email : null;
+}
+
+function readAllUserMemberships(value: unknown): AllUserMembership[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const row = entry as Record<string, unknown>;
+    const tenantId =
+      typeof row.tenantId === "string" ? row.tenantId.trim() : "";
+    if (!tenantId) return [];
+    return [
+      {
+        tenantId,
+        role: typeof row.role === "string" ? row.role : "",
+        uid: typeof row.uid === "string" ? row.uid : "",
+        name: typeof row.name === "string" ? row.name : "",
+        email: typeof row.email === "string" ? row.email : "",
+      },
+    ];
+  });
+}
+
+/** Conserva el índice aunque ya no tenga memberships si hay push pendiente. */
+function hasAllUserPushState(data: Record<string, unknown>): boolean {
+  const tokens = data.fcmTokens;
+  const deviceIds = data.deviceIds;
+  const deviceId = data.deviceId;
+  return (
+    (!!tokens &&
+      typeof tokens === "object" &&
+      Object.keys(tokens as Record<string, unknown>).length > 0) ||
+    (Array.isArray(deviceIds) && deviceIds.length > 0) ||
+    (typeof deviceId === "string" && deviceId.length > 0)
+  );
+}
+
+/**
+ * Aplica una mutación al índice de un correo de forma atómica. Varios tenants
+ * (y la web) pueden escribir el mismo documento simultáneamente.
+ */
+async function mutateAllUser(
+  email: string,
+  mutate: (memberships: AllUserMembership[]) => AllUserMembership[],
+  name?: string,
+): Promise<void> {
+  const ref = db.collection("all_user").doc(email);
+  await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(ref);
+    const data = (snapshot.exists ? snapshot.data() : undefined) ?? {};
+    const memberships = mutate(readAllUserMemberships(data.memberships));
+    if (memberships.length === 0 && !snapshot.exists) return;
+    if (memberships.length === 0 && !hasAllUserPushState(data)) {
+      transaction.delete(ref);
+      return;
+    }
+    transaction.set(
+      ref,
+      {
+        email,
+        name: name ?? firstText(data, ["name"]) ?? email,
+        memberships,
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true },
+    );
+  });
 }
 
 /** El rol del tenant gana sobre el claim global para no mezclar instancias. */
@@ -1092,6 +1182,57 @@ export const notifyShiftClosed = onDocumentWritten(
       orderId: shiftId,
       excludeUid: firstText(after, ["closedBy", "lastChangedBy"]),
     });
+  },
+);
+
+// =============================================================================
+// syncAllUserOnUserWrite:Memberships globales al crear/editar/borrar cuentas.
+// La APK y la web solo escriben `tenants/{tenant}/users`; este trigger es la
+// única fuente de verdad de `all_user/{email}` (tokens push incluidos).
+// =============================================================================
+
+export const syncAllUserOnUserWrite = onDocumentWritten(
+  "tenants/{tenantId}/users/{userId}",
+  async (event) => {
+    if (!event.data) return;
+    const tenantId = event.params.tenantId;
+    const userId = event.params.userId;
+    const before = event.data.before.data();
+    const after = event.data.after.data();
+    const oldEmail = normalizeAllUserEmail(before?.email);
+    const newEmail = normalizeAllUserEmail(after?.email);
+
+    // Cambio de correo: sacar la membresía del documento anterior.
+    if (oldEmail && oldEmail !== newEmail) {
+      await mutateAllUser(oldEmail, (memberships) =>
+        memberships.filter((membership) => membership.tenantId !== tenantId),
+      );
+    }
+
+    // Baja: ya se eliminó la membresía del documento anterior.
+    if (!after) return;
+    if (!newEmail) return;
+    const role = firstText(after, ["role"]) ?? "";
+    if (!USER_ROLES.has(role)) {
+      // Un rol inválido no debe dejar una membresía huérfana en el índice.
+      await mutateAllUser(newEmail, (memberships) =>
+        memberships.filter((membership) => membership.tenantId !== tenantId),
+      );
+      return;
+    }
+    const uid = firstText(after, ["uid"]) ?? userId;
+    const name = firstText(after, ["name"]) ?? newEmail;
+
+    // Alta o edición: reemplazar solo la membresía de este tenant para que el
+    // trigger sea idempotente y no duplique entradas en reentregas.
+    await mutateAllUser(
+      newEmail,
+      (memberships) => [
+        ...memberships.filter((membership) => membership.tenantId !== tenantId),
+        { tenantId, role, uid, name, email: newEmail },
+      ],
+      name,
+    );
   },
 );
 

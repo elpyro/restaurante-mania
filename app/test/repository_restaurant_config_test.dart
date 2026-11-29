@@ -72,64 +72,63 @@ void main() {
     }
   }
 
-  test('el PATCH de apariencia envía Authorization Bearer y el cuerpo del contrato',
-      () async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final patches = <_RecordedRequest>[];
-    server.listen((request) async {
-      final bodyText = await utf8.decoder.bind(request).join();
-      final response = request.response..headers.contentType = ContentType.json;
-      Map<String, dynamic> body = {};
-      try {
-        body = jsonDecode(bodyText) as Map<String, dynamic>;
-      } catch (_) {}
-      if (request.method == 'PATCH' &&
-          request.uri.path == '/api/restaurant/config') {
-        patches.add(
-          _RecordedRequest(
-            method: request.method,
-            path: request.uri.path,
-            authorization: request.headers.value(HttpHeaders.authorizationHeader),
-            body: body,
-          ),
+  test(
+    'el PATCH de apariencia envía Authorization Bearer y el cuerpo del contrato',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final patches = <_RecordedRequest>[];
+      server.listen((request) async {
+        final bodyText = await utf8.decoder.bind(request).join();
+        final response = request.response
+          ..headers.contentType = ContentType.json;
+        Map<String, dynamic> body = {};
+        try {
+          body = jsonDecode(bodyText) as Map<String, dynamic>;
+        } catch (_) {}
+        if (request.method == 'PATCH' &&
+            request.uri.path == '/api/restaurant/config') {
+          patches.add(
+            _RecordedRequest(
+              method: request.method,
+              path: request.uri.path,
+              authorization: request.headers.value(
+                HttpHeaders.authorizationHeader,
+              ),
+              body: body,
+            ),
+          );
+        }
+        response.write(
+          jsonEncode({
+            'configured': true,
+            'config': {...RestaurantAppearance.defaults.toJson(), ...body},
+            'source': 'firestore',
+          }),
         );
-      }
-      response.write(
-        jsonEncode({
-          'configured': true,
-          'config': {
-            ...RestaurantAppearance.defaults.toJson(),
-            ...body,
-          },
-          'source': 'firestore',
-        }),
+        await response.close();
+      });
+
+      final repository = await openRepository(server, await signedInAuth());
+      addTearDown(() async {
+        repository.dispose();
+        await server.close();
+      });
+
+      const custom = RestaurantAppearance(
+        slogan: 'Slogan desde la app',
+        heroTitle: 'Título desde la app',
+        heroDescription: 'Descripción desde la app',
+        heroBadge: '🔥 Edición especial',
+        preset: AppearancePreset.verde,
+        instagramUrl: 'https://instagram.com/mania',
+        facebookUrl: 'https://facebook.com/mania',
+        gpsUrl: 'https://maps.google.com/?q=medellin',
       );
-      await response.close();
-    });
+      await repository.updateRestaurantAppearance(custom);
 
-    final repository = await openRepository(server, await signedInAuth());
-    addTearDown(() async {
-      repository.dispose();
-      await server.close();
-    });
-
-    const custom = RestaurantAppearance(
-      slogan: 'Slogan desde la app',
-      heroTitle: 'Título desde la app',
-      heroDescription: 'Descripción desde la app',
-      heroBadge: '🔥 Edición especial',
-      preset: AppearancePreset.verde,
-      instagramUrl: 'https://instagram.com/mania',
-      facebookUrl: 'https://facebook.com/mania',
-      gpsUrl: 'https://maps.google.com/?q=medellin',
-    );
-    await repository.updateRestaurantAppearance(custom);
-
-    expect(patches, hasLength(1));
-    expect(patches.single.authorization, 'Bearer firebase-token');
-    expect(
-      patches.single.body.keys.toSet(),
-      {
+      expect(patches, hasLength(1));
+      expect(patches.single.authorization, 'Bearer firebase-token');
+      expect(patches.single.body.keys.toSet(), {
         'slogan',
         'heroTitle',
         'heroDescription',
@@ -137,99 +136,106 @@ void main() {
         'ctaTitle',
         'ctaDescription',
         'appearance',
-      },
-    );
-    expect(patches.single.body['appearance'], {
-      'preset': 'verde',
-      'bannerUrl': null,
-      'logoUrl': null,
-      'socialLinks': {
-        'instagram': 'https://instagram.com/mania',
-        'tiktok': isNull,
-        'facebook': 'https://facebook.com/mania',
-      },
-      'gpsUrl': 'https://maps.google.com/?q=medellin',
-      'googlePlaceUrl': isNull,
-    });
-    expect(patches.single.body['slogan'], custom.slogan);
-    expect(repository.restaurantAppearance, custom);
-    expect(repository.hasPendingRestaurantConfig, isFalse);
-  });
+      });
+      expect(patches.single.body['appearance'], {
+        'preset': 'verde',
+        'bannerUrl': null,
+        'logoUrl': null,
+        'socialLinks': {
+          'instagram': 'https://instagram.com/mania',
+          'tiktok': isNull,
+          'facebook': 'https://facebook.com/mania',
+        },
+        'gpsUrl': 'https://maps.google.com/?q=medellin',
+        'googlePlaceUrl': isNull,
+      });
+      expect(patches.single.body['slogan'], custom.slogan);
+      expect(repository.restaurantAppearance, custom);
+      expect(repository.hasPendingRestaurantConfig, isFalse);
+    },
+  );
 
-  test('offline encola el cambio, conserva el valor local y hace flush al volver',
-      () async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final patches = <_RecordedRequest>[];
-    var serverAppearance = RestaurantAppearance.defaults;
-    server.listen((request) async {
-      final bodyText = await utf8.decoder.bind(request).join();
-      final response = request.response..headers.contentType = ContentType.json;
-      if (request.method == 'PATCH' &&
-          request.uri.path == '/api/restaurant/config') {
-        final body = jsonDecode(bodyText) as Map<String, dynamic>;
-        patches.add(
-          _RecordedRequest(
-            method: request.method,
-            path: request.uri.path,
-            authorization: request.headers.value(HttpHeaders.authorizationHeader),
-            body: body,
-          ),
+  test(
+    'offline encola el cambio, conserva el valor local y hace flush al volver',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final patches = <_RecordedRequest>[];
+      var serverAppearance = RestaurantAppearance.defaults;
+      server.listen((request) async {
+        final bodyText = await utf8.decoder.bind(request).join();
+        final response = request.response
+          ..headers.contentType = ContentType.json;
+        if (request.method == 'PATCH' &&
+            request.uri.path == '/api/restaurant/config') {
+          final body = jsonDecode(bodyText) as Map<String, dynamic>;
+          patches.add(
+            _RecordedRequest(
+              method: request.method,
+              path: request.uri.path,
+              authorization: request.headers.value(
+                HttpHeaders.authorizationHeader,
+              ),
+              body: body,
+            ),
+          );
+          serverAppearance = RestaurantAppearance.fromJson(body);
+        }
+        response.write(
+          jsonEncode({
+            'configured': true,
+            'config': serverAppearance.toJson(),
+            'source': 'firestore',
+          }),
         );
-        serverAppearance = RestaurantAppearance.fromJson(body);
-      }
-      response.write(
-        jsonEncode({
-          'configured': true,
-          'config': serverAppearance.toJson(),
-          'source': 'firestore',
-        }),
+        await response.close();
+      });
+
+      final repository = await openRepository(server, await signedInAuth());
+      addTearDown(() async {
+        repository.dispose();
+        await server.close();
+      });
+
+      const offlineChange = RestaurantAppearance(
+        slogan: 'Cambio sin conexión',
+        heroTitle: 'Título offline',
+        heroDescription: 'Descripción offline',
+        heroBadge: '⚡ Offline',
+        preset: AppearancePreset.fuego,
       );
-      await response.close();
-    });
 
-    final repository = await openRepository(server, await signedInAuth());
-    addTearDown(() async {
-      repository.dispose();
-      await server.close();
-    });
+      await repository.setOnlineForDemo(false);
+      await repository.updateRestaurantAppearance(offlineChange);
+      expect(patches, isEmpty);
+      expect(repository.hasPendingRestaurantConfig, isTrue);
 
-    const offlineChange = RestaurantAppearance(
-      slogan: 'Cambio sin conexión',
-      heroTitle: 'Título offline',
-      heroDescription: 'Descripción offline',
-      heroBadge: '⚡ Offline',
-      preset: AppearancePreset.fuego,
-    );
+      // Un pull remoto no debe sobrescribir el cambio pendiente.
+      await repository.pullServerRestaurantConfig();
+      expect(repository.restaurantAppearance, offlineChange);
 
-    await repository.setOnlineForDemo(false);
-    await repository.updateRestaurantAppearance(offlineChange);
-    expect(patches, isEmpty);
-    expect(repository.hasPendingRestaurantConfig, isTrue);
+      await repository.setOnlineForDemo(true);
+      await waitFor(
+        () => !repository.hasPendingRestaurantConfig && patches.isNotEmpty,
+      );
 
-    // Un pull remoto no debe sobrescribir el cambio pendiente.
-    await repository.pullServerRestaurantConfig();
-    expect(repository.restaurantAppearance, offlineChange);
-
-    await repository.setOnlineForDemo(true);
-    await waitFor(() => !repository.hasPendingRestaurantConfig && patches.isNotEmpty);
-
-    expect(patches, hasLength(1));
-    expect(patches.single.authorization, 'Bearer firebase-token');
-    expect(patches.single.body['appearance'], {
-      'preset': 'fuego',
-      'bannerUrl': null,
-      'logoUrl': null,
-      'socialLinks': {
-        'instagram': isNull,
-        'tiktok': isNull,
-        'facebook': isNull,
-      },
-      'gpsUrl': isNull,
-      'googlePlaceUrl': isNull,
-    });
-    expect(repository.restaurantAppearance, offlineChange);
-    expect(repository.hasPendingRestaurantConfig, isFalse);
-  });
+      expect(patches, hasLength(1));
+      expect(patches.single.authorization, 'Bearer firebase-token');
+      expect(patches.single.body['appearance'], {
+        'preset': 'fuego',
+        'bannerUrl': null,
+        'logoUrl': null,
+        'socialLinks': {
+          'instagram': isNull,
+          'tiktok': isNull,
+          'facebook': isNull,
+        },
+        'gpsUrl': isNull,
+        'googlePlaceUrl': isNull,
+      });
+      expect(repository.restaurantAppearance, offlineChange);
+      expect(repository.hasPendingRestaurantConfig, isFalse);
+    },
+  );
 
   test('un 401 conserva la cola y exige volver a iniciar sesión', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -265,8 +271,29 @@ void main() {
     expect(repository.hasFirebaseSession, isFalse);
   });
 
-  test('sin idToken Firebase se descarta la sesión local y vuelve al login',
-      () async {
+  test(
+    'sin idToken pero sin logout se conserva la última sesión offline',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'rm_session_v1': jsonEncode(SeedData.users.first.toJson()),
+      });
+      final repository = await RestaurantRepository.load(
+        watchConnectivity: false,
+        authService: _SignedOutAuth(),
+        requireFirebaseSignIn: true,
+      );
+      addTearDown(repository.dispose);
+
+      expect(repository.isAuthenticated, isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('rm_session_v1'), isNotNull);
+    },
+  );
+
+  test('tras un logout explícito se descarta la sesión local', () async {
+    FlutterSecureStorage.setMockInitialValues({
+      AuthService.loggedOutKey: 'true',
+    });
     SharedPreferences.setMockInitialValues({
       'rm_session_v1': jsonEncode(SeedData.users.first.toJson()),
     });
@@ -307,7 +334,9 @@ void main() {
     await repository.updateRestaurantAppearance(
       RestaurantAppearance.defaults.copyWith(slogan: 'Cambio en la cola'),
     );
-    await waitFor(() => patchCount >= 1 && repository.hasPendingRestaurantConfig);
+    await waitFor(
+      () => patchCount >= 1 && repository.hasPendingRestaurantConfig,
+    );
 
     rejectPatch = false;
     await repository.syncPendingOrders();

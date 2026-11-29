@@ -266,11 +266,23 @@ class _KpiGrid extends StatelessWidget {
           label: 'Ingredientes',
           icon: Icons.inventory_2_outlined,
           accent: AppTheme.warning,
-          subtitle:
-              '${repository.ingredients.length} registrados\n'
-              '${repository.lowStockIngredients.length} bajos\n'
-              '${repository.ingredients.where((i) => i.stock <= 0).length} agotados',
-          subtitleMaxLines: 3,
+          lines: [
+            StatCardLine(
+              '${repository.ingredients.length}',
+              'registrados',
+              color: AppTheme.brandDark,
+            ),
+            StatCardLine(
+              '${repository.lowStockIngredients.length}',
+              'bajos',
+              color: AppTheme.warning,
+            ),
+            StatCardLine(
+              '${repository.ingredients.where((i) => i.stock <= 0).length}',
+              'agotados',
+              color: const Color(0xFFDC2626),
+            ),
+          ],
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => const InventoryScreen(showAppBar: true),
@@ -417,15 +429,20 @@ class _KpiGrid extends StatelessWidget {
       ],
     };
 
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 10,
-      crossAxisSpacing: 10,
-      // La ficha de Ingredientes muestra tres líneas de detalle.
-      childAspectRatio: role == UserRole.admin ? 1.05 : 1.5,
-      children: cards,
+    // Altura natural: una rejilla con `childAspectRatio` deja huecos vacíos en
+    // las fichas que tienen menos contenido que la más alta (Ingredientes).
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const spacing = 10.0;
+        final cardWidth = (constraints.maxWidth - spacing) / 2;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final card in cards) SizedBox(width: cardWidth, child: card),
+          ],
+        );
+      },
     );
   }
 }

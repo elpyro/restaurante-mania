@@ -81,7 +81,14 @@ async function authorize(request: Request, tenantId: string) {
 
 
 type AllUserMembership = { tenantId: string; role: string; uid: string; name: string; email: string };
-type StoredAllUser = { email?: unknown; name?: unknown; memberships?: unknown };
+type StoredAllUser = {
+  email?: unknown;
+  name?: unknown;
+  memberships?: unknown;
+  fcmTokens?: unknown;
+  deviceIds?: unknown;
+  deviceId?: unknown;
+};
 
 async function syncAllUserMembership(params: {
   tenantId: string;
@@ -141,9 +148,18 @@ async function removeTenantFromAllUser(email: string, tenantId: string) {
     if (!m || typeof m !== "object") return false;
     return String((m as Record<string, unknown>).tenantId ?? "") !== tenantId;
   });
-  if (memberships.length === 0) {
+  const tokens = existing.fcmTokens;
+  const hasTokens =
+    (!!tokens &&
+      typeof tokens === "object" &&
+      Object.keys(tokens as Record<string, unknown>).length > 0) ||
+    (Array.isArray(existing.deviceIds) && existing.deviceIds.length > 0) ||
+    (typeof existing.deviceId === "string" && existing.deviceId.length > 0);
+  if (memberships.length === 0 && !hasTokens) {
     await deleteDocument("all_user", email);
   } else {
+    // PATCH con updateMask: conserva fcmTokens/deviceIds aunque no queden
+    // memberships (el trigger de Functions aplica la misma regla).
     await setDocument("all_user", email, {
       email,
       name: asString(existing.name) ?? "",

@@ -85,7 +85,7 @@ export function Header({
                 alt={`Logo de ${config.name}`}
                 width={44}
                 height={44}
-                unoptimized
+                unoptimized={logoUrl.toLowerCase().includes(".gif")}
                 className="h-10 w-10 shrink-0 rounded-2xl border border-line bg-surface-raised object-contain p-1 shadow-glow transition duration-300 group-hover:-rotate-6 group-hover:scale-105"
               />
             ) : (

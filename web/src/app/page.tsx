@@ -26,7 +26,6 @@ export default async function LandingPage() {
             width={96}
             height={96}
             priority
-            unoptimized
             className="h-24 w-24 rounded-3xl border border-line bg-surface-raised object-contain p-2 shadow-card"
           />
           <span className="chip mt-6 border border-brand-200 bg-surface-raised/80 text-brand-strong">

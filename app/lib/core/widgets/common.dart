@@ -1,8 +1,18 @@
 import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+
+/// Una línea «N etiqueta» con el número en negrita y coloreado.
+class StatCardLine {
+  const StatCardLine(this.value, this.label, {this.color = AppTheme.ink});
+
+  final String value;
+  final String label;
+  final Color color;
+}
 
 class StatCard extends StatelessWidget {
   const StatCard({
@@ -12,21 +22,23 @@ class StatCard extends StatelessWidget {
     required this.icon,
     this.accent = AppTheme.brand,
     this.subtitle,
+    this.lines = const <StatCardLine>[],
     this.subtitleMaxLines = 1,
     this.onTap,
   });
 
   final String label;
 
-  /// Número destacado. Las fichas que ya lo repiten en el subtítulo pueden
-  /// omitirlo para ganar espacio.
+  /// Número grande opcional. Las fichas con varios conteos usan [lines].
   final String? value;
   final IconData icon;
   final Color accent;
   final String? subtitle;
 
-  /// Líneas permitidas en el subtítulo. Las tarjetas que resumen inventario
-  /// necesitan tres líneas para no perder información.
+  /// Conteos destacados, uno por línea (por ejemplo «4 registrados»).
+  final List<StatCardLine> lines;
+
+  /// Líneas permitidas en el subtítulo de texto plano.
   final int subtitleMaxLines;
   final VoidCallback? onTap;
 
@@ -91,7 +103,41 @@ class StatCard extends StatelessWidget {
               ),
             ),
           ],
-          if (subtitle != null) ...[
+          if (lines.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            for (final line in lines) ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    line.value,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: line.color,
+                      height: 1.1,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      line.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        height: 1.2,
+                        color: Color(0xFF78716C),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
+            ],
+          ],
+          if (subtitle != null && lines.isEmpty) ...[
             SizedBox(height: value == null || value!.isEmpty ? 10 : 2),
             Text(
               subtitle!,
@@ -397,12 +443,12 @@ class MenuItemImage extends StatelessWidget {
     final content = url.isEmpty
         ? fallback()
         : (url.startsWith('http://') || url.startsWith('https://'))
-        ? Image.network(
-            url,
+        ? CachedNetworkImage(
+            imageUrl: url,
             width: size,
             height: size,
             fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => fallback(),
+            errorWidget: (_, _, _) => fallback(),
           )
         : Image.file(
             File(url),

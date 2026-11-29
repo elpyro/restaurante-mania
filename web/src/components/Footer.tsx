@@ -65,7 +65,7 @@ export function Footer({
                   alt={`Logo de ${config.name}`}
                   width={56}
                   height={56}
-                  unoptimized
+                  unoptimized={logoUrl.toLowerCase().includes(".gif")}
                   className="h-14 w-14 rounded-2xl bg-white/95 p-1.5 object-contain"
                 />
               ) : (

@@ -562,20 +562,26 @@ class RestaurantRepository extends ChangeNotifier {
     final pendingFeaturedItems = _readPendingFeaturedItems(prefs);
     final dirtyMenuItemIds = _readDirtyMenuItemIds(prefs);
     var firebaseSignedIn = false;
+    var explicitlyLoggedOut = false;
     // Sin clave pública no puede existir una sesión Firebase: evita además
     // consultar el almacén seguro en tests y dispositivos sin el plugin.
     if (authService != null || AuthService.firebaseApiKey.isNotEmpty) {
       try {
         firebaseSignedIn = await auth.isSignedIn;
+        explicitlyLoggedOut = await auth.wasLoggedOut;
       } catch (_) {
         // Sin almacén seguro (tests/desktop) se mantiene el modo demo.
       }
     }
-    // Con API key Firebase compilada, una sesión local sin idToken no puede
-    // publicar nada: se fuerza el login sin borrar las colas offline.
+    // Solo un logout explícito borra la sesión local. Si el idToken desapareció
+    // por una renovación fallida sin red, se conserva el último usuario para
+    // poder entrar offline; las colas offline siguen intactas.
     final mustHaveFirebaseSession =
         requireFirebaseSignIn ?? AuthService.firebaseApiKey.isNotEmpty;
-    if (mustHaveFirebaseSession && !firebaseSignedIn && currentUser != null) {
+    if (mustHaveFirebaseSession &&
+        !firebaseSignedIn &&
+        explicitlyLoggedOut &&
+        currentUser != null) {
       currentUser = null;
       await prefs.remove(_kSession);
     }
@@ -1700,11 +1706,7 @@ class RestaurantRepository extends ChangeNotifier {
     }
     await _persistUsers();
     notifyListeners();
-    await _pushUserToServer(
-      updated,
-      delete: false,
-      oldEmail: current.email != updated.email ? current.email : null,
-    );
+    await _pushUserToServer(updated, delete: false);
     return updated;
   }
 
@@ -1730,7 +1732,6 @@ class RestaurantRepository extends ChangeNotifier {
   Future<void> _pushUserToServer(
     AppUser user, {
     required bool delete,
-    String? oldEmail,
   }) async {
     if (!_webSyncEnabled || !isOnline) return;
     if (!useDirectFirestore && _serverUrl.isEmpty) return;
@@ -1746,114 +1747,8 @@ class RestaurantRepository extends ChangeNotifier {
     if (response.statusCode == 401) {
       _markNeedsFirebaseReLogin();
     }
-    await _syncAllUserEntry(user, delete: delete, oldEmail: oldEmail);
-  }
-
-  /// Mantiene `all_user/{email}` en la raíz de Firestore como índice global
-  /// de usuarios por tenant/rol para resolver el login sin dropdown de tenant.
-  Future<void> _syncAllUserEntry(
-    AppUser user, {
-    required bool delete,
-    String? oldEmail,
-  }) async {
-    if (!_webSyncEnabled || !isOnline) return;
-    if (!useDirectFirestore && _serverUrl.isEmpty) return;
-    final email = user.email.trim().toLowerCase();
-    if (email.isEmpty) return;
-
-    // El id del documento es el email normalizado sin codificar: la web API
-    // usa el mismo criterio en `web/src/app/api/users/route.ts`.
-    final docId = email;
-    try {
-      // Si cambió el correo, eliminar la membresía del tenant en el doc viejo.
-      final old = oldEmail?.trim().toLowerCase();
-      if (old != null && old.isNotEmpty && old != email) {
-        await _syncAllUserEntryRemoveTenant(old, tenantId);
-      }
-
-      if (delete) {
-        await _syncAllUserEntryRemoveTenant(email, tenantId);
-        return;
-      }
-
-      final existing = await _request('GET', '/api/all-users/$docId');
-      Map<String, dynamic> current = {};
-      if (existing.ok) {
-        final data = existing.json?['allUser'];
-        if (data is Map<String, dynamic>)
-          current = Map<String, dynamic>.from(data);
-      }
-
-      final rawMemberships = current['memberships'];
-      final memberships = <Map<String, dynamic>>[];
-      if (rawMemberships is List) {
-        for (final m in rawMemberships) {
-          if (m is Map) {
-            final map = Map<String, dynamic>.from(m);
-            if (map['tenantId']?.toString() == tenantId) continue;
-            memberships.add(map);
-          }
-        }
-      }
-      memberships.add({
-        'tenantId': tenantId,
-        'role': user.role.name,
-        'uid': user.id,
-        'name': user.name,
-        'email': email,
-      });
-
-      await _request(
-        'PATCH',
-        '/api/all-users/$docId',
-        body: {
-          'email': email,
-          'name': user.name,
-          'memberships': memberships,
-          'updatedAt': DateTime.now().toIso8601String(),
-        },
-      );
-    } catch (_) {
-      // Best-effort: no bloquear el flujo principal por el índice global.
-    }
-  }
-
-  Future<void> _syncAllUserEntryRemoveTenant(
-    String email,
-    String tenant,
-  ) async {
-    final docId = email.trim().toLowerCase();
-    try {
-      final existing = await _request('GET', '/api/all-users/$docId');
-      if (!existing.ok) return;
-      final data = existing.json?['allUser'];
-      if (data is! Map<String, dynamic>) return;
-      final rawMemberships = data['memberships'];
-      final memberships = <Map<String, dynamic>>[];
-      if (rawMemberships is List) {
-        for (final m in rawMemberships) {
-          if (m is Map) {
-            final map = Map<String, dynamic>.from(m);
-            if (map['tenantId']?.toString() == tenant) continue;
-            memberships.add(map);
-          }
-        }
-      }
-      if (memberships.isEmpty) {
-        await _request('DELETE', '/api/all-users/$docId');
-      } else {
-        await _request(
-          'PATCH',
-          '/api/all-users/$docId',
-          body: {
-            'email': email,
-            'name': data['name']?.toString() ?? '',
-            'memberships': memberships,
-            'updatedAt': DateTime.now().toIso8601String(),
-          },
-        );
-      }
-    } catch (_) {}
+    // `all_user` lo actualiza la Cloud Function syncAllUserOnUserWrite con
+    // Admin SDK: las reglas prohíben a la APK escribir/borrar ese índice.
   }
 
   /// Trae las cuentas desde Firestore (directo o vía la web) y las fusiona con

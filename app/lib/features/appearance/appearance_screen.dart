@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -768,10 +769,10 @@ class _AssetCard extends StatelessWidget {
             ),
             child: url == null
                 ? const Icon(Icons.image_outlined, color: Color(0xFFA8A29E))
-                : Image.network(
-                    url!,
+                : CachedNetworkImage(
+                    imageUrl: url!,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) =>
+                    errorWidget: (_, _, _) =>
                         const Icon(Icons.broken_image_outlined),
                   ),
           ),

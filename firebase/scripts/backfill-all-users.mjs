@@ -97,7 +97,12 @@ async function list(pathName) {
 }
 
 async function patch(pathName, fields) {
-  const res = await fetch(`${base}/${pathName}`, {
+  // Sin updateMask, Firestore PATCH reemplaza el documento y borraría los
+  // fcmTokens/deviceIds que ya tenía el índice.
+  const mask = Object.keys(fields)
+    .map((field) => `updateMask.fieldPaths=${encodeURIComponent(field)}`)
+    .join("&");
+  const res = await fetch(`${base}/${pathName}?${mask}`, {
     method: "PATCH",
     headers: { ...headers, "Content-Type": "application/json" },
     body: JSON.stringify({ fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, encodeValue(v)])) }),
@@ -136,7 +141,7 @@ for (const [email, entry] of byEmail) {
   const memberships = [...entry.memberships.values()];
   // El id del documento es el email sin codificar (mismo criterio que la web).
   // Conservar los dispositivos ya registrados (notificaciones push).
-  const previous = (await list(`all_user/${email}`)).fields ?? {};
+  const previous = (await list(`all_user/${encodeURIComponent(email)}`)).fields ?? {};
   const decoded = decodeFields(previous);
   const deviceIds = Array.isArray(decoded.deviceIds)
     ? decoded.deviceIds.filter((id) => typeof id === "string" && id)
@@ -147,7 +152,7 @@ for (const [email, entry] of byEmail) {
   for (const id of [lastDevice, ...deviceIds]) {
     if (id && !deviceIds.includes(id)) deviceIds.push(id);
   }
-  await patch(`all_user/${email}`, {
+  await patch(`all_user/${encodeURIComponent(email)}`, {
     email,
     name: entry.name,
     memberships,

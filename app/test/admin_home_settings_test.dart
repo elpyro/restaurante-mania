@@ -83,13 +83,23 @@ void main() {
     final ingredientCard = tester
         .widgetList<StatCard>(find.byType(StatCard))
         .firstWhere((card) => card.label == 'Ingredientes');
-    final subtitle = ingredientCard.subtitle ?? '';
-    expect(subtitle, contains('registrados'));
-    expect(subtitle, contains('bajos'));
-    expect(subtitle, contains('agotados'));
-    expect(subtitle.split('\n'), hasLength(3));
-    expect(ingredientCard.subtitleMaxLines, 3);
     expect(ingredientCard.value, isNull);
+    expect(ingredientCard.lines.map((line) => line.label), [
+      'registrados',
+      'bajos',
+      'agotados',
+    ]);
+    expect(
+      ingredientCard.lines.map((line) => line.value).join('/'),
+      '${repository.ingredients.length}/'
+      '${repository.lowStockIngredients.length}/'
+      '${repository.ingredients.where((i) => i.stock <= 0).length}',
+    );
+    // Los números se pintan con peso 800 para que destaquen sobre el texto.
+    final row = tester.widget<Row>(
+      find.ancestor(of: find.text('registrados'), matching: find.byType(Row)),
+    );
+    expect((row.children.first as Text).style?.fontWeight, FontWeight.w800);
   });
 
   testWidgets('Ver página web avisa que el hosting está en proceso', (

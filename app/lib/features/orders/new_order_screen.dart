@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -1454,18 +1455,18 @@ class _DetailImage extends StatelessWidget {
     );
     if (url.isEmpty) return fallback();
     if (url.startsWith('http://') || url.startsWith('https://')) {
-      return Image.network(
-        url,
+      return CachedNetworkImage(
+        imageUrl: url,
         fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => fallback(),
-        loadingBuilder: (context, child, progress) {
-          if (progress == null) return child;
-          return Container(
-            color: const Color(0xFFFFF7ED),
-            alignment: Alignment.center,
-            child: const CircularProgressIndicator(strokeWidth: 2),
-          );
-        },
+        errorWidget: (_, _, _) => fallback(),
+        progressIndicatorBuilder: (context, url, progress) => Container(
+          color: const Color(0xFFFFF7ED),
+          alignment: Alignment.center,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            value: progress.progress,
+          ),
+        ),
       );
     }
     return Image.file(

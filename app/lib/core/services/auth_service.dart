@@ -24,7 +24,7 @@ class AuthException implements Exception {
 /// `google-services.json`. Los tokens se guardan en flutter_secure_storage.
 class AuthService {
   AuthService({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? const FlutterSecureStorage();
 
   /// Clave pública de Firebase Web (no es un secreto).
   ///
@@ -49,6 +49,11 @@ class AuthService {
   static const refreshTokenKey = 'rm_firebase_refresh_token_v1';
   static const expiryKey = 'rm_firebase_token_expiry_v1';
 
+  /// Se escribe solo cuando el usuario cierra sesión a propósito. Sin esta
+  /// marca, una renovación fallida por falta de red no debe borrar la sesión:
+  /// la APK puede entrar offline con el último usuario válido.
+  static const loggedOutKey = 'rm_logged_out_v1';
+
   static const _tokenMargin = Duration(seconds: 60);
   static const _signInPath = '/v1/accounts:signInWithPassword';
   static const _signUpPath = '/v1/accounts:signUp';
@@ -56,6 +61,15 @@ class AuthService {
   static const _passwordResetPath = '/v1/accounts:sendOobCode';
 
   final FlutterSecureStorage _storage;
+
+  /// `true` únicamente cuando el usuario pulsó «Cerrar sesión».
+  Future<bool> get wasLoggedOut async {
+    try {
+      return (await _read(loggedOutKey)) == 'true';
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// Sesión válida en el almacén seguro (no comprueba caducidad localmente).
   Future<bool> get isSignedIn async {
@@ -106,11 +120,9 @@ class AuthService {
     }
 
     final body = await _post(
-      Uri.https(
-        'identitytoolkit.googleapis.com',
-        _signInPath,
-        {'key': AuthService.firebaseApiKey},
-      ),
+      Uri.https('identitytoolkit.googleapis.com', _signInPath, {
+        'key': AuthService.firebaseApiKey,
+      }),
       {
         'email': normalizedEmail,
         'password': password,
@@ -135,11 +147,9 @@ class AuthService {
       );
     }
     final body = await _post(
-      Uri.https(
-        'identitytoolkit.googleapis.com',
-        _signUpPath,
-        {'key': AuthService.firebaseApiKey},
-      ),
+      Uri.https('identitytoolkit.googleapis.com', _signUpPath, {
+        'key': AuthService.firebaseApiKey,
+      }),
       {
         'email': normalizedEmail,
         'password': password,
@@ -163,15 +173,10 @@ class AuthService {
       throw const AuthException('Escribe tu correo.');
     }
     await _post(
-      Uri.https(
-        'identitytoolkit.googleapis.com',
-        _passwordResetPath,
-        {'key': AuthService.firebaseApiKey},
-      ),
-      {
-        'requestType': 'PASSWORD_RESET',
-        'email': normalizedEmail,
-      },
+      Uri.https('identitytoolkit.googleapis.com', _passwordResetPath, {
+        'key': AuthService.firebaseApiKey,
+      }),
+      {'requestType': 'PASSWORD_RESET', 'email': normalizedEmail},
     );
   }
 
@@ -184,28 +189,33 @@ class AuthService {
     }
     final refreshToken = await _read(refreshTokenKey);
     if (refreshToken == null || refreshToken.isEmpty) {
-      await logout();
+      // Conservar el idToken: sin red sigue sirviendo para trabajar offline.
       throw const AuthException('Sesión caducada. Vuelve a iniciar sesión.');
     }
 
     try {
       final body = await _post(
-        Uri.https(
-          'securetoken.googleapis.com',
-          _refreshPath,
-          {'key': AuthService.firebaseApiKey},
-        ),
-        {
-          'grant_type': 'refresh_token',
-          'refresh_token': refreshToken,
-        },
+        Uri.https('securetoken.googleapis.com', _refreshPath, {
+          'key': AuthService.firebaseApiKey,
+        }),
+        {'grant_type': 'refresh_token', 'refresh_token': refreshToken},
       );
       return _saveTokenResponse(body, isRefresh: true);
-    } catch (_) {
-      await logout();
+    } on AuthException catch (error) {
+      // Solo Firebase puede declarar el refresh token inválido. Un error de
+      // red (_post lo convierte en AuthException sin código) debe conservar
+      // los tokens para permitir entrar a la última sesión sin conexión.
+      if (_invalidTokenCodes.contains(error.code)) await logout();
       rethrow;
     }
   }
+
+  static const _invalidTokenCodes = <String>{
+    'INVALID_REFRESH_TOKEN',
+    'TOKEN_EXPIRED',
+    'USER_DISABLED',
+    'USER_NOT_FOUND',
+  };
 
   /// Devuelve un idToken vigente, renovándolo 60 segundos antes de caducar.
   Future<String> getIdToken() async {
@@ -216,8 +226,7 @@ class AuthService {
       );
     }
     final expiry = DateTime.tryParse(await _read(expiryKey) ?? '');
-    if (expiry != null &&
-        DateTime.now().add(_tokenMargin).isBefore(expiry)) {
+    if (expiry != null && DateTime.now().add(_tokenMargin).isBefore(expiry)) {
       return idToken;
     }
     return refresh();
@@ -251,6 +260,11 @@ class AuthService {
     await _delete(idTokenKey);
     await _delete(refreshTokenKey);
     await _delete(expiryKey);
+    try {
+      await _write(loggedOutKey, 'true');
+    } on AuthException {
+      // Sin almacén seguro no hay sesión que marcar.
+    }
   }
 
   Future<void> clear() => logout();
@@ -259,7 +273,8 @@ class AuthService {
     Uri uri,
     Map<String, dynamic> payload,
   ) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 10);
     try {
       final request = await client.postUrl(uri);
       request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
@@ -304,8 +319,8 @@ class AuthService {
     final idToken = (isRefresh ? body['id_token'] : body['idToken']) as String?;
     final refreshToken =
         (isRefresh ? body['refresh_token'] : body['refreshToken']) as String?;
-    final expiresIn = (isRefresh ? body['expires_in'] : body['expiresIn'])
-        as Object?;
+    final expiresIn =
+        (isRefresh ? body['expires_in'] : body['expiresIn']) as Object?;
     if (idToken == null ||
         idToken.isEmpty ||
         refreshToken == null ||
@@ -323,6 +338,7 @@ class AuthService {
     await _write(idTokenKey, idToken);
     await _write(refreshTokenKey, refreshToken);
     await _write(expiryKey, expiry);
+    await _write(loggedOutKey, 'false');
     return idToken;
   }
 
@@ -330,17 +346,17 @@ class AuthService {
   static String friendlyMessage(String code) => _friendlyMessage(code);
 
   static String _friendlyMessage(String code) => switch (code) {
-        'EMAIL_NOT_FOUND' || 'INVALID_EMAIL' =>
-          'No existe una cuenta con ese correo.',
-        'EMAIL_EXISTS' =>
-          'Ya existe una cuenta con ese correo. Usa tu contraseña actual.',
-        'WEAK_PASSWORD' => 'La contraseña debe tener al menos 6 caracteres.',
-        'INVALID_PASSWORD' || 'INVALID_LOGIN_CREDENTIALS' =>
-          'Correo o contraseña incorrectos.',
-        'USER_DISABLED' => 'Esta cuenta está desactivada.',
-        'TOO_MANY_ATTEMPTS_TRY_LATER' =>
-          'Demasiados intentos. Intenta de nuevo más tarde.',
-        'NETWORK_ERROR' => 'Sin conexión con Firebase.',
-        _ => 'Error de Firebase: $code',
-      };
+    'EMAIL_NOT_FOUND' ||
+    'INVALID_EMAIL' => 'No existe una cuenta con ese correo.',
+    'EMAIL_EXISTS' =>
+      'Ya existe una cuenta con ese correo. Usa tu contraseña actual.',
+    'WEAK_PASSWORD' => 'La contraseña debe tener al menos 6 caracteres.',
+    'INVALID_PASSWORD' ||
+    'INVALID_LOGIN_CREDENTIALS' => 'Correo o contraseña incorrectos.',
+    'USER_DISABLED' => 'Esta cuenta está desactivada.',
+    'TOO_MANY_ATTEMPTS_TRY_LATER' =>
+      'Demasiados intentos. Intenta de nuevo más tarde.',
+    'NETWORK_ERROR' => 'Sin conexión con Firebase.',
+    _ => 'Error de Firebase: $code',
+  };
 }
