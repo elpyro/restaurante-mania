@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/data/repository.dart';
@@ -29,6 +30,7 @@ class _AppShellState extends State<AppShell> {
   int _index = 0;
   String _ordersFilter = 'toCollect';
   RestaurantRepository? _notificationRepository;
+  DateTime? _lastBackAt;
 
   @override
   void didChangeDependencies() {
@@ -90,6 +92,28 @@ class _AppShellState extends State<AppShell> {
           _navigate(AppTab.dashboard);
         }
     }
+  }
+
+  /// En la pantalla principal el botón «Atrás» no debe cerrar la app de golpe:
+  /// el primer aviso muestra un toast y el segundo dentro de 2s la cierra.
+  void _onPopInvoked(bool didPop, Object? result) {
+    if (didPop) return;
+    final now = DateTime.now();
+    final last = _lastBackAt;
+    if (last != null && now.difference(last) < const Duration(seconds: 2)) {
+      unawaited(SystemNavigator.pop());
+      return;
+    }
+    _lastBackAt = now;
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Presiona volver nuevamente para cerrar'),
+          duration: Duration(seconds: 2),
+        ),
+      );
   }
 
   void _navigate(AppTab tab) {
@@ -173,163 +197,170 @@ class _AppShellState extends State<AppShell> {
       (item) => item.tab == destination.tab,
     );
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(destination.label),
-            Text(
-              '${role.label} · ${repository.currentUser?.name ?? ''}',
-              style: const TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w500,
-                color: Color(0xFF78716C),
-              ),
-            ),
-            Text(
-              'Restaurante: ${repository.settings.name}',
-              style: const TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w500,
-                color: Color(0xFFA8A29E),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          PopupMenuButton<String>(
-            tooltip: 'Cuenta',
-            onSelected: (value) {
-              if (value == 'logout') unawaited(repository.logout());
-            },
-            itemBuilder: (context) => [
-              PopupMenuItem<String>(
-                enabled: false,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      repository.currentUser?.name ?? '',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.ink,
-                      ),
-                    ),
-                    Text(
-                      repository.currentUser?.email ?? '',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: Color(0xFF78716C),
-                      ),
-                    ),
-                  ],
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: _onPopInvoked,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(destination.label),
+              Text(
+                '${role.label} · ${repository.currentUser?.name ?? ''}',
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w500,
+                  color: Color(0xFF78716C),
                 ),
               ),
-              const PopupMenuDivider(),
-              const PopupMenuItem<String>(
-                value: 'logout',
-                child: Row(
-                  children: [
-                    Icon(Icons.logout_rounded, size: 18),
-                    SizedBox(width: 8),
-                    Text('Cerrar sesión'),
-                  ],
+              Text(
+                'Restaurante: ${repository.settings.name}',
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w500,
+                  color: Color(0xFFA8A29E),
                 ),
               ),
             ],
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: CircleAvatar(
-                radius: 16,
-                backgroundColor: AppTheme.brand.withValues(alpha: 0.14),
-                child: Text(
-                  repository.currentUser?.initials ?? '?',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.brandDark,
+          ),
+          actions: [
+            PopupMenuButton<String>(
+              tooltip: 'Cuenta',
+              onSelected: (value) {
+                if (value == 'logout') unawaited(repository.logout());
+              },
+              itemBuilder: (context) => [
+                PopupMenuItem<String>(
+                  enabled: false,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        repository.currentUser?.name ?? '',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.ink,
+                        ),
+                      ),
+                      Text(
+                        repository.currentUser?.email ?? '',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF78716C),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const PopupMenuDivider(),
+                const PopupMenuItem<String>(
+                  value: 'logout',
+                  child: Row(
+                    children: [
+                      Icon(Icons.logout_rounded, size: 18),
+                      SizedBox(width: 8),
+                      Text('Cerrar sesión'),
+                    ],
+                  ),
+                ),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: CircleAvatar(
+                  radius: 16,
+                  backgroundColor: AppTheme.brand.withValues(alpha: 0.14),
+                  child: Text(
+                    repository.currentUser?.initials ?? '?',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.brandDark,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 6),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(34),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            alignment: Alignment.centerLeft,
-            child: Row(
-              children: [
-                ConnectivityBadge(
-                  online: repository.isOnline,
-                  syncing: repository.isSyncing,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    repository.pendingSyncCount > 0
-                        ? '${repository.pendingSyncCount} pedido(s) por sincronizar'
-                        : 'Última sincronización: ${repository.lastSync == null ? 'nunca' : formatDateTime(repository.lastSync!)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: repository.pendingSyncCount > 0
-                          ? FontWeight.w600
-                          : FontWeight.w400,
-                      color: repository.pendingSyncCount > 0
-                          ? AppTheme.warning
-                          : const Color(0xFFA8A29E),
-                    ),
+            const SizedBox(width: 6),
+          ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(34),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              alignment: Alignment.centerLeft,
+              child: Row(
+                children: [
+                  ConnectivityBadge(
+                    online: repository.isOnline,
+                    syncing: repository.isSyncing,
                   ),
-                ),
-                const Spacer(),
-                if (repository.pendingSyncCount > 0)
-                  InkWell(
-                    onTap: repository.isOnline
-                        ? repository.syncPendingOrders
-                        : null,
-                    borderRadius: BorderRadius.circular(8),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                      child: Text(
-                        'Sincronizar',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.brandDark,
-                        ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      repository.pendingSyncCount > 0
+                          ? '${repository.pendingSyncCount} pedido(s) por sincronizar'
+                          : 'Última sincronización: ${repository.lastSync == null ? 'nunca' : formatDateTime(repository.lastSync!)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: repository.pendingSyncCount > 0
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                        color: repository.pendingSyncCount > 0
+                            ? AppTheme.warning
+                            : const Color(0xFFA8A29E),
                       ),
                     ),
                   ),
-              ],
+                  const Spacer(),
+                  if (repository.pendingSyncCount > 0)
+                    InkWell(
+                      onTap: repository.isOnline
+                          ? repository.syncPendingOrders
+                          : null,
+                      borderRadius: BorderRadius.circular(8),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 3,
+                        ),
+                        child: Text(
+                          'Sincronizar',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.brandDark,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-      body: IndexedStack(
-        index: index,
-        children: destinations.map((item) => item.builder()).toList(),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: navIndex < 0 ? 0 : navIndex,
-        onDestinationSelected: (value) => setState(() {
-          _index = destinations.indexOf(navDestinations[value]);
-          // Al entrar desde la barra inferior se usa el filtro por defecto.
-          _ordersFilter = 'toCollect';
-        }),
-        destinations: navDestinations
-            .map(
-              (item) => NavigationDestination(
-                icon: Icon(item.icon),
-                selectedIcon: Icon(item.selectedIcon),
-                label: item.label,
-              ),
-            )
-            .toList(),
+        body: IndexedStack(
+          index: index,
+          children: destinations.map((item) => item.builder()).toList(),
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: navIndex < 0 ? 0 : navIndex,
+          onDestinationSelected: (value) => setState(() {
+            _index = destinations.indexOf(navDestinations[value]);
+            // Al entrar desde la barra inferior se usa el filtro por defecto.
+            _ordersFilter = 'toCollect';
+          }),
+          destinations: navDestinations
+              .map(
+                (item) => NavigationDestination(
+                  icon: Icon(item.icon),
+                  selectedIcon: Icon(item.selectedIcon),
+                  label: item.label,
+                ),
+              )
+              .toList(),
+        ),
       ),
     );
   }

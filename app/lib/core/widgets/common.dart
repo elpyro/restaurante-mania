@@ -8,7 +8,7 @@ class StatCard extends StatelessWidget {
   const StatCard({
     super.key,
     required this.label,
-    required this.value,
+    this.value,
     required this.icon,
     this.accent = AppTheme.brand,
     this.subtitle,
@@ -17,7 +17,10 @@ class StatCard extends StatelessWidget {
   });
 
   final String label;
-  final String value;
+
+  /// Número destacado. Las fichas que ya lo repiten en el subtítulo pueden
+  /// omitirlo para ganar espacio.
+  final String? value;
   final IconData icon;
   final Color accent;
   final String? subtitle;
@@ -72,22 +75,24 @@ class StatCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.ink,
-                letterSpacing: -0.5,
+          if (value != null && value!.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value!,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.ink,
+                  letterSpacing: -0.5,
+                ),
               ),
             ),
-          ),
+          ],
           if (subtitle != null) ...[
-            const SizedBox(height: 2),
+            SizedBox(height: value == null || value!.isEmpty ? 10 : 2),
             Text(
               subtitle!,
               maxLines: subtitleMaxLines,

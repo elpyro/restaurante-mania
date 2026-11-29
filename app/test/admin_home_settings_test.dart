@@ -89,6 +89,7 @@ void main() {
     expect(subtitle, contains('agotados'));
     expect(subtitle.split('\n'), hasLength(3));
     expect(ingredientCard.subtitleMaxLines, 3);
+    expect(ingredientCard.value, isNull);
   });
 
   testWidgets('Ver página web avisa que el hosting está en proceso', (
@@ -215,9 +216,50 @@ void main() {
       expect(find.text('Emoji'), findsNothing);
       expect(find.text('SKU'), findsNothing);
       expect(find.text('Ingredientes por porción'), findsOneWidget);
+      expect(
+        find.text('Receta y preparación (Visto solo por cocina)'),
+        findsOneWidget,
+      );
+      expect(find.text('Favorito'), findsOneWidget);
+      expect(find.text('Se muestra en el carrusel de la web'), findsOneWidget);
       expect(find.text('Guardar'), findsOneWidget);
     },
   );
+
+  testWidgets('El editor guarda el plato como favorito', (tester) async {
+    final repository = await loadRepository();
+    repository.loginAs(UserRole.admin);
+    await pumpScreen(
+      tester,
+      repository,
+      const MenuAdminScreen(showAppBar: true),
+    );
+
+    await tester.tap(find.text('Nuevo plato'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_field('Nombre *'), 'Plato favorito');
+    await tester.enterText(_field('Precio *'), '15000');
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(Switch),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar').last);
+    await tester.pumpAndSettle();
+
+    expect(
+      repository.menuItems.where((item) => item.name == 'Plato favorito'),
+      hasLength(1),
+    );
+    expect(
+      repository.menuItems
+          .firstWhere((item) => item.name == 'Plato favorito')
+          .featured,
+      isTrue,
+    );
+  });
 
   testWidgets('La receta puede crear un ingrediente que aún no existe', (
     tester,

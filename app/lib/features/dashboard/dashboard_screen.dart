@@ -264,7 +264,6 @@ class _KpiGrid extends StatelessWidget {
         ),
         StatCard(
           label: 'Ingredientes',
-          value: '${repository.ingredients.length}',
           icon: Icons.inventory_2_outlined,
           accent: AppTheme.warning,
           subtitle:

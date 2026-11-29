@@ -58,6 +58,7 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
       );
       await repository.upsertMenuItem(
         created.copyWith(
+          featured: draft.featured,
           imageUrl: draft.imageUrl,
           videoUrl: draft.videoUrl,
           recipeSteps: draft.recipeSteps,
@@ -77,6 +78,7 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
           price: draft.price,
           categoryId: draft.categoryId,
           categorySlug: category?.slug ?? item.categorySlug,
+          featured: draft.featured,
           imageUrl: draft.imageUrl,
           videoUrl: draft.videoUrl,
           recipeSteps: draft.recipeSteps,
@@ -460,6 +462,7 @@ class _MenuDraft {
     required this.description,
     required this.price,
     required this.categoryId,
+    required this.featured,
     required this.imageUrl,
     required this.videoUrl,
     required this.recipeSteps,
@@ -474,6 +477,7 @@ class _MenuDraft {
   final String description;
   final double price;
   final String categoryId;
+  final bool featured;
   final String imageUrl;
   final String videoUrl;
   final String recipeSteps;
@@ -510,6 +514,7 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
   late final TextEditingController _prepMinutes;
   late final TextEditingController _allergens;
   late String _categoryId;
+  late bool _featured;
   late List<Ingredient> _ingredients;
   late List<RecipeIngredient> _recipe;
   String? _error;
@@ -541,6 +546,7 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
     _categoryId =
         widget.item?.categoryId ??
         (widget.categories.isEmpty ? '' : widget.categories.first.id);
+    _featured = widget.item?.featured ?? false;
     _ingredients = List<Ingredient>.from(widget.ingredients);
     _recipe = List<RecipeIngredient>.from(widget.item?.recipe ?? const []);
   }
@@ -703,6 +709,7 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
         description: _description.text.trim(),
         price: price,
         categoryId: _categoryId,
+        featured: _featured,
         imageUrl: _imageUrl.text.trim(),
         videoUrl: _videoUrl.text.trim(),
         recipeSteps: _recipeSteps.text.trim(),
@@ -997,9 +1004,37 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
                 );
               }).toList(),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
+            SwitchListTile.adaptive(
+              value: _featured,
+              onChanged: (value) => setState(() => _featured = value),
+              contentPadding: EdgeInsets.zero,
+              secondary: Icon(
+                _featured ? Icons.star_rounded : Icons.star_border_rounded,
+                color: _featured ? AppTheme.warning : const Color(0xFFA8A29E),
+              ),
+              title: const Text(
+                'Favorito',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.ink,
+                ),
+              ),
+              subtitle: const Text(
+                'Se muestra en el carrusel de la web',
+                style: TextStyle(fontSize: 10.5),
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: HelpHint(
+                'Actívalo para destacar este plato en el menú web. Tip: también '
+                'puedes cambiarlo con la estrella del catálogo.',
+              ),
+            ),
             const Text(
-              'Receta (pasos para cocina)',
+              'Receta y preparación (Visto solo por cocina)',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
