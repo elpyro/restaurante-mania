@@ -42,7 +42,8 @@ class _RegisterLossScreenState extends State<RegisterLossScreen> {
   void initState() {
     super.initState();
     final ingredients = context.read<RestaurantRepository>().ingredients;
-    if (ingredients.isNotEmpty) _lines.first.ingredientId = ingredients.first.id;
+    if (ingredients.isNotEmpty)
+      _lines.first.ingredientId = ingredients.first.id;
   }
 
   @override
@@ -100,9 +101,7 @@ class _RegisterLossScreenState extends State<RegisterLossScreen> {
     }
     if (lines.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Agrega cantidades mayores a cero.'),
-        ),
+        const SnackBar(content: Text('Agrega cantidades mayores a cero.')),
       );
       return;
     }
@@ -124,9 +123,9 @@ class _RegisterLossScreenState extends State<RegisterLossScreen> {
       Navigator.of(context).pop(true);
     } on StateError catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -143,10 +142,10 @@ class _RegisterLossScreenState extends State<RegisterLossScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
-            const Text(
-              'Registra caducados o mermas de ingredientes. La cantidad se '
-              'descuenta del inventario y queda auditada.',
-              style: TextStyle(fontSize: 12.5, color: Color(0xFF78716C)),
+            const HelpHint(
+              'Esta pantalla registra pérdidas por caducidad o merma. Úsala '
+              'para elegir ingrediente, cantidad y una foto. Tip: si no hay '
+              'conexión, el registro se sincroniza después.',
             ),
             const SizedBox(height: 18),
             const Text(
@@ -162,10 +161,7 @@ class _RegisterLossScreenState extends State<RegisterLossScreen> {
               ),
               items: [
                 for (final reason in LossReason.values)
-                  DropdownMenuItem(
-                    value: reason,
-                    child: Text(reason.label),
-                  ),
+                  DropdownMenuItem(value: reason, child: Text(reason.label)),
               ],
               onChanged: _saving
                   ? null
@@ -229,7 +225,9 @@ class _RegisterLossScreenState extends State<RegisterLossScreen> {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: _saving ? null : () => _pickPhoto(ImageSource.camera),
+                    onPressed: _saving
+                        ? null
+                        : () => _pickPhoto(ImageSource.camera),
                     icon: const Icon(Icons.photo_camera_outlined),
                     label: const Text('Tomar foto'),
                   ),
@@ -237,7 +235,9 @@ class _RegisterLossScreenState extends State<RegisterLossScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: _saving ? null : () => _pickPhoto(ImageSource.gallery),
+                    onPressed: _saving
+                        ? null
+                        : () => _pickPhoto(ImageSource.gallery),
                     icon: const Icon(Icons.photo_library_outlined),
                     label: const Text('Galería'),
                   ),
@@ -429,28 +429,43 @@ class _InventoryLossesScreenState extends State<InventoryLossesScreen> {
               label: const Text('Registrar pérdida'),
             )
           : null,
-      body: RefreshIndicator(
-        onRefresh: _refresh,
-        child: losses.isEmpty
-            ? ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(24),
-                children: [
-                  const EmptyState(
-                    icon: Icons.inventory_2_outlined,
-                    title: 'Sin pérdidas registradas',
-                    message:
-                        'Los caducados y mermas aparecerán aquí con su foto y auditoría.',
-                  ),
-                ],
-              )
-            : ListView.builder(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-                itemCount: losses.length,
-                itemBuilder: (context, index) =>
-                    _LossCard(loss: losses[index]),
-              ),
+      body: Column(
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: HelpHint(
+              'Esta pantalla lista las pérdidas de ingredientes registradas. '
+              'Úsala para revisar fotos, cantidades y pendientes de '
+              'sincronización. Tip: una pérdida informa al control interno, '
+              'no descuenta stock de un pedido.',
+            ),
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _refresh,
+              child: losses.isEmpty
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(24),
+                      children: [
+                        const EmptyState(
+                          icon: Icons.inventory_2_outlined,
+                          title: 'Sin pérdidas registradas',
+                          message:
+                              'Los caducados y mermas aparecerán aquí con su foto y auditoría.',
+                        ),
+                      ],
+                    )
+                  : ListView.builder(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                      itemCount: losses.length,
+                      itemBuilder: (context, index) =>
+                          _LossCard(loss: losses[index]),
+                    ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -523,9 +538,7 @@ class _LossCard extends StatelessWidget {
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) => const SizedBox(
                         height: 140,
-                        child: Center(
-                          child: Icon(Icons.broken_image_outlined),
-                        ),
+                        child: Center(child: Icon(Icons.broken_image_outlined)),
                       ),
                     )
                   : Image.file(
@@ -555,7 +568,10 @@ class _LossCard extends StatelessWidget {
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.history_rounded, size: 18),
-                  title: Text(entry.action, style: const TextStyle(fontSize: 12)),
+                  title: Text(
+                    entry.action,
+                    style: const TextStyle(fontSize: 12),
+                  ),
                   subtitle: Text(
                     '${formatDateTime(entry.timestamp)} · '
                     '${entry.actorName.isEmpty ? entry.actorRole : entry.actorName}',

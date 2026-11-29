@@ -26,6 +26,14 @@ class CashShiftDetailScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         children: [
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: HelpHint(
+              'Esta pantalla muestra el cierre de un turno y sus ventas por '
+              'método de pago. Úsala para auditar lo cobrado y comparar con el '
+              'efectivo. Tip: toca un pedido para ver su detalle.',
+            ),
+          ),
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -58,7 +66,9 @@ class CashShiftDetailScreen extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,
-                        color: shift.isClosed ? AppTheme.success : AppTheme.warning,
+                        color: shift.isClosed
+                            ? AppTheme.success
+                            : AppTheme.warning,
                       ),
                     ),
                   ],
@@ -68,7 +78,10 @@ class CashShiftDetailScreen extends StatelessWidget {
                   Text(
                     'Cerrado ${formatDateTime(shift.closedAt!)} por '
                     '${shift.closedByName ?? 'Sistema'}',
-                    style: const TextStyle(fontSize: 11, color: Color(0xFF78716C)),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF78716C),
+                    ),
                   ),
                 ],
                 const SizedBox(height: 14),

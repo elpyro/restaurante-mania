@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/data/repository.dart';
@@ -67,7 +67,8 @@ class OrderDetailScreen extends StatelessWidget {
                 onPressed: () =>
                     _printOrderReceipt(context, order, repository.settings),
               ),
-              if ((role.canCreateOrders && repository.canEditOrder(order)) || order.status.isActive)
+              if ((role.canCreateOrders && repository.canEditOrder(order)) ||
+                  order.status.isActive)
                 PopupMenuButton<String>(
                   onSelected: (value) async {
                     if (value == 'edit') {
@@ -124,8 +125,11 @@ class OrderDetailScreen extends StatelessWidget {
                         value: 'cancel',
                         child: Row(
                           children: [
-                            Icon(Icons.cancel_outlined,
-                                size: 18, color: AppTheme.danger),
+                            Icon(
+                              Icons.cancel_outlined,
+                              size: 18,
+                              color: AppTheme.danger,
+                            ),
                             SizedBox(width: 8),
                             Text('Cancelar pedido'),
                           ],
@@ -138,95 +142,132 @@ class OrderDetailScreen extends StatelessWidget {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
             children: [
-              _HeaderCard(order: order, sequenceLabel: repository.tableOrderSequence(order)),
+              const Padding(
+                padding: EdgeInsets.only(bottom: 10),
+                child: HelpHint(
+                  'Esta pantalla muestra el detalle de un pedido: productos, '
+                  'total, pago y estado. Úsala para avanzarlo y ver su '
+                  'historial. Tip: los ingredientes se descuentan una sola vez '
+                  'al cambiar de estado.',
+                ),
+              ),
+              _HeaderCard(
+                order: order,
+                sequenceLabel: repository.tableOrderSequence(order),
+              ),
               if (order.tableNumber != null)
-                Builder(builder: (context) {
-                  final group = repository.tableOrders(order.tableNumber!, activeOnly: true);
-                  if (group.length <= 1) return const SizedBox.shrink();
-                  final idx = group.indexWhere((o) => o.id == order.id);
-                  final safeIdx = idx < 0 ? 0 : idx;
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: const Color(0xFFEDEAE6)),
-                      ),
-                      child: Column(
-                        children: [
-                          Row(
-                            children: [
-                              IconButton.filledTonal(
-                                onPressed: safeIdx > 0
-                                    ? () => Navigator.of(context).pushReplacement(
-                                          MaterialPageRoute<void>(
-                                            builder: (_) => OrderDetailScreen(orderId: group[safeIdx - 1].id),
-                                          ),
-                                        )
-                                    : null,
-                                icon: const Icon(Icons.chevron_left_rounded),
-                                visualDensity: VisualDensity.compact,
-                              ),
-                              Expanded(
-                                child: Text(
-                                  'Pedido ${safeIdx + 1}/${group.length} de la mesa',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.ink),
+                Builder(
+                  builder: (context) {
+                    final group = repository.tableOrders(
+                      order.tableNumber!,
+                      activeOnly: true,
+                    );
+                    if (group.length <= 1) return const SizedBox.shrink();
+                    final idx = group.indexWhere((o) => o.id == order.id);
+                    final safeIdx = idx < 0 ? 0 : idx;
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xFFEDEAE6)),
+                        ),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                IconButton.filledTonal(
+                                  onPressed: safeIdx > 0
+                                      ? () => Navigator.of(context)
+                                            .pushReplacement(
+                                              MaterialPageRoute<void>(
+                                                builder: (_) =>
+                                                    OrderDetailScreen(
+                                                      orderId:
+                                                          group[safeIdx - 1].id,
+                                                    ),
+                                              ),
+                                            )
+                                      : null,
+                                  icon: const Icon(Icons.chevron_left_rounded),
+                                  visualDensity: VisualDensity.compact,
                                 ),
-                              ),
-                              IconButton.filledTonal(
-                                onPressed: safeIdx < group.length - 1
-                                    ? () => Navigator.of(context).pushReplacement(
-                                          MaterialPageRoute<void>(
-                                            builder: (_) => OrderDetailScreen(orderId: group[safeIdx + 1].id),
-                                          ),
-                                        )
-                                    : null,
-                                icon: const Icon(Icons.chevron_right_rounded),
-                                visualDensity: VisualDensity.compact,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          SizedBox(
-                            height: 34,
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: group.length,
-                              separatorBuilder: (_, _) => const SizedBox(width: 6),
-                              itemBuilder: (context, i) {
-                                final o = group[i];
-                                final selected = o.id == order.id;
-                                return ChoiceChip(
-                                  label: Text('${i + 1}/${group.length} · ${o.status.label}'),
-                                  selected: selected,
-                                  showCheckmark: false,
-                                  onSelected: (_) {
-                                    if (selected) return;
-                                    Navigator.of(context).pushReplacement(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => OrderDetailScreen(orderId: o.id),
-                                      ),
-                                    );
-                                  },
-                                  labelStyle: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: selected ? Colors.white : const Color(0xFF57534E),
+                                Expanded(
+                                  child: Text(
+                                    'Pedido ${safeIdx + 1}/${group.length} de la mesa',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.ink,
+                                    ),
                                   ),
-                                  selectedColor: AppTheme.ink,
-                                  backgroundColor: Colors.white,
-                                );
-                              },
+                                ),
+                                IconButton.filledTonal(
+                                  onPressed: safeIdx < group.length - 1
+                                      ? () => Navigator.of(context)
+                                            .pushReplacement(
+                                              MaterialPageRoute<void>(
+                                                builder: (_) =>
+                                                    OrderDetailScreen(
+                                                      orderId:
+                                                          group[safeIdx + 1].id,
+                                                    ),
+                                              ),
+                                            )
+                                      : null,
+                                  icon: const Icon(Icons.chevron_right_rounded),
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                              ],
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              height: 34,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: group.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(width: 6),
+                                itemBuilder: (context, i) {
+                                  final o = group[i];
+                                  final selected = o.id == order.id;
+                                  return ChoiceChip(
+                                    label: Text(
+                                      '${i + 1}/${group.length} · ${o.status.label}',
+                                    ),
+                                    selected: selected,
+                                    showCheckmark: false,
+                                    onSelected: (_) {
+                                      if (selected) return;
+                                      Navigator.of(context).pushReplacement(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              OrderDetailScreen(orderId: o.id),
+                                        ),
+                                      );
+                                    },
+                                    labelStyle: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: selected
+                                          ? Colors.white
+                                          : const Color(0xFF57534E),
+                                    ),
+                                    selectedColor: AppTheme.ink,
+                                    backgroundColor: Colors.white,
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  );
-                }),
+                    );
+                  },
+                ),
               if (order.status == OrderStatus.cancelled) ...[
                 const SizedBox(height: 12),
                 Container(
@@ -238,8 +279,11 @@ class OrderDetailScreen extends StatelessWidget {
                   ),
                   child: const Row(
                     children: [
-                      Icon(Icons.cancel_outlined,
-                          color: AppTheme.danger, size: 20),
+                      Icon(
+                        Icons.cancel_outlined,
+                        color: AppTheme.danger,
+                        size: 20,
+                      ),
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -353,54 +397,56 @@ class OrderDetailScreen extends StatelessWidget {
                   order.items.any(
                     (item) =>
                         (repository.menuItemById(item.menuItemId)?.hasRecipe ??
-                            false),
+                        false),
                   )) ...[
                 const SectionHeader(title: 'Receta (cocina)'),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: const Color(0xFFEDEAE6)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final orderItem in order.items) ...[
-                      if ((repository.menuItemById(orderItem.menuItemId)
-                              ?.hasRecipe ??
-                          false)) ...[
-                        Text(
-                          '${orderItem.quantity} × ${orderItem.name}',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.ink,
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: const Color(0xFFEDEAE6)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final orderItem in order.items) ...[
+                        if ((repository
+                                .menuItemById(orderItem.menuItemId)
+                                ?.hasRecipe ??
+                            false)) ...[
+                          Text(
+                            '${orderItem.quantity} × ${orderItem.name}',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.ink,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                          ... (repository
-                                  .menuItemById(orderItem.menuItemId)
-                                  ?.recipe ??
-                              const <RecipeIngredient>[])
+                          const SizedBox(height: 6),
+                          ...(repository
+                                      .menuItemById(orderItem.menuItemId)
+                                      ?.recipe ??
+                                  const <RecipeIngredient>[])
                               .map((line) {
-                            final ingredient = repository
-                                .ingredientById(line.ingredientId);
-                            final name =
-                                ingredient?.name ?? line.ingredientId;
-                            final unit = ingredient?.unit.symbol ?? '';
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 2),
-                              child: Text(
-                                '• $name: '
-                                '${line.quantity * orderItem.quantity} $unit',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF57534E),
-                                ),
-                              ),
-                            );
-                          }),
+                                final ingredient = repository.ingredientById(
+                                  line.ingredientId,
+                                );
+                                final name =
+                                    ingredient?.name ?? line.ingredientId;
+                                final unit = ingredient?.unit.symbol ?? '';
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 2),
+                                  child: Text(
+                                    '• $name: '
+                                    '${line.quantity * orderItem.quantity} $unit',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Color(0xFF57534E),
+                                    ),
+                                  ),
+                                );
+                              }),
                           if ((repository
                                       .menuItemById(orderItem.menuItemId)
                                       ?.recipeSteps ??
@@ -421,11 +467,11 @@ class OrderDetailScreen extends StatelessWidget {
                               ),
                             ),
                           const SizedBox(height: 8),
+                        ],
                       ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
               ],
               const SectionHeader(title: 'Sincronización'),
               const SectionHeader(title: 'Auditoría'),
@@ -530,67 +576,153 @@ class OrderDetailScreen extends StatelessWidget {
                         final payable = table != null
                             ? repository.payableTableOrders(table)
                             : <Order>[order];
-                        final total = payable.fold<double>(0, (s, o) => s + o.total);
+                        final total = payable.fold<double>(
+                          0,
+                          (s, o) => s + o.total,
+                        );
                         if (payable.length > 1 && table != null) {
                           final confirmed = await showModalBottomSheet<bool>(
                             context: context,
                             useSafeArea: true,
                             backgroundColor: Colors.white,
                             shape: const RoundedRectangleBorder(
-                              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                              borderRadius: BorderRadius.vertical(
+                                top: Radius.circular(24),
+                              ),
                             ),
                             builder: (ctx) => Padding(
-                              padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+                              padding: const EdgeInsets.fromLTRB(
+                                18,
+                                12,
+                                18,
+                                20,
+                              ),
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text('Cobrar Mesa $table', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.ink)),
+                                  Text(
+                                    'Cobrar Mesa $table',
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppTheme.ink,
+                                    ),
+                                  ),
                                   const SizedBox(height: 4),
-                                  Text('${payable.length}/${payable.length} pedidos a cancelar · pago automático de todos', style: const TextStyle(fontSize: 12, color: Color(0xFF78716C))),
+                                  Text(
+                                    '${payable.length}/${payable.length} pedidos a cancelar · pago automático de todos',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Color(0xFF78716C),
+                                    ),
+                                  ),
                                   const SizedBox(height: 12),
-                                  ...payable.asMap().entries.map((e) => Padding(
-                                    padding: const EdgeInsets.only(bottom: 6),
-                                    child: Row(children: [
-                                      Text('${e.key + 1}/${payable.length} ${e.value.code}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                                      const Spacer(),
-                                      Text(formatCop(e.value.total), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                                    ]),
-                                  )),
+                                  ...payable.asMap().entries.map(
+                                    (e) => Padding(
+                                      padding: const EdgeInsets.only(bottom: 6),
+                                      child: Row(
+                                        children: [
+                                          Text(
+                                            '${e.key + 1}/${payable.length} ${e.value.code}',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          const Spacer(),
+                                          Text(
+                                            formatCop(e.value.total),
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                                   const Divider(),
-                                  Row(children: [
-                                    const Text('Total', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
-                                    const Spacer(),
-                                    Text(formatCop(total), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.brandDark)),
-                                  ]),
+                                  Row(
+                                    children: [
+                                      const Text(
+                                        'Total',
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      const Spacer(),
+                                      Text(
+                                        formatCop(total),
+                                        style: const TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppTheme.brandDark,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                   const SizedBox(height: 12),
-                                  SizedBox(width: double.infinity, child: FilledButton(
-                                    onPressed: () => Navigator.of(ctx).pop(true),
-                                    style: FilledButton.styleFrom(backgroundColor: AppTheme.brand, foregroundColor: Colors.white),
-                                    child: Text('Continuar al pago · ${formatCop(total)}'),
-                                  )),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: FilledButton(
+                                      onPressed: () =>
+                                          Navigator.of(ctx).pop(true),
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: AppTheme.brand,
+                                        foregroundColor: Colors.white,
+                                      ),
+                                      child: Text(
+                                        'Continuar al pago · ${formatCop(total)}',
+                                      ),
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
                           );
                           if (confirmed != true || !context.mounted) return;
-                          final payments = await showPaymentSheet(context, total: total, title: 'Cobrar Mesa $table', subtitle: '${payable.length} pedidos · ${formatCop(total)}');
+                          final payments = await showPaymentSheet(
+                            context,
+                            total: total,
+                            title: 'Cobrar Mesa $table',
+                            subtitle:
+                                '${payable.length} pedidos · ${formatCop(total)}',
+                          );
                           if (payments == null) return;
-                          await repository.markGroupPaid(table, payments: payments);
+                          await repository.markGroupPaid(
+                            table,
+                            payments: payments,
+                          );
                         } else {
-                          final payments = await showPaymentSheet(context, total: total, title: 'Cobrar ${order.code}', subtitle: order.customerName);
+                          final payments = await showPaymentSheet(
+                            context,
+                            total: total,
+                            title: 'Cobrar ${order.code}',
+                            subtitle: order.customerName,
+                          );
                           if (payments == null) return;
-                          await repository.markOrderPaid(order.id, payments: payments);
+                          await repository.markOrderPaid(
+                            order.id,
+                            payments: payments,
+                          );
                         }
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Cobrado: ${formatCop(total)}')),
+                            SnackBar(
+                              content: Text('Cobrado: ${formatCop(total)}'),
+                            ),
                           );
                         }
                       },
                       icon: const Icon(Icons.payments_outlined, size: 17),
                       label: Text(
-                        order.tableNumber != null && repository.payableTableOrders(order.tableNumber!).length > 1
+                        order.tableNumber != null &&
+                                repository
+                                        .payableTableOrders(order.tableNumber!)
+                                        .length >
+                                    1
                             ? 'Cobrar mesa (${repository.payableTableOrders(order.tableNumber!).length}) · ${formatCop(repository.tablePendingTotal(order.tableNumber!))}'
                             : 'Cobrar ${formatCop(order.total)}',
                       ),
@@ -627,7 +759,10 @@ class OrderDetailScreen extends StatelessWidget {
                           );
                           if (confirmed != true || !context.mounted) return;
                         }
-                        await repository.updateOrderStatus(order.id, OrderStatus.sent);
+                        await repository.updateOrderStatus(
+                          order.id,
+                          OrderStatus.sent,
+                        );
                         if (!context.mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
@@ -720,9 +855,10 @@ class OrderDetailScreen extends StatelessWidget {
                           }
                         } else {
                           final skippingPrep =
-                              (role == UserRole.waiter || role == UserRole.cashier) &&
-                                  order.status == OrderStatus.confirmed &&
-                                  target == OrderStatus.delivered;
+                              (role == UserRole.waiter ||
+                                  role == UserRole.cashier) &&
+                              order.status == OrderStatus.confirmed &&
+                              target == OrderStatus.delivered;
                           if (skippingPrep) {
                             final confirmed = await showDialog<bool>(
                               context: context,
@@ -759,7 +895,8 @@ class OrderDetailScreen extends StatelessWidget {
                             ),
                           ),
                         );
-                        if (role == UserRole.cook && target == OrderStatus.ready) {
+                        if (role == UserRole.cook &&
+                            target == OrderStatus.ready) {
                           Navigator.of(context).pop();
                         }
                       },
@@ -854,9 +991,23 @@ class _HeaderCard extends StatelessWidget {
               if (sequenceLabel != null) ...[
                 const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(999), border: Border.all(color: const Color(0xFFFCD34D))),
-                  child: Text('Pedido $sequenceLabel', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF92400E))),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF3C7),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: const Color(0xFFFCD34D)),
+                  ),
+                  child: Text(
+                    'Pedido $sequenceLabel',
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF92400E),
+                    ),
+                  ),
                 ),
               ],
               const Spacer(),
@@ -878,18 +1029,18 @@ class _HeaderCard extends StatelessWidget {
           const SizedBox(height: 2),
           SelectableText(
             order.customerPhone,
-            style: const TextStyle(
-              fontSize: 12,
-              color: Color(0xFF78716C),
-            ),
+            style: const TextStyle(fontSize: 12, color: Color(0xFF78716C)),
           ),
           if (order.deliveryAddress.trim().isNotEmpty) ...[
             const SizedBox(height: 4),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.location_on_outlined,
-                    size: 14, color: Color(0xFF78716C)),
+                const Icon(
+                  Icons.location_on_outlined,
+                  size: 14,
+                  color: Color(0xFF78716C),
+                ),
                 const SizedBox(width: 4),
                 Expanded(
                   child: SelectableText(
@@ -923,10 +1074,7 @@ class _HeaderCard extends StatelessWidget {
                 icon: Icons.schedule_rounded,
                 label: formatDateTime(order.createdAt),
               ),
-              _MetaChip(
-                icon: Icons.payments_outlined,
-                label: paymentLabel,
-              ),
+              _MetaChip(icon: Icons.payments_outlined, label: paymentLabel),
               _MetaChip(
                 icon: Icons.inventory_2_outlined,
                 label: '${order.itemCount} unidades',
@@ -1028,8 +1176,8 @@ class _Timeline extends StatelessWidget {
                         color: index == 0
                             ? Colors.transparent
                             : (index <= current
-                                ? AppTheme.success
-                                : const Color(0xFFE7E5E4)),
+                                  ? AppTheme.success
+                                  : const Color(0xFFE7E5E4)),
                       ),
                     ),
                     Container(
@@ -1051,8 +1199,8 @@ class _Timeline extends StatelessWidget {
                         color: index == timeline.length - 1
                             ? Colors.transparent
                             : (index < current
-                                ? AppTheme.success
-                                : const Color(0xFFE7E5E4)),
+                                  ? AppTheme.success
+                                  : const Color(0xFFE7E5E4)),
                       ),
                     ),
                   ],
@@ -1063,8 +1211,7 @@ class _Timeline extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 8.5,
-                    fontWeight:
-                        done ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: done ? FontWeight.w700 : FontWeight.w500,
                     color: done
                         ? const Color(0xFF57534E)
                         : const Color(0xFFA8A29E),
@@ -1142,10 +1289,7 @@ class _AuditRow extends StatelessWidget {
         Expanded(
           child: Text(
             value,
-            style: const TextStyle(
-              fontSize: 11.5,
-              color: AppTheme.ink,
-            ),
+            style: const TextStyle(fontSize: 11.5, color: AppTheme.ink),
           ),
         ),
       ],

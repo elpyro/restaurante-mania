@@ -98,8 +98,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 6),
             child: HelpHint(
-              'Aquí se descuentan los ingredientes de las recetas al preparar '
-              'pedidos. Stock bajo avisa al llegar al mínimo.',
+              'Esta pantalla controla el stock de los ingredientes que '
+              'consumen las recetas. Úsala para registrar entradas, ajustar '
+              'mínimos y detectar bajos o agotados. Tip: el mínimo define el '
+              'aviso de reposición.',
             ),
           ),
           Padding(
@@ -783,7 +785,9 @@ class _IngredientEditorDialogState extends State<_IngredientEditorDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(widget.ingredient == null ? 'Nuevo ingrediente' : 'Editar ingrediente'),
+      title: Text(
+        widget.ingredient == null ? 'Nuevo ingrediente' : 'Editar ingrediente',
+      ),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -844,8 +848,9 @@ class _IngredientEditorDialogState extends State<_IngredientEditorDialog> {
             ),
             const SizedBox(height: 8),
             const HelpHint(
-              'El stock mínimo define cuándo aparece el aviso. El costo es '
-              'solo para control interno y no se publica en la web.',
+              'El stock mínimo define cuándo aparece el aviso. Úsalo para '
+              'reponer a tiempo; el costo es solo interno y no se publica en '
+              'la web.',
             ),
             if (_error != null) ...[
               const SizedBox(height: 10),

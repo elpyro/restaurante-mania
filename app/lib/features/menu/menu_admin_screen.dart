@@ -227,9 +227,12 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: HelpHint(
               canEdit
-                  ? 'Toca un plato para editarlo. Para eliminarlo, abre su '
-                        'editor y usa «Eliminar plato» al final.'
-                  : 'Toca un plato para ver su información. Los cambios '
+                  ? 'Esta pantalla administra el catálogo de platos y '
+                        'categorías de la web. Úsala para crear, editar, '
+                        'destacar y borrar platos. Tip: toca un plato y usa '
+                        '«Eliminar plato» al final del editor.'
+                  : 'Esta pantalla muestra el catálogo de platos. Úsala para '
+                        'consultar precios y recetas. Tip: los cambios '
                         'requieren permisos de administrador.',
             ),
           ),
@@ -938,8 +941,9 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
             const Padding(
               padding: EdgeInsets.only(bottom: 6),
               child: HelpHint(
-                'Al agregar ingredientes a la receta, se descuentan del '
-                'inventario al preparar cada pedido.',
+                'Esta receta define qué ingredientes consume cada plato. '
+                'Úsala para mantener el inventario exacto. Tip: el stock baja '
+                'al pasar el pedido a preparación.',
               ),
             ),
             if (_recipe.isEmpty)
@@ -1062,8 +1066,8 @@ class _RecipeLineDialogState extends State<_RecipeLineDialog> {
           const Padding(
             padding: EdgeInsets.only(bottom: 10),
             child: HelpHint(
-              'Cantidad que consume una porción. El stock baja automáticamente '
-              'cuando el pedido pasa a preparación.',
+              'Aquí se indica cuánto consume una porción. Úsalo para calibrar '
+              'el inventario. Tip: el stock baja al pasar a preparación.',
             ),
           ),
           DropdownButtonFormField<String>(

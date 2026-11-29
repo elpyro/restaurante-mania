@@ -133,8 +133,9 @@ class _CrmScreenState extends State<CrmScreen> {
           const Padding(
             padding: EdgeInsets.only(bottom: 10),
             child: HelpHint(
-              'Clientes muestra contactos con teléfono registrado en pedidos, '
-              'recurrentes y etiquetas. Visitas muestra el tráfico web de hoy.',
+              'Esta pantalla reúne clientes y visitas de la web. Úsala para '
+              'contactar recurrentes, revisar etiquetas y medir el tráfico del '
+              'catálogo. Tip: exporta la lista a Excel desde el botón superior.',
             ),
           ),
           Row(

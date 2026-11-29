@@ -237,6 +237,13 @@ class RestaurantRepository extends ChangeNotifier {
     defaultValue: '',
   );
 
+  /// Base de la web pública para el enlace «Ver página web».
+  /// `--dart-define=WEB_PUBLIC_URL=https://mi-dominio.com`.
+  static const publicWebBaseUrl = String.fromEnvironment(
+    'WEB_PUBLIC_URL',
+    defaultValue: '',
+  );
+
   /// En producción la APK habla directamente con Firestore REST con el idToken
   /// del usuario; el adaptador web queda para QA y tests.
   /// `--dart-define=DIRECT_FIRESTORE=false` fuerza el transporte web.
@@ -247,6 +254,18 @@ class RestaurantRepository extends ChangeNotifier {
 
   /// Transporte activo: `true` cuando se habla directo con Firestore REST.
   bool get useDirectFirestore => _api is FirestoreTransport;
+
+  /// Enlace público del catálogo del restaurante activo. Vacío mientras no se
+  /// configure el hosting (`WEB_PUBLIC_URL` / URL del servidor en QA).
+  String get publicWebUrl {
+    final configured = publicWebBaseUrl.isNotEmpty
+        ? publicWebBaseUrl
+        : _serverUrl;
+    if (configured.trim().isEmpty) return '';
+    final base = configured.trim().replaceAll(RegExp(r'/+$'), '');
+    if (tenantId == defaultTenantId) return '$base/menu';
+    return '$base/menu/restaurante-${Uri.encodeComponent(tenantId)}';
+  }
 
   static const _pollInterval = Duration(seconds: 12);
 

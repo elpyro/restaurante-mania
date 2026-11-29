@@ -26,9 +26,7 @@ class TablesScreen extends StatelessWidget {
       floatingActionButton: role.canCreateOrders
           ? FloatingActionButton.extended(
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const NewOrderScreen(),
-                ),
+                MaterialPageRoute<void>(builder: (_) => const NewOrderScreen()),
               ),
               backgroundColor: AppTheme.brand,
               foregroundColor: Colors.white,
@@ -38,6 +36,14 @@ class TablesScreen extends StatelessWidget {
           : null,
       body: Column(
         children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: HelpHint(
+              'Esta pantalla muestra las mesas y su estado. Úsala para abrir '
+              'una mesa, crear su pedido o liberarla al cobrar. Tip: el color '
+              'indica libre, ocupada o lista para cobrar.',
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: Row(
@@ -71,8 +77,8 @@ class TablesScreen extends StatelessWidget {
                 final columns = constraints.maxWidth > 760
                     ? 4
                     : constraints.maxWidth > 520
-                        ? 3
-                        : 2;
+                    ? 3
+                    : 2;
                 return GridView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -89,12 +95,8 @@ class TablesScreen extends StatelessWidget {
                       order: table.currentOrderId == null
                           ? null
                           : repository.orderById(table.currentOrderId!),
-                      onTap: () => _showTableSheet(
-                        context,
-                        repository,
-                        role,
-                        table,
-                      ),
+                      onTap: () =>
+                          _showTableSheet(context, repository, role, table),
                     );
                   },
                 );
@@ -236,8 +238,7 @@ class _TableSheet extends StatelessWidget {
                       Navigator.of(context).pop();
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) =>
-                              OrderDetailScreen(orderId: order.id),
+                          builder: (_) => OrderDetailScreen(orderId: order.id),
                         ),
                       );
                     },
@@ -283,9 +284,8 @@ class _TableSheet extends StatelessWidget {
                       Navigator.of(context).pop();
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) => NewOrderScreen(
-                            initialTableNumber: table.number,
-                          ),
+                          builder: (_) =>
+                              NewOrderScreen(initialTableNumber: table.number),
                         ),
                       );
                     },
@@ -367,10 +367,7 @@ class _TableCard extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 '${table.capacity} personas',
-                style: const TextStyle(
-                  fontSize: 10,
-                  color: Color(0xFFA8A29E),
-                ),
+                style: const TextStyle(fontSize: 10, color: Color(0xFFA8A29E)),
               ),
               const Spacer(),
               StatusPill(label: table.status.label, color: color),

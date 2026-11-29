@@ -72,7 +72,10 @@ class _UsersScreenState extends State<UsersScreen> {
         );
       }
     } catch (error) {
-      setState(() => _error = error.toString().replaceFirst('Invalid argument(s): ', ''));
+      setState(
+        () =>
+            _error = error.toString().replaceFirst('Invalid argument(s): ', ''),
+      );
     }
   }
 
@@ -130,9 +133,11 @@ class _UsersScreenState extends State<UsersScreen> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
-                    'Las cuentas se guardan aquí y se sincronizan con Firebase cuando hay conexión.',
-                    style: TextStyle(fontSize: 10.5, color: Color(0xFF78716C)),
+                  const HelpHint(
+                    'Esta pantalla administra las cuentas del restaurante y '
+                    'sus roles. Úsala para dar de alta cocineros, cajeros o '
+                    'meseros y cambiar permisos. Tip: el correo es la identidad '
+                    'global; con él se elige el restaurante al entrar.',
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
@@ -142,7 +147,8 @@ class _UsersScreenState extends State<UsersScreen> {
                       prefixIcon: Icon(Icons.person_outline_rounded),
                       border: OutlineInputBorder(),
                     ),
-                    validator: (value) => (value == null || value.trim().length < 2)
+                    validator: (value) =>
+                        (value == null || value.trim().length < 2)
                         ? 'Escribe el nombre del usuario.'
                         : null,
                   ),
@@ -161,9 +167,9 @@ class _UsersScreenState extends State<UsersScreen> {
                         return 'Escribe un correo válido.';
                       }
                       return repository.isEmailTaken(
-                        email,
-                        excludeId: _editing?.id,
-                      )
+                            email,
+                            excludeId: _editing?.id,
+                          )
                           ? 'Ya existe un usuario con ese correo.'
                           : null;
                     },
@@ -184,7 +190,8 @@ class _UsersScreenState extends State<UsersScreen> {
                           ),
                         )
                         .toList(),
-                    onChanged: (value) => setState(() => _role = value ?? _role),
+                    onChanged: (value) =>
+                        setState(() => _role = value ?? _role),
                   ),
                   if (_error != null) ...[
                     const SizedBox(height: 10),
@@ -208,7 +215,9 @@ class _UsersScreenState extends State<UsersScreen> {
                                 : Icons.save_outlined,
                           ),
                           label: Text(
-                            _editing == null ? 'Crear usuario' : 'Guardar cambios',
+                            _editing == null
+                                ? 'Crear usuario'
+                                : 'Guardar cambios',
                           ),
                         ),
                       ),

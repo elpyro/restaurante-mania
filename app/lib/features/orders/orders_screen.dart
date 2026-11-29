@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/data/repository.dart';
@@ -35,11 +35,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
   };
 
   int _compareOrders(Order a, Order b) => switch (_sort) {
-        'newest' => b.createdAt.compareTo(a.createdAt),
-        'totalDesc' => b.total.compareTo(a.total),
-        'totalAsc' => a.total.compareTo(b.total),
-        _ => a.createdAt.compareTo(b.createdAt),
-      };
+    'newest' => b.createdAt.compareTo(a.createdAt),
+    'totalDesc' => b.total.compareTo(a.total),
+    'totalAsc' => a.total.compareTo(b.total),
+    _ => a.createdAt.compareTo(b.createdAt),
+  };
 
   @override
   void initState() {
@@ -63,7 +63,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   bool _matchesFilter(Order order) {
     return switch (_filter) {
-      'toCollect' => order.paymentStatus == PaymentStatus.pending && order.status != OrderStatus.cancelled,
+      'toCollect' =>
+        order.paymentStatus == PaymentStatus.pending &&
+            order.status != OrderStatus.cancelled,
       'pending' => order.status == OrderStatus.pending,
       'preparing' => order.status == OrderStatus.preparing,
       'ready' => order.status == OrderStatus.ready,
@@ -79,6 +81,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         order.customerName.toLowerCase().contains(query) ||
         (order.tableNumber?.toString() ?? '').contains(query);
   }
+
   List<Widget> _groupedOrderWidgets(
     BuildContext context,
     RestaurantRepository repository,
@@ -98,13 +101,18 @@ class _OrdersScreenState extends State<OrdersScreen> {
       final group = groups[key]!;
       final label = key == null ? 'Sin mesa' : 'Mesa $key';
       final hasMultiple = key != null && group.length > 1;
-      final hasNewOrder = hasMultiple &&
-          group.any((o) =>
-              o.status == OrderStatus.pending ||
-              o.status == OrderStatus.confirmed) &&
-          group.any((o) =>
-              o.status == OrderStatus.preparing ||
-              o.status == OrderStatus.ready);
+      final hasNewOrder =
+          hasMultiple &&
+          group.any(
+            (o) =>
+                o.status == OrderStatus.pending ||
+                o.status == OrderStatus.confirmed,
+          ) &&
+          group.any(
+            (o) =>
+                o.status == OrderStatus.preparing ||
+                o.status == OrderStatus.ready,
+          );
 
       widgets.add(
         Padding(
@@ -122,8 +130,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
               if (hasMultiple) ...[
                 const SizedBox(width: 8),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFEFF6FF),
                     borderRadius: BorderRadius.circular(999),
@@ -142,8 +152,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
               if (hasNewOrder) ...[
                 const SizedBox(width: 6),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFFEF3C7),
                     borderRadius: BorderRadius.circular(999),
@@ -186,7 +198,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
                           ),
                         ),
                         actions: _actionsFor(
-                            context, repository, role, group[i]),
+                          context,
+                          repository,
+                          role,
+                          group[i],
+                        ),
                       ),
                     ),
                     if (i < group.length - 1) const SizedBox(width: 10),
@@ -204,8 +220,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
               padding: const EdgeInsets.only(bottom: 10),
               child: OrderCard(
                 order: order,
-                sequenceLabel:
-                    key != null ? repository.tableOrderSequence(order) : null,
+                sequenceLabel: key != null
+                    ? repository.tableOrderSequence(order)
+                    : null,
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => OrderDetailScreen(orderId: order.id),
@@ -218,16 +235,22 @@ class _OrdersScreenState extends State<OrdersScreen> {
         }
       }
 
-      final payable =
-          key == null ? <Order>[] : repository.payableTableOrders(key);
+      final payable = key == null
+          ? <Order>[]
+          : repository.payableTableOrders(key);
       if (payable.isNotEmpty && role.canMarkPaid) {
         final total = payable.fold<double>(0, (s, o) => s + o.total);
         widgets.add(
           Padding(
             padding: const EdgeInsets.only(bottom: 14),
             child: FilledButton.icon(
-              onPressed: () =>
-                  _confirmGroupPayment(context, repository, key!, payable, total),
+              onPressed: () => _confirmGroupPayment(
+                context,
+                repository,
+                key!,
+                payable,
+                total,
+              ),
               icon: const Icon(Icons.payments_outlined, size: 18),
               label: Text(
                 hasMultiple
@@ -422,24 +445,22 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
   }
 
-
   @override
   Widget build(BuildContext context) {
     final repository = context.watch<RestaurantRepository>();
     final role = repository.role ?? UserRole.admin;
-    final orders = repository.orders
-        .where((order) => _matchesFilter(order) && _matchesSearch(order))
-        .toList()
-        ..sort(_compareOrders);
+    final orders =
+        repository.orders
+            .where((order) => _matchesFilter(order) && _matchesSearch(order))
+            .toList()
+          ..sort(_compareOrders);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: role.canCreateOrders
           ? FloatingActionButton.extended(
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const NewOrderScreen(),
-                ),
+                MaterialPageRoute<void>(builder: (_) => const NewOrderScreen()),
               ),
               backgroundColor: AppTheme.brand,
               foregroundColor: Colors.white,
@@ -517,8 +538,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 6, 16, 0),
             child: HelpHint(
-              'Los filtros agrupan pedidos por estado. Al avanzar el estado '
-              'se descuentan los ingredientes de la receta una sola vez.',
+              'Esta pantalla lista los pedidos del POS y de la web. Úsala para '
+              'filtrar por estado y avanzar cada pedido a cobro, preparación y '
+              'entrega. Tip: el stock se descuenta una sola vez al cambiar de '
+              'estado.',
             ),
           ),
           Padding(
@@ -557,8 +580,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   ],
                 ),
                 const Spacer(),
-                if (repository.pendingSyncCount > 0)
-                  const SizedBox(width: 8),
+                if (repository.pendingSyncCount > 0) const SizedBox(width: 8),
                 if (repository.pendingSyncCount > 0)
                   Text(
                     '${repository.pendingSyncCount} sin sincronizar',
@@ -707,8 +729,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
               }
               final skippingPrep =
                   (role == UserRole.waiter || role == UserRole.cashier) &&
-                      order.status == OrderStatus.confirmed &&
-                      target == OrderStatus.delivered;
+                  order.status == OrderStatus.confirmed &&
+                  target == OrderStatus.delivered;
               if (skippingPrep) {
                 final confirmed = await showDialog<bool>(
                   context: context,
@@ -721,13 +743,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     ),
                     actions: [
                       TextButton(
-                        onPressed: () =>
-                            Navigator.of(dialogContext).pop(false),
+                        onPressed: () => Navigator.of(dialogContext).pop(false),
                         child: const Text('No, esperar'),
                       ),
                       FilledButton(
-                        onPressed: () =>
-                            Navigator.of(dialogContext).pop(true),
+                        onPressed: () => Navigator.of(dialogContext).pop(true),
                         child: const Text('Sí, entregar'),
                       ),
                     ],
@@ -785,15 +805,18 @@ class _OrdersScreenState extends State<OrdersScreen> {
       return true; // todos pueden avanzar/enviar domicilios activos
     }
     return switch (role) {
-      UserRole.cook => status == OrderStatus.pending ||
-          status == OrderStatus.confirmed ||
-          status == OrderStatus.preparing,
-      UserRole.waiter => status == OrderStatus.pending ||
-          status == OrderStatus.confirmed ||
-          status == OrderStatus.ready,
-      UserRole.cashier => status == OrderStatus.pending ||
-          status == OrderStatus.confirmed ||
-          status == OrderStatus.ready,
+      UserRole.cook =>
+        status == OrderStatus.pending ||
+            status == OrderStatus.confirmed ||
+            status == OrderStatus.preparing,
+      UserRole.waiter =>
+        status == OrderStatus.pending ||
+            status == OrderStatus.confirmed ||
+            status == OrderStatus.ready,
+      UserRole.cashier =>
+        status == OrderStatus.pending ||
+            status == OrderStatus.confirmed ||
+            status == OrderStatus.ready,
       UserRole.admin => true,
     };
   }

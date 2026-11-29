@@ -434,7 +434,9 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     }
     if (_type == OrderType.table) {
       if (_maxTableCount < 1) {
-        setState(() => _error = 'Este restaurante no tiene mesas configuradas.');
+        setState(
+          () => _error = 'Este restaurante no tiene mesas configuradas.',
+        );
         return;
       }
       if (_tableNumber < 1 || _tableNumber > _maxTableCount) {
@@ -661,8 +663,10 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                 ),
                 const SizedBox(height: 4),
                 const HelpHint(
-                  'El pedido no descuenta ingredientes al crearlo: se descuentan '
-                  'al pasar a preparación o entrega.',
+                  'Esta pantalla crea un pedido para mesa, recogida o '
+                  'domicilio. Úsala para elegir platos, cantidades y forma de '
+                  'pago. Tip: los ingredientes se descuentan al pasar a '
+                  'preparación, no al crear el pedido.',
                 ),
                 const SizedBox(height: 8),
                 Container(

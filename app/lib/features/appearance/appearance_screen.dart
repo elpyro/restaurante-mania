@@ -9,6 +9,7 @@ import '../../core/models/restaurant_appearance.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/media_upload_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/common.dart';
 
 class AppearanceScreen extends StatefulWidget {
   /// `embedded = true` se usa dentro del acordeón de Configuración: devuelve
@@ -261,6 +262,16 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       physics: widget.embedded ? const NeverScrollableScrollPhysics() : null,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
       children: [
+        if (!widget.embedded)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: HelpHint(
+              'Esta pantalla personaliza la portada y los colores de la web '
+              'pública. Úsala para cambiar textos, imágenes y enlaces; cada '
+              'cambio se publica al guardar. Tip: la vista previa muestra el '
+              'resultado en el celular.',
+            ),
+          ),
         Row(
           children: [
             Container(

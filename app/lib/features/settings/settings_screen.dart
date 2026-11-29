@@ -193,9 +193,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const Padding(
             padding: EdgeInsets.only(bottom: 10),
             child: HelpHint(
-              'Abre una sección para cambiarla y guarda con su botón. '
-              'Apariencia y Notificaciones se aplican al instante; '
-              'Última sincronización se muestra en la barra superior.',
+              'Esta pantalla configura los datos publicados en la web y el '
+              'comportamiento del POS. Abre una sección, cambia lo necesario y '
+              'guarda; Apariencia de la web y Notificaciones se aplican al '
+              'instante. Tip: deja los acordeones cerrados hasta usarlos.',
             ),
           ),
           if (_error != null)
@@ -213,11 +214,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _SettingsSection(
             title: 'Datos del restaurante',
             icon: Icons.storefront_outlined,
-            initiallyExpanded: true,
             children: [
               const HelpHint(
-                'Nombre, horario, contacto y métodos de pago publicados en la '
-                'web y usados por los asistentes de IA.',
+                'Aquí se editan nombre, horario, contacto y métodos de pago '
+                'publicados en la web. Úsalo para mantener la información que '
+                'ven los clientes y los asistentes de IA. Tip: guarda al terminar.',
               ),
               const SizedBox(height: 12),
               TextField(
@@ -369,8 +370,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             icon: Icons.delivery_dining_outlined,
             children: [
               const HelpHint(
-                'Define cómo recibe el cliente: recoger, domicilio o mesa. '
-                'Debe quedar activa al menos una opción.',
+                'Aquí se define cómo recibe el cliente: recoger, domicilio o '
+                'mesa. Úsalo para activar solo lo que ofreces. Tip: deja al '
+                'menos una opción activa.',
               ),
               const SizedBox(height: 12),
               _switchCard(
@@ -414,14 +416,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
           _SettingsSection(
-            title: 'Apariencia',
+            title: 'Apariencia de la web',
             icon: Icons.palette_outlined,
             children: [
               const Padding(
                 padding: EdgeInsets.only(bottom: 8),
                 child: HelpHint(
-                  'Colores, imágenes y textos de la portada de la web. '
-                  'Cada cambio se publica al guardarlo.',
+                  'Aquí se cambian colores, imágenes y textos de la portada. '
+                  'Úsalo para refrescar la imagen del restaurante. Tip: los '
+                  'cambios se publican al guardar.',
                 ),
               ),
               AppearanceScreen(embedded: true),
@@ -434,8 +437,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const Padding(
                 padding: EdgeInsets.only(bottom: 8),
                 child: HelpHint(
-                  'Silencia todos los avisos o ajusta sonido e importancia '
-                  'por categoría.',
+                  'Aquí se silencian o ajustan los avisos por categoría. '
+                  'Úsalo para reducir interrupciones. Tip: se aplican al instante.',
                 ),
               ),
               NotificationsScreen(embedded: true),
@@ -446,9 +449,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             icon: Icons.auto_awesome_outlined,
             children: [
               const HelpHint(
-                'Estos textos se publican en los metadatos de la web y en '
-                '/llms.txt para que ChatGPT, Gemini y Perplexity encuentren '
-                'el restaurante.',
+                'Aquí se escriben los textos de los metadatos y /llms.txt. '
+                'Úsalos para que ChatGPT, Gemini y Perplexity describan bien '
+                'el restaurante. Tip: sé concreto con comida, zona y horario.',
               ),
               const SizedBox(height: 12),
               TextField(
@@ -534,13 +537,11 @@ class _SettingsSection extends StatelessWidget {
     required this.title,
     required this.icon,
     required this.children,
-    this.initiallyExpanded = false,
   });
 
   final String title;
   final IconData icon;
   final List<Widget> children;
-  final bool initiallyExpanded;
 
   @override
   Widget build(BuildContext context) {
@@ -551,19 +552,21 @@ class _SettingsSection extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFEDEAE6)),
       ),
-      child: ExpansionTile(
-        initiallyExpanded: initiallyExpanded,
-        leading: Icon(icon, size: 20, color: AppTheme.brandDark),
-        title: Text(
-          title,
-          style: const TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w800,
-            color: AppTheme.ink,
+      child: Material(
+        type: MaterialType.transparency,
+        child: ExpansionTile(
+          leading: Icon(icon, size: 20, color: AppTheme.brandDark),
+          title: Text(
+            title,
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.ink,
+            ),
           ),
+          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          children: children,
         ),
-        childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-        children: children,
       ),
     );
   }

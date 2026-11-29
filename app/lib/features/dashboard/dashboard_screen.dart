@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/data/repository.dart';
 import '../../core/models/app_tab.dart';
@@ -65,17 +66,22 @@ class DashboardScreen extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 10),
               child: HelpHint(switch (role) {
                 UserRole.admin =>
-                  'Toca una tarjeta para abrir el detalle. Ventas hoy abre '
-                      'Reportes; Menú e Ingredientes abren el catálogo.',
+                  'Este Inicio resume ventas, pedidos, inventario y menú para '
+                      'decidir rápido. Úsalo para abrir cada área con un toque. '
+                      'Tip: Menú e Ingredientes van primero y «Ver página web» '
+                      'abre el catálogo público.',
                 UserRole.cashier =>
-                  'Toca una tarjeta para cobrar, ver ventas o revisar los '
-                      'pedidos listos para entregar.',
+                  'Este Inicio resume los cobros y pedidos del cajero. Úsalo '
+                      'para cobrar, consultar ventas y revisar lo listo para '
+                      'entregar. Tip: desliza hacia abajo para actualizar.',
                 UserRole.waiter =>
-                  'Toca una tarjeta para abrir mesas o Pedidos con el filtro '
-                      'ya aplicado.',
+                  'Este Inicio muestra mesas y pedidos del mesero. Úsalo para '
+                      'abrir una mesa o filtrar pedidos por estado. Tip: toca '
+                      'una mesa para crear su pedido.',
                 UserRole.cook =>
-                  'Toca una tarjeta para abrir la cola de cocina con el '
-                      'filtro ya aplicado.',
+                  'Este Inicio es la cola de cocina del cocinero. Úsalo para '
+                      'ver pedidos por preparar y registrar pérdidas. Tip: al '
+                      'pasar a preparación se descuenta la receta.',
               }),
             ),
             if (!repository.isOnline) ...[
@@ -204,10 +210,73 @@ class _KpiGrid extends StatelessWidget {
     }
   }
 
+  Future<void> _openPublicWeb(
+    BuildContext context,
+    RestaurantRepository repository,
+  ) async {
+    final url = repository.publicWebUrl;
+    if (url.isEmpty) {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Página web del restaurante'),
+          content: const Text(
+            'El enlace público estará disponible cuando termine la '
+            'configuración de hosting. Información de hosting en proceso.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Entendido'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    final uri = Uri.parse(url);
+    if (!await canLaunchUrl(uri)) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('No se pudo abrir $url')));
+      }
+      return;
+    }
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
   @override
   Widget build(BuildContext context) {
     final cards = switch (role) {
       UserRole.admin => [
+        StatCard(
+          label: 'Menú',
+          value: '${repository.menuItems.length}',
+          icon: Icons.restaurant_menu_outlined,
+          accent: AppTheme.brand,
+          subtitle: '${repository.menuItems.length} platos registrados',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const MenuAdminScreen(showAppBar: true),
+            ),
+          ),
+        ),
+        StatCard(
+          label: 'Ingredientes',
+          value: '${repository.ingredients.length}',
+          icon: Icons.inventory_2_outlined,
+          accent: AppTheme.warning,
+          subtitle:
+              '${repository.ingredients.length} registrados · '
+              '${repository.lowStockIngredients.length} bajos · '
+              '${repository.ingredients.where((i) => i.stock <= 0).length} agotados',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const InventoryScreen(showAppBar: true),
+            ),
+          ),
+        ),
         StatCard(
           label: 'Ventas hoy',
           value: formatCop(repository.todaySales),
@@ -262,28 +331,12 @@ class _KpiGrid extends StatelessWidget {
           onTap: () => onNavigate(AppTab.tables),
         ),
         StatCard(
-          label: 'Ingredientes',
-          value: '${repository.ingredients.length}',
-          icon: Icons.inventory_2_outlined,
-          accent: AppTheme.warning,
-          subtitle: '${repository.ingredients.length} ingredientes registrados',
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const InventoryScreen(showAppBar: true),
-            ),
-          ),
-        ),
-        StatCard(
-          label: 'Menú',
-          value: '${repository.menuItems.length}',
-          icon: Icons.restaurant_menu_outlined,
-          accent: AppTheme.brand,
-          subtitle: '${repository.menuItems.length} platos registrados',
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const MenuAdminScreen(showAppBar: true),
-            ),
-          ),
+          label: 'Ver página web',
+          value: 'Abrir',
+          icon: Icons.language_outlined,
+          accent: AppTheme.brandDark,
+          subtitle: 'Información de hosting en proceso',
+          onTap: () => _openPublicWeb(context, repository),
         ),
       ],
       UserRole.cashier => [

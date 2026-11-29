@@ -8,6 +8,7 @@ import '../../core/data/repository.dart';
 import 'create_restaurant_screen.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/common.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -103,7 +104,11 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await repository.loginWithFirebase(email, password);
     } on TenantSelectionRequiredException catch (e) {
-      final tenantId = await _pickTenant(e.memberships);
+      if (!mounted) return;
+      final tenantId = await showRestaurantPicker(
+        context: context,
+        memberships: e.memberships,
+      );
       if (tenantId == null || !mounted) return;
       await repository.loginWithFirebase(email, password, tenantId: tenantId);
     }
@@ -112,71 +117,14 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _openCreateRestaurant() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => CreateRestaurantScreen(
-          initialEmail: _emailController.text.trim(),
-        ),
+        builder: (_) =>
+            CreateRestaurantScreen(initialEmail: _emailController.text.trim()),
       ),
     );
     if (!mounted) return;
     // Si el registro terminó con sesión iniciada, AuthGate ya muestra el POS;
     // recargar el correo por si el usuario lo cambió allí.
     await _restoreLastEmail();
-  }
-
-  Future<String?> _pickTenant(List<TenantMembership> memberships) async {
-    var selected = memberships.first.tenantId;
-    return showDialog<String>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: const Text('Selecciona la instancia'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Tu cuenta pertenece a más de una instancia. Elige cuál quieres abrir.',
-                style: TextStyle(fontSize: 12, color: Color(0xFF78716C)),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                // ignore: deprecated_member_use
-                value: selected,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Instancia',
-                  border: OutlineInputBorder(),
-                ),
-                items: memberships
-                    .map(
-                      (m) => DropdownMenuItem<String>(
-                        value: m.tenantId,
-                        child: Text(
-                          '${m.tenantId} (${m.role})',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (value) {
-                  if (value != null) setDialogState(() => selected = value);
-                },
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(selected),
-              child: const Text('Abrir'),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   @override
@@ -193,6 +141,15 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: HelpHint(
+                      'Esta pantalla da acceso al POS con tu correo y '
+                      'contraseña. Úsala para entrar con el rol que tengas en '
+                      'el restaurante; si perteneces a varios, elige cuál abrir. '
+                      'Tip: el último correo queda guardado aquí.',
+                    ),
+                  ),
                   Container(
                     padding: const EdgeInsets.all(22),
                     decoration: BoxDecoration(
@@ -334,7 +291,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                   : () => unawaited(
                                       _showPasswordResetDialog(repository),
                                     ),
-                              icon: const Icon(Icons.help_outline_rounded, size: 15),
+                              icon: const Icon(
+                                Icons.help_outline_rounded,
+                                size: 15,
+                              ),
                               label: const Text('Recuperar contraseña'),
                             ),
                           ),
@@ -345,7 +305,10 @@ class _LoginScreenState extends State<LoginScreen> {
                               onPressed: _loading
                                   ? null
                                   : () => unawaited(_openCreateRestaurant()),
-                              icon: const Icon(Icons.add_business_outlined, size: 15),
+                              icon: const Icon(
+                                Icons.add_business_outlined,
+                                size: 15,
+                              ),
                               label: const Text('Crear restaurante'),
                             ),
                           ),
@@ -486,4 +449,75 @@ class _LoginScreenState extends State<LoginScreen> {
     );
     controller.dispose();
   }
+}
+
+/// Etiqueta legible del rol dentro del selector de restaurante.
+String restaurantRoleLabel(String role) => switch (role) {
+  'admin' => 'Administrador',
+  'cashier' => 'Cajero',
+  'waiter' => 'Mesero',
+  'cook' => 'Cocinero',
+  _ => role,
+};
+
+/// Diálogo que se abre cuando la cuenta pertenece a más de un restaurante.
+Future<String?> showRestaurantPicker({
+  required BuildContext context,
+  required List<TenantMembership> memberships,
+}) async {
+  var selected = memberships.first.tenantId;
+  return showDialog<String>(
+    context: context,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (dialogContext, setDialogState) => AlertDialog(
+        title: const Text('Selecciona el restaurante'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Tu cuenta tiene acceso a más de un restaurante. Elige cuál '
+              'quieres abrir en este dispositivo.',
+              style: TextStyle(fontSize: 12, color: Color(0xFF78716C)),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              // ignore: deprecated_member_use
+              value: selected,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Restaurante',
+                border: OutlineInputBorder(),
+              ),
+              items: memberships
+                  .map(
+                    (m) => DropdownMenuItem<String>(
+                      value: m.tenantId,
+                      child: Text(
+                        '${m.name.isNotEmpty ? m.name : m.tenantId} · '
+                        '${restaurantRoleLabel(m.role)}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (value) {
+                if (value != null) setDialogState(() => selected = value);
+              },
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(selected),
+            child: const Text('Abrir'),
+          ),
+        ],
+      ),
+    ),
+  );
 }

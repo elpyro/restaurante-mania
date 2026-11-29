@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../core/data/repository.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/common.dart';
 
 /// Preferencias de avisos del dispositivo. Los tipos desactivados no muestran
 /// notificación ni suenan; FCM sigue entregando el mensaje, pero el servicio lo
@@ -88,6 +89,15 @@ class NotificationsScreen extends StatelessWidget {
       physics: embedded ? const NeverScrollableScrollPhysics() : null,
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       children: [
+        if (!embedded)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: HelpHint(
+              'Esta pantalla ajusta los avisos de la app. Úsala para silenciar '
+              'todo o elegir sonido e importancia por tipo de evento. Tip: los '
+              'cambios se aplican al instante.',
+            ),
+          ),
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(

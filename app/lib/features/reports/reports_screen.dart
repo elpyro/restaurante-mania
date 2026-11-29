@@ -249,9 +249,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
           const Padding(
             padding: EdgeInsets.only(bottom: 10),
             child: HelpHint(
-              'Elige «Turno actual» o «Histórico». Toca «Ventas cobradas» para '
-              'ver el detalle de cada pedido; el ticket promedio es el total '
-              'entre pedidos y «Productos vendidos» cuenta unidades, no pedidos.',
+              'Esta pantalla muestra las ventas del turno actual o del '
+              'histórico. Úsala para consultar totales, ticket promedio y '
+              'productos más vendidos; toca «Ventas cobradas» para ver pedido '
+              'por pedido. Tip: elige un rango de fechas para comparar días.',
             ),
           ),
           _ShiftHeader(

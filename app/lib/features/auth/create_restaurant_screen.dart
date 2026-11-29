@@ -8,6 +8,7 @@ import '../../core/models/restaurant_settings.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/device_time_zone.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/common.dart';
 
 /// Alta autocontenida de una nueva instancia de restaurante.
 ///
@@ -103,7 +104,8 @@ class _CreateRestaurantScreenState extends State<CreateRestaurantScreen> {
     } on AuthException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (error) {
-      if (mounted) setState(() => _error = 'No se pudo crear el restaurante: $error');
+      if (mounted)
+        setState(() => _error = 'No se pudo crear el restaurante: $error');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -151,6 +153,15 @@ class _CreateRestaurantScreenState extends State<CreateRestaurantScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 12),
+                      child: HelpHint(
+                        'Esta pantalla crea un restaurante nuevo con catálogo '
+                        'y ajustes iniciales. Úsala al abrir un local: el correo '
+                        'indicado queda como administrador. Tip: el nombre '
+                        'define el identificador público de la web.',
+                      ),
+                    ),
                     Container(
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
@@ -218,7 +229,9 @@ class _CreateRestaurantScreenState extends State<CreateRestaurantScreen> {
                             validator: _validatePassword,
                             decoration: InputDecoration(
                               labelText: 'Contraseña',
-                              prefixIcon: const Icon(Icons.lock_outline_rounded),
+                              prefixIcon: const Icon(
+                                Icons.lock_outline_rounded,
+                              ),
                               suffixIcon: IconButton(
                                 onPressed: () =>
                                     setState(() => _obscure = !_obscure),
@@ -256,7 +269,8 @@ class _CreateRestaurantScreenState extends State<CreateRestaurantScreen> {
                             decoration: const InputDecoration(
                               labelText: 'Zona horaria del celular',
                               prefixIcon: Icon(Icons.public_rounded),
-                              helperText: 'Se toma automáticamente del dispositivo.',
+                              helperText:
+                                  'Se toma automáticamente del dispositivo.',
                             ),
                             child: Text(
                               _timeZone,
@@ -332,7 +346,8 @@ class _CreateRestaurantScreenState extends State<CreateRestaurantScreen> {
                                   ),
                                   items: [
                                     for (final country
-                                        in RestaurantSettings.supportedCountries)
+                                        in RestaurantSettings
+                                            .supportedCountries)
                                       DropdownMenuItem<CountryDial>(
                                         value: country,
                                         child: Text(
@@ -357,8 +372,10 @@ class _CreateRestaurantScreenState extends State<CreateRestaurantScreen> {
                                   keyboardType: TextInputType.phone,
                                   enabled: !_loading,
                                   validator: (value) {
-                                    final digits =
-                                        (value ?? '').replaceAll(RegExp(r'\D'), '');
+                                    final digits = (value ?? '').replaceAll(
+                                      RegExp(r'\D'),
+                                      '',
+                                    );
                                     if (digits.length < 7) {
                                       return 'Escribe un teléfono válido.';
                                     }
@@ -385,7 +402,9 @@ class _CreateRestaurantScreenState extends State<CreateRestaurantScreen> {
                           ],
                           const SizedBox(height: 18),
                           FilledButton.icon(
-                            onPressed: _loading ? null : () => unawaited(_submit()),
+                            onPressed: _loading
+                                ? null
+                                : () => unawaited(_submit()),
                             icon: _loading
                                 ? const SizedBox(
                                     width: 16,
@@ -395,7 +414,10 @@ class _CreateRestaurantScreenState extends State<CreateRestaurantScreen> {
                                       color: Colors.white,
                                     ),
                                   )
-                                : const Icon(Icons.add_business_rounded, size: 18),
+                                : const Icon(
+                                    Icons.add_business_rounded,
+                                    size: 18,
+                                  ),
                             label: Text(
                               _loading ? 'Creando…' : 'Crear restaurante',
                             ),

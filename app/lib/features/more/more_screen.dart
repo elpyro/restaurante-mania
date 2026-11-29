@@ -94,9 +94,10 @@ class MoreScreen extends StatelessWidget {
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 4),
           child: HelpHint(
-            'Espacio de administradores. Al agregar ingredientes a la receta '
-            'de un plato, el stock se descuenta del inventario al preparar '
-            'los pedidos.',
+            'Esta pantalla agrupa las herramientas de administración: '
+            'reportes, configuración, pérdidas, usuarios y acceso a la web. '
+            'Úsala para administrar el restaurante guardando cada sección. '
+            'Tip: la última sincronización se ve arriba.',
           ),
         ),
         const SizedBox(height: 12),

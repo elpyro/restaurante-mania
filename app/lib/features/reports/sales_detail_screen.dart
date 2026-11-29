@@ -24,6 +24,14 @@ class SalesDetailScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         children: [
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: HelpHint(
+              'Esta pantalla lista las ventas cobradas de un día o rango. '
+              'Úsala para revisar cada pedido, su cliente y su forma de pago. '
+              'Tip: el total de arriba es la suma de los pedidos visibles.',
+            ),
+          ),
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -39,8 +47,11 @@ class SalesDetailScreen extends StatelessWidget {
                     color: AppTheme.success.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(Icons.payments_outlined,
-                      size: 20, color: AppTheme.success),
+                  child: const Icon(
+                    Icons.payments_outlined,
+                    size: 20,
+                    color: AppTheme.success,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -132,8 +143,11 @@ class SaleTile extends StatelessWidget {
                   color: AppTheme.success.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.check_circle_outline_rounded,
-                    size: 18, color: AppTheme.success),
+                child: const Icon(
+                  Icons.check_circle_outline_rounded,
+                  size: 18,
+                  color: AppTheme.success,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
