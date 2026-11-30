@@ -107,11 +107,20 @@ class TenantMembership {
     required this.role,
     this.name = '',
     this.email = '',
+    this.tenantName = '',
   });
   final String tenantId;
   final String role;
+
+  /// Nombre de la persona dentro del restaurante (`all_user`). No es el nombre
+  /// del restaurante: ese va en [tenantName] y es lo que debe verse al elegir.
   final String name;
   final String email;
+
+  /// Nombre visible de `tenants/{tenantId}`. Se resuelve al iniciar sesión; si
+  /// no hay red se toma de la caché local de restaurantes y, como último
+  /// recurso, del propio ID.
+  final String tenantName;
 }
 
 class TenantSelectionRequiredException implements Exception {
@@ -212,6 +221,10 @@ class RestaurantRepository extends ChangeNotifier {
   /// no llegó al servidor. Mientras estén aquí, el pull local gana; al subir el
   /// cambio se limpia y Firestore vuelve a ser la fuente de verdad.
   static const _kPendingOrderUpdates = 'rm_pending_order_updates_v1';
+
+  /// Mesas con un cambio local todavía no confirmado por Firestore. Mientras
+  /// estén aquí, el pull no sobrescribe su estado (mismo criterio que pedidos).
+  static const _kPendingTableUpdates = 'rm_pending_table_updates_v1';
   static const _kInventoryLosses = 'rm_inventory_losses_v1';
   static const _kTables = 'rm_tables_v1';
   static const _kSettings = 'rm_settings_v1';
@@ -303,6 +316,8 @@ class RestaurantRepository extends ChangeNotifier {
   bool _syncing = false;
   bool _pullingServerOrders = false;
   bool _flushingPendingOrderUpdates = false;
+  bool _pullingServerTables = false;
+  bool _flushingPendingTableUpdates = false;
   bool _flushingMenuStatuses = false;
   bool _flushingIngredientStocks = false;
   bool _flushingInventoryLosses = false;
@@ -327,6 +342,9 @@ class RestaurantRepository extends ChangeNotifier {
 
   /// Cambios de pedido confirmados localmente pero no publicados aún.
   Set<String> _pendingOrderUpdates = {};
+
+  /// IDs de mesa (`table-N`) con cambios pendientes de publicar.
+  Set<String> _pendingTableUpdates = {};
   Map<String, Map<String, dynamic>> _pendingCashShiftClosures = {};
   CashShift _activeShift;
   List<CashShift> _closedShifts;
@@ -569,6 +587,7 @@ class RestaurantRepository extends ChangeNotifier {
     final pendingMenuStatuses = _readPendingMenuStatuses(prefs);
     final pendingIngredientStocks = _readPendingIngredientStocks(prefs);
     final pendingOrderUpdates = _readStringSet(prefs, _kPendingOrderUpdates);
+    final pendingTableUpdates = _readStringSet(prefs, _kPendingTableUpdates);
     final activeShiftRaw = prefs.getString(_kActiveCashShift);
     final activeShift = activeShiftRaw == null
         ? _newCashShift(DateTime.now(), user: currentUser)
@@ -684,6 +703,7 @@ class RestaurantRepository extends ChangeNotifier {
     );
 
     repository._pendingOrderUpdates = pendingOrderUpdates;
+    repository._pendingTableUpdates = pendingTableUpdates;
     repository._rebuildCustomersFromOrders(persist: customers.isEmpty);
 
     if (categories.isEmpty) await repository._persistCategories();
@@ -764,6 +784,7 @@ class RestaurantRepository extends ChangeNotifier {
     _serverMenuCatalogIds = other._serverMenuCatalogIds;
     _pendingIngredientStocks = other._pendingIngredientStocks;
     _pendingOrderUpdates = other._pendingOrderUpdates;
+    _pendingTableUpdates = other._pendingTableUpdates;
     _pendingCashShiftClosures = other._pendingCashShiftClosures;
     _activeShift = other._activeShift;
     _closedShifts = other._closedShifts;
@@ -778,6 +799,8 @@ class RestaurantRepository extends ChangeNotifier {
     _syncing = false;
     _pullingServerOrders = false;
     _flushingPendingOrderUpdates = false;
+    _pullingServerTables = false;
+    _flushingPendingTableUpdates = false;
     _flushingMenuStatuses = false;
     _flushingIngredientStocks = false;
     _flushingInventoryLosses = false;
@@ -1610,22 +1633,59 @@ class RestaurantRepository extends ChangeNotifier {
       if (data is! Map<String, dynamic>) return const [];
       final raw = data['memberships'];
       if (raw is! List) return const [];
-      final out = <TenantMembership>[];
+
+      // `all_user.memberships[].name` es el nombre de la PERSONA, no del
+      // restaurante. El nombre visible vive en `tenants/{id}`; se consulta en
+      // paralelo (lectura pública) y se guarda aparte para el selector.
+      final parsed = <Map<String, String>>[];
+      final ids = <String>{};
       for (final m in raw) {
         if (m is! Map) continue;
         final tenantId = m['tenantId']?.toString() ?? '';
         final role = m['role']?.toString() ?? '';
         if (tenantId.isEmpty || role.isEmpty) continue;
-        out.add(
-          TenantMembership(
-            tenantId: tenantId,
-            role: role,
-            name: m['name']?.toString() ?? '',
-            email: m['email']?.toString() ?? email,
-          ),
-        );
+        ids.add(tenantId);
+        parsed.add({
+          'tenantId': tenantId,
+          'role': role,
+          'name': m['name']?.toString() ?? '',
+          'email': m['email']?.toString() ?? email,
+        });
       }
-      return out;
+      final remoteNames = <String, String>{};
+      await Future.wait(
+        ids.map((id) async {
+          try {
+            final response = await _request(
+              'GET',
+              '/api/tenants/${Uri.encodeComponent(id)}',
+              authorized: false,
+            );
+            if (!response.ok) return;
+            final tenant = response.json?['tenant'];
+            if (tenant is! Map<String, dynamic>) return;
+            final label =
+                (tenant['name'] ?? tenant['label'])?.toString().trim() ?? '';
+            if (label.isNotEmpty) remoteNames[id] = label;
+          } catch (_) {
+            // Sin red o tenant no descubierto: cae a la caché local.
+          }
+        }),
+      );
+
+      return parsed
+          .map(
+            (m) => TenantMembership(
+              tenantId: m['tenantId']!,
+              role: m['role']!,
+              name: m['name']!,
+              email: m['email']!,
+              tenantName: remoteNames[m['tenantId']!]?.isNotEmpty == true
+                  ? remoteNames[m['tenantId']!]!
+                  : tenants[m['tenantId']!]?.label ?? '',
+            ),
+          )
+          .toList();
     } catch (_) {
       return const [];
     }
@@ -2049,6 +2109,8 @@ class RestaurantRepository extends ChangeNotifier {
     if (isOnline) unawaited(syncPendingOrders());
     if (isOnline && _webSyncEnabled) {
       unawaited(_flushPendingOrderUpdates());
+      unawaited(_flushPendingTableUpdates());
+      unawaited(pullServerTables());
       unawaited(_flushInventoryLosses());
       unawaited(pullInventoryLosses());
       unawaited(_flushPendingMenuStatuses());
@@ -2068,6 +2130,8 @@ class RestaurantRepository extends ChangeNotifier {
   Future<void> refreshAll() async {
     await syncPendingOrders();
     await _flushPendingOrderUpdates();
+    await _flushPendingTableUpdates();
+    await pullServerTables();
     await _flushDeletedMenuItems();
     await _pullWebCatalogState();
     await pullServerOrders();
@@ -2118,43 +2182,53 @@ class RestaurantRepository extends ChangeNotifier {
       await _flushDeletedMenuItems();
       final now = DateTime.now();
       final acknowledged = <String>{};
-      for (final order in pendingSyncOrders) {
-        if (!isOnline) break;
-        // Regla Firestore `isValidOrder`: la orden debe NACER en `pending`.
-        // Un pedido offline avanzado antes de sincronizar se crea en `pending`
-        // y después se hace PATCH con el estado real (staff `preservesIdentity`).
-        final wasAdvanced =
-            order.status != OrderStatus.pending ||
-            order.paymentStatus != PaymentStatus.pending;
-        final payload = order.toJson();
-        payload['source'] = 'app';
-        // La APK ya descontó el inventario en `pending`: Firestore debe nacer
-        // con el flag en true para que el PATCH posterior no vuelva a descontar.
-        payload['inventoryDeducted'] = true;
-        payload['status'] = OrderStatus.pending.name;
-        payload['paymentStatus'] = PaymentStatus.pending.name;
-        // Sin seguimiento de conectividad (modo demo/tests) no hay backend al
-        // que publicar: la cola se cierra localmente como antes.
-        final response = !_webSyncEnabled
-            ? const ApiResponse(200, '')
-            : await _request(
-                'POST',
-                '/api/orders',
-                body: payload,
-                query: {'id': order.id},
-              );
-        if (!response.ok) continue;
-        // Avanzar el estado real tras crearla en `pending`. Si el PATCH falla,
-        // el id queda en la cola para que un pull no revierta el cambio local.
-        if (wasAdvanced && _webSyncEnabled) {
-          _pendingOrderUpdates.add(order.id);
-          await _persistPendingOrderUpdates();
-          if (await _pushOrderUpdateToServer(order)) {
-            _pendingOrderUpdates.remove(order.id);
+      // Repetir hasta vaciar la cola: puede llegar un pedido nuevo mientras
+      // esta sincronización está en curso (otra tablet o la propia UI).
+      while (isOnline) {
+        final pending = pendingSyncOrders
+            .where((order) => !acknowledged.contains(order.id))
+            .toList();
+        if (pending.isEmpty) break;
+        var progressed = false;
+        for (final order in pending) {
+          // Regla Firestore `isValidOrder`: la orden debe NACER en `pending`.
+          // Un pedido offline avanzado antes de sincronizar se crea en `pending`
+          // y después se hace PATCH con el estado real (staff `preservesIdentity`).
+          final wasAdvanced =
+              order.status != OrderStatus.pending ||
+              order.paymentStatus != PaymentStatus.pending;
+          final payload = order.toJson();
+          payload['source'] = 'app';
+          // La APK ya descontó el inventario en `pending`: Firestore debe nacer
+          // con el flag en true para que el PATCH posterior no vuelva a descontar.
+          payload['inventoryDeducted'] = true;
+          payload['status'] = OrderStatus.pending.name;
+          payload['paymentStatus'] = PaymentStatus.pending.name;
+          // Sin seguimiento de conectividad (modo demo/tests) no hay backend al
+          // que publicar: la cola se cierra localmente como antes.
+          final response = !_webSyncEnabled
+              ? const ApiResponse(200, '')
+              : await _request(
+                  'POST',
+                  '/api/orders',
+                  body: payload,
+                  query: {'id': order.id},
+                );
+          if (!response.ok) continue;
+          // Avanzar el estado real tras crearla en `pending`. Si el PATCH falla,
+          // el id queda en la cola para que un pull no revierta el cambio local.
+          if (wasAdvanced && _webSyncEnabled) {
+            _pendingOrderUpdates.add(order.id);
             await _persistPendingOrderUpdates();
+            if (await _pushOrderUpdateToServer(order)) {
+              _pendingOrderUpdates.remove(order.id);
+              await _persistPendingOrderUpdates();
+            }
           }
+          acknowledged.add(order.id);
+          progressed = true;
         }
-        acknowledged.add(order.id);
+        if (!progressed) break;
       }
       if (acknowledged.isNotEmpty) {
         _orders = _orders
@@ -2252,7 +2326,9 @@ class RestaurantRepository extends ChangeNotifier {
     _webPollTimer = Timer.periodic(_pollInterval, (_) {
       if (isOnline) {
         unawaited(_flushPendingOrderUpdates());
+        unawaited(_flushPendingTableUpdates());
         unawaited(pullServerOrders());
+        unawaited(pullServerTables());
         unawaited(pullServerCustomers());
         unawaited(pullServerVisits());
         unawaited(_pullWebCatalogState());
@@ -2265,7 +2341,9 @@ class RestaurantRepository extends ChangeNotifier {
       }
     });
     unawaited(_flushPendingOrderUpdates());
+    unawaited(_flushPendingTableUpdates());
     unawaited(pullServerOrders());
+    unawaited(pullServerTables());
     unawaited(pullServerCustomers());
     unawaited(pullServerVisits());
     unawaited(_pullWebCatalogState());
@@ -2285,11 +2363,11 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   Map<String, dynamic> _importedOrderAudit(String? createdAt) => {
-        'action': 'Pedido importado desde la web',
-        'timestamp': createdAt ?? DateTime.now().toIso8601String(),
-        'actorName': 'Web pública',
-        'detail': 'Pedido creado desde el catálogo en línea',
-      };
+    'action': 'Pedido importado desde la web',
+    'timestamp': createdAt ?? DateTime.now().toIso8601String(),
+    'actorName': 'Web pública',
+    'detail': 'Pedido creado desde el catálogo en línea',
+  };
 
   void _addRemoteAudit(
     List<OrderAuditEntry> audit, {
@@ -2428,7 +2506,8 @@ class RestaurantRepository extends ChangeNotifier {
             actorName: merged.source == 'web'
                 ? 'Web pública'
                 : merged.updatedByName,
-            detail: '${local.paymentStatus.label} → ${merged.paymentStatus.label}',
+            detail:
+                '${local.paymentStatus.label} → ${merged.paymentStatus.label}',
           );
         }
         if (payerChanged && merged.paidByName != null) {
@@ -2591,6 +2670,10 @@ class RestaurantRepository extends ChangeNotifier {
   /// queda en la cola y el pull de Firestore no sobrescribe ese pedido.
   Future<void> _publishOrderChange(Order order) async {
     if (!useDirectFirestore && order.source != 'web') return;
+    // Un pedido todavía en la cola se sube con POST en `_runSync`, que ya
+    // aplica el estado real con PATCH después del alta. Publicar antes crearía
+    // un documento parcial y el POST posterior chocaría con él.
+    if (!order.synced) return;
     _pendingOrderUpdates.add(order.id);
     await _persistPendingOrderUpdates();
     if (!isOnline || !_webSyncEnabled) return;
@@ -3977,7 +4060,10 @@ class RestaurantRepository extends ChangeNotifier {
       createdAt: now,
       updatedAt: now,
       source: 'app',
-      synced: isOnline,
+      // Todo pedido nace en la cola: aunque haya red, debe subir por
+      // `syncPendingOrders()` antes de marcarse como sincronizado. Antes se
+      // creaba con `synced: isOnline` y en caliente nunca se publicaba.
+      synced: false,
       createdBy: _currentUser?.id,
       createdByName: actorName,
       auditLog: [
@@ -4019,6 +4105,9 @@ class RestaurantRepository extends ChangeNotifier {
     await _persistOrders();
     await _persistCustomers();
     notifyListeners();
+    // Publicar en segundo plano: la UI no debe esperar a Firestore, pero el
+    // pedido tiene que entrar en la cola aunque se haya creado con red.
+    if (isOnline) unawaited(syncPendingOrders());
     return savedOrder;
   }
 
@@ -4389,7 +4478,9 @@ class RestaurantRepository extends ChangeNotifier {
       paymentMethod: paymentMethod ?? existing.paymentMethod,
       notes: notes.trim(),
       updatedAt: now,
-      synced: isOnline,
+      // Editar no cambia si el documento existe en Firestore: conservar el
+      // estado evita sacar de la cola un pedido que aún no se ha subido.
+      synced: existing.synced,
       inventoryDeducted: existing.source == 'web'
           ? wasDeducted
           : (wasDeducted || _isDeductibleStatus(existing.status)),
@@ -4626,6 +4717,7 @@ class RestaurantRepository extends ChangeNotifier {
   Future<void> _applyTableCount() async {
     final count = _settings.tableCount;
     if (count <= 0) return;
+    final previous = _tables;
     final existing = <int, RestaurantTable>{
       for (final table in _tables) table.number: table,
     };
@@ -4651,11 +4743,15 @@ class RestaurantRepository extends ChangeNotifier {
       }
       next.add(table);
     }
-    final changed =
-        next.length != _tables.length ||
-        next.any((table) => !_tables.contains(table));
+    final created = next.where((t) => !previous.contains(t)).toList();
+    final changed = next.length != previous.length || created.isNotEmpty;
     _tables = next;
     if (changed) await _persistTables();
+    // Una mesa nueva (al ampliar `tableCount`) también debe existir en
+    // Firestore: el cambio de estado no llega hasta que alguien la usa.
+    for (final table in created) {
+      await _queueTableChange(table);
+    }
   }
 
   RestaurantTable? tableByNumber(int number) {
@@ -4668,6 +4764,7 @@ class RestaurantRepository extends ChangeNotifier {
     if (index < 0) return;
     _tables[index] = _tables[index].copyWith(status: status);
     await _persistTables();
+    await _queueTableChange(_tables[index]);
     notifyListeners();
   }
 
@@ -4701,6 +4798,7 @@ class RestaurantRepository extends ChangeNotifier {
       currentOrderId: orderId,
     );
     await _persistTables();
+    await _queueTableChange(_tables[index]);
   }
 
   Future<void> _freeTableByNumber(int tableNumber) async {
@@ -4711,6 +4809,120 @@ class RestaurantRepository extends ChangeNotifier {
       clearOrder: true,
     );
     await _persistTables();
+    await _queueTableChange(_tables[index]);
+  }
+
+  /// ID estable del documento en Firestore. No depende del ID local heredado,
+  /// así todas las tablets escriben `tenants/{id}/tables/table-N`.
+  String _tableDocId(RestaurantTable table) => 'table-${table.number}';
+
+  Future<void> _persistPendingTableUpdates() async {
+    await _prefs.setString(
+      _kPendingTableUpdates,
+      jsonEncode(_pendingTableUpdates.toList()),
+    );
+  }
+
+  /// Registra el cambio local y lo publica en cuanto hay red. Si falla, la mesa
+  /// se queda en la cola y el pull no puede revertirla.
+  Future<void> _queueTableChange(RestaurantTable table) async {
+    final id = _tableDocId(table);
+    _pendingTableUpdates.add(id);
+    await _persistPendingTableUpdates();
+    if (isOnline) unawaited(_pushTableToServer(table));
+  }
+
+  Future<void> _pushTableToServer(RestaurantTable table) async {
+    if (!useDirectFirestore || !_webSyncEnabled || !isOnline) return;
+    final id = _tableDocId(table);
+    try {
+      final response = await _request(
+        'PATCH',
+        '/api/tables/${Uri.encodeComponent(id)}',
+        body: <String, dynamic>{...table.toJson(), 'id': id},
+      );
+      if (!response.ok) return;
+      _pendingTableUpdates.remove(id);
+      await _persistPendingTableUpdates();
+    } catch (_) {
+      // Permanece en la cola: se reintenta al reconectar o en el sondeo.
+    }
+  }
+
+  /// Reintenta las mesas cuyo último cambio no llegó a Firestore.
+  Future<void> _flushPendingTableUpdates() async {
+    if (_flushingPendingTableUpdates) return;
+    if (!useDirectFirestore || !_webSyncEnabled || !isOnline) return;
+    if (_pendingTableUpdates.isEmpty) return;
+    _flushingPendingTableUpdates = true;
+    try {
+      for (final id in _pendingTableUpdates.toList()) {
+        final index = _tables.indexWhere((table) => _tableDocId(table) == id);
+        if (index < 0) {
+          _pendingTableUpdates.remove(id);
+          continue;
+        }
+        await _pushTableToServer(_tables[index]);
+      }
+      await _persistPendingTableUpdates();
+    } finally {
+      _flushingPendingTableUpdates = false;
+    }
+  }
+
+  /// Baja el estado de las mesas desde Firestore. Gana el remoto salvo que
+  /// esta tablet tenga un cambio local todavía no confirmado para esa mesa.
+  Future<int> pullServerTables() async {
+    if (_pullingServerTables) return 0;
+    if (!useDirectFirestore || !_webSyncEnabled || !isOnline) return 0;
+    _pullingServerTables = true;
+    try {
+      final response = await _request('GET', '/api/tables');
+      if (!response.ok) return 0;
+      final rawList = response.json?['tables'];
+      if (rawList is! List) return 0;
+
+      final remoteByNumber = <int, RestaurantTable>{};
+      for (final raw in rawList) {
+        if (raw is! Map<String, dynamic>) continue;
+        final table = RestaurantTable.fromJson(Map<String, dynamic>.from(raw));
+        if (table.number < 1) continue;
+        // Mesas sobrantes ya retiradas en ajustes: no las resucita el pull.
+        if (_settings.tableCount > 0 && table.number > _settings.tableCount) {
+          continue;
+        }
+        remoteByNumber[table.number] = table;
+      }
+      if (remoteByNumber.isEmpty) return 0;
+
+      var changed = false;
+      for (final remote in remoteByNumber.values) {
+        final index = _tables.indexWhere((t) => t.number == remote.number);
+        if (index < 0) {
+          _tables.add(remote);
+          changed = true;
+          continue;
+        }
+        if (_pendingTableUpdates.contains(_tableDocId(_tables[index]))) {
+          continue;
+        }
+        if (jsonEncode(_tables[index].toJson()) ==
+            jsonEncode(remote.toJson())) {
+          continue;
+        }
+        _tables[index] = remote;
+        changed = true;
+      }
+      if (!changed) return 0;
+      _tables.sort((a, b) => a.number.compareTo(b.number));
+      await _persistTables();
+      notifyListeners();
+      return remoteByNumber.length;
+    } catch (_) {
+      return 0;
+    } finally {
+      _pullingServerTables = false;
+    }
   }
 
   // ---------------------------------------------------------------------------

@@ -136,7 +136,10 @@ void main() {
     expect(repository.orders.length, before + 1);
     expect(order.total, 39800);
     expect(order.status, OrderStatus.pending);
-    expect(order.synced, isTrue);
+    // Nace en la cola aunque haya red: así se garantiza el POST a Firestore.
+    expect(order.synced, isFalse);
+    await repository.syncPendingOrders();
+    expect(repository.orderById(order.id)?.synced, isTrue);
 
     final reloaded = await RestaurantRepository.load(watchConnectivity: false);
     addTearDown(reloaded.dispose);

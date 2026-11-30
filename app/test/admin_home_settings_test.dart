@@ -153,12 +153,14 @@ void main() {
       const TenantMembership(
         tenantId: 'los-pollos-hermanos',
         role: 'admin',
-        name: 'los pollos hermanos',
+        name: 'soy yo',
+        tenantName: 'los pollos hermanos',
       ),
       const TenantMembership(
         tenantId: 'mis-papitas',
         role: 'cook',
-        name: 'mis-papitas',
+        name: 'eloy',
+        tenantName: 'mis papitas',
       ),
     ];
 
@@ -183,12 +185,14 @@ void main() {
 
     expect(find.text('Selecciona el restaurante'), findsOneWidget);
     expect(find.text('los pollos hermanos · Administrador'), findsOneWidget);
+    expect(find.text('soy yo · Administrador'), findsNothing);
 
     await tester.tap(find.byType(DropdownButtonFormField<String>));
     await tester.pumpAndSettle();
-    expect(find.text('mis-papitas · Cocinero'), findsWidgets);
+    expect(find.text('mis papitas · Cocinero'), findsWidgets);
+    expect(find.text('eloy · Cocinero'), findsNothing);
 
-    await tester.tap(find.text('mis-papitas · Cocinero').last);
+    await tester.tap(find.text('mis papitas · Cocinero').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Abrir'));
     await tester.pumpAndSettle();

@@ -482,6 +482,17 @@ class FirestoreTransport implements ApiTransport {
         'order',
       );
     }
+    if (path == '/api/tables' && method == 'GET') {
+      return _Route.list('tables', 'tables');
+    }
+    final tableMatch = RegExp(r'^/api/tables/([^/]+)$').firstMatch(path);
+    if (tableMatch != null && (method == 'PATCH' || method == 'POST')) {
+      return _Route.patch(
+        'tables',
+        Uri.decodeComponent(tableMatch.group(1)!),
+        'table',
+      );
+    }
     if (path == '/api/customers') {
       if (method == 'GET') return _Route.list('customers', 'customers');
       if (method == 'POST') {

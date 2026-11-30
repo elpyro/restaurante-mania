@@ -494,7 +494,7 @@ Future<String?> showRestaurantPicker({
                     (m) => DropdownMenuItem<String>(
                       value: m.tenantId,
                       child: Text(
-                        '${m.name.isNotEmpty ? m.name : m.tenantId} · '
+                        '${m.tenantName.isNotEmpty ? m.tenantName : m.tenantId} · '
                         '${restaurantRoleLabel(m.role)}',
                         overflow: TextOverflow.ellipsis,
                       ),
