@@ -48,6 +48,7 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
       ),
     );
     if (draft == null) return;
+    final previousImageUrl = item?.imageUrl ?? '';
 
     if (item == null) {
       final created = await repository.addMenuItem(
@@ -89,6 +90,29 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
           allergens: draft.allergens,
         ),
       );
+    }
+    await _deleteReplacedImage(repository, previousImageUrl, draft.imageUrl);
+  }
+
+  /// Borra de Storage la foto que el plato tenía antes de cambiarla. Se ignora
+  /// un fallo de red (la imagen vieja queda huérfana pero el plato ya guardó la
+  /// nueva) y cualquier URL que no pertenezca a este bucket.
+  Future<void> _deleteReplacedImage(
+    RestaurantRepository repository,
+    String previousUrl,
+    String newUrl,
+  ) async {
+    if (previousUrl.isEmpty ||
+        previousUrl == newUrl ||
+        MediaUploadService.objectPath(previousUrl).isEmpty) {
+      return;
+    }
+    try {
+      await MediaUploadService(
+        authService: repository.authServiceForMedia,
+      ).deleteUrl(previousUrl);
+    } catch (_) {
+      // La limpieza es secundaria: nunca debe fallar el guardado del plato.
     }
   }
 
@@ -623,12 +647,19 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
     );
   }
 
-  Future<void> _pickImage() async {
+  Future<void> _pickImage(ImageSource source) async {
     try {
       final picker = ImagePicker();
+      // Calidad alta y límite de resolución: en una foto de móvil se mantiene
+      // la nitidez visible en la web y se evita subir archivos de 10+ MB.
       final file = await picker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 85,
+        source: source,
+        imageQuality: 90,
+        maxWidth: 2048,
+        maxHeight: 2048,
+        preferredCameraDevice: source == ImageSource.camera
+            ? CameraDevice.rear
+            : CameraDevice.front,
       );
       if (file == null) return;
       final url = await _uploadMedia(file, isVideo: false);
@@ -971,7 +1002,8 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
               label: 'Foto del plato',
               path: _imageUrl.text,
               icon: Icons.photo_camera_outlined,
-              onPick: _pickImage,
+              onPick: () => _pickImage(ImageSource.gallery),
+              onTakePhoto: () => _pickImage(ImageSource.camera),
               onClear: () => setState(() => _imageUrl.text = ''),
             ),
             const SizedBox(height: 10),
@@ -1284,6 +1316,7 @@ class _MediaPicker extends StatelessWidget {
     required this.icon,
     required this.onPick,
     required this.onClear,
+    this.onTakePhoto,
   });
 
   final String label;
@@ -1291,6 +1324,7 @@ class _MediaPicker extends StatelessWidget {
   final IconData icon;
   final VoidCallback onPick;
   final VoidCallback onClear;
+  final VoidCallback? onTakePhoto;
 
   bool get _isImage {
     final lower = path.toLowerCase();
@@ -1337,10 +1371,22 @@ class _MediaPicker extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           if (path.isEmpty)
-            OutlinedButton.icon(
-              onPressed: onPick,
-              icon: const Icon(Icons.upload_rounded, size: 16),
-              label: const Text('Subir desde el dispositivo'),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: onPick,
+                  icon: const Icon(Icons.photo_library_outlined, size: 16),
+                  label: const Text('Elegir de la galería'),
+                ),
+                if (onTakePhoto != null)
+                  OutlinedButton.icon(
+                    onPressed: onTakePhoto,
+                    icon: const Icon(Icons.photo_camera_outlined, size: 16),
+                    label: const Text('Tomar foto'),
+                  ),
+              ],
             )
           else ...[
             if (_isImage && File(path).existsSync())
@@ -1370,10 +1416,22 @@ class _MediaPicker extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 6),
-            TextButton.icon(
-              onPressed: onPick,
-              icon: const Icon(Icons.refresh_rounded, size: 16),
-              label: const Text('Cambiar archivo'),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                TextButton.icon(
+                  onPressed: onPick,
+                  icon: const Icon(Icons.photo_library_outlined, size: 16),
+                  label: const Text('Cambiar desde galería'),
+                ),
+                if (onTakePhoto != null)
+                  TextButton.icon(
+                    onPressed: onTakePhoto,
+                    icon: const Icon(Icons.photo_camera_outlined, size: 16),
+                    label: const Text('Tomar foto'),
+                  ),
+              ],
             ),
           ],
         ],

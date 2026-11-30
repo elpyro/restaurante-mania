@@ -15,6 +15,7 @@ import '../crm/crm_screen.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../inventory/inventory_screen.dart';
 import '../more/more_screen.dart';
+import '../notifications/notifications_screen.dart';
 import '../orders/orders_screen.dart';
 import '../reports/reports_screen.dart';
 import '../tables/tables_screen.dart';
@@ -74,6 +75,7 @@ class _AppShellState extends State<AppShell> {
     switch (target.type) {
       case AppNotificationType.newOrder:
       case AppNotificationType.orderReady:
+      case AppNotificationType.paidOrder:
         _openOrders(target.orderFilter);
       case AppNotificationType.lowStock:
       case AppNotificationType.outOfStock:
@@ -176,12 +178,21 @@ class _AppShellState extends State<AppShell> {
       selectedIcon: Icons.people_rounded,
       builder: () => const CrmScreen(),
     );
+    // Los administradores ajustan los avisos desde Más → Configuración; el
+    // acceso directo queda reservado al resto de perfiles.
+    final notifications = _Destination(
+      tab: AppTab.notifications,
+      label: 'Notificaciones',
+      icon: Icons.notifications_none_rounded,
+      selectedIcon: Icons.notifications_rounded,
+      builder: () => const NotificationsScreen(),
+    );
 
     return switch (role) {
       UserRole.admin => [dashboard, orders, tables, crm, more],
-      UserRole.cashier => [dashboard, orders, tables, reports],
-      UserRole.waiter => [dashboard, tables, orders],
-      UserRole.cook => [dashboard, orders, tables],
+      UserRole.cashier => [dashboard, orders, tables, reports, notifications],
+      UserRole.waiter => [dashboard, tables, orders, notifications],
+      UserRole.cook => [dashboard, orders, tables, notifications],
     };
   }
 

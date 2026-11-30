@@ -262,16 +262,20 @@ async function loadMenuByIdForTransaction(
 type PushEventType =
   | "new_order"
   | "order_ready"
+  | "paid_order"
   | "low_stock"
   | "out_of_stock"
   | "shift_closed";
 
+// Todos los perfiles reciben todos los avisos; cada dispositivo decide qué
+// muestra según sus preferencias. El cierre de caja es exclusivo de administración.
 const PUSH_ROLES: Record<PushEventType, string[]> = {
-  new_order: ["admin", "cashier", "cook"],
-  order_ready: ["admin", "cashier", "waiter"],
-  low_stock: ["admin", "cook"],
-  out_of_stock: ["admin", "cook"],
-  shift_closed: ["admin", "cashier"],
+  new_order: ["admin", "cashier", "waiter", "cook"],
+  order_ready: ["admin", "cashier", "waiter", "cook"],
+  paid_order: ["admin", "cashier", "waiter", "cook"],
+  low_stock: ["admin", "cashier", "waiter", "cook"],
+  out_of_stock: ["admin", "cashier", "waiter", "cook"],
+  shift_closed: ["admin"],
 };
 
 interface PushTokenEntry {
@@ -1156,6 +1160,43 @@ export const notifyOrderReady = onDocumentUpdated(
       body: `${customerName} · ${orderType}`,
       orderId,
       excludeUid: firstText(after, ["lastChangedBy", "updatedBy"]),
+    });
+  },
+);
+
+// =============================================================================
+// notifyOrderPaid: aviso cuando se registra el cobro de un pedido.
+// =============================================================================
+
+export const notifyOrderPaid = onDocumentUpdated(
+  "tenants/{tenantId}/orders/{orderId}",
+  async (event) => {
+    if (!event.data) return;
+    const before = event.data.before.data();
+    const after = event.data.after.data();
+    if (before?.paymentStatus === "paid" || after?.paymentStatus !== "paid") {
+      return;
+    }
+
+    const tenantId = event.params.tenantId;
+    const orderId = event.params.orderId;
+    const code = typeof after.code === "string" ? after.code : orderId;
+    const customerName =
+      typeof after.customerName === "string" ? after.customerName : "Cliente";
+    const total = numericValue(after.total);
+
+    await notifyTenant({
+      tenantId,
+      type: "paid_order",
+      eventId: `paid_order:${tenantId}:${orderId}:${eventMarker(event.data.after, after, ["paidAt", "updatedAt"])}`,
+      title: `Pedido cobrado ${code}`,
+      body: `${customerName} · $${total.toFixed(0)}`,
+      orderId,
+      excludeUid: firstText(after, [
+        "paidBy",
+        "lastChangedBy",
+        "updatedBy",
+      ]),
     });
   },
 );

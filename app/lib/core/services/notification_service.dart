@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 enum AppNotificationType {
   newOrder('new_order', 'Nuevo pedido', 'toCollect'),
   orderReady('order_ready', 'Pedido listo', 'ready'),
+  paidOrder('paid_order', 'Pedido cobrado', 'paid'),
   lowStock('low_stock', 'Stock bajo', 'all'),
   outOfStock('out_of_stock', 'Sin stock', 'all'),
   shiftClosed('shift_closed', 'Cierre de caja', 'all');
@@ -35,8 +36,13 @@ enum AppNotificationType {
 enum NotificationTone {
   classic('Clásico', 'classic'),
   chime('Campana', 'chime'),
+  bell('Campanita', 'bell'),
   double('Doble', 'double'),
-  soft('Suave', 'soft');
+  soft('Suave', 'soft'),
+  ring('Timbre', 'ring'),
+  triple('Triple', 'triple'),
+  pulse('Pulso', 'pulse'),
+  alarm('Alarma', 'alarm');
 
   const NotificationTone(this.label, this.value);
 
@@ -90,6 +96,7 @@ class NotificationPreferences {
   })  : enabled = enabled ?? const {
           AppNotificationType.newOrder: true,
           AppNotificationType.orderReady: true,
+          AppNotificationType.paidOrder: true,
           AppNotificationType.lowStock: true,
           AppNotificationType.outOfStock: true,
           AppNotificationType.shiftClosed: true,
@@ -97,6 +104,7 @@ class NotificationPreferences {
         tones = tones ?? const {
           AppNotificationType.newOrder: NotificationTone.classic,
           AppNotificationType.orderReady: NotificationTone.chime,
+          AppNotificationType.paidOrder: NotificationTone.bell,
           AppNotificationType.lowStock: NotificationTone.double,
           AppNotificationType.outOfStock: NotificationTone.double,
           AppNotificationType.shiftClosed: NotificationTone.soft,
@@ -104,6 +112,7 @@ class NotificationPreferences {
         importances = importances ?? const {
           AppNotificationType.newOrder: NotificationImportance.high,
           AppNotificationType.orderReady: NotificationImportance.high,
+          AppNotificationType.paidOrder: NotificationImportance.high,
           AppNotificationType.lowStock: NotificationImportance.normal,
           AppNotificationType.outOfStock: NotificationImportance.high,
           AppNotificationType.shiftClosed: NotificationImportance.low,
@@ -219,6 +228,20 @@ class NotificationPreferences {
       // El silenciado es best-effort; no debe bloquear la UI.
     }
   }
+}
+
+/// Compara al autor de un cambio con la cuenta activa. Se usa tanto para el
+/// aviso local del polling como para el push: quien origina el cambio no recibe
+/// su propia notificación. Acepta UID o email para cubrir cuentas migradas.
+bool isNotificationActor(
+  String? actor, {
+  String? uid,
+  String? email,
+}) {
+  final value = actor?.trim().toLowerCase();
+  if (value == null || value.isEmpty) return false;
+  return value == uid?.trim().toLowerCase() ||
+      value == email?.trim().toLowerCase();
 }
 
 /// Destino solicitado al tocar una notificación. Lo consume `AppShell` para

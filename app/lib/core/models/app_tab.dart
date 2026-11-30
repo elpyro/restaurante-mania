@@ -1,1 +1,1 @@
-enum AppTab { dashboard, orders, tables, menu, reports, more, crm }
+enum AppTab { dashboard, orders, tables, menu, reports, more, crm, notifications }

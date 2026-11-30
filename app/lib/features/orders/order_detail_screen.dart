@@ -1131,21 +1131,7 @@ class _Timeline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final timeline = order.type == OrderType.delivery
-        ? const [
-            OrderStatus.pending,
-            OrderStatus.confirmed,
-            OrderStatus.preparing,
-            OrderStatus.ready,
-            OrderStatus.sent,
-          ]
-        : const [
-            OrderStatus.pending,
-            OrderStatus.confirmed,
-            OrderStatus.preparing,
-            OrderStatus.ready,
-            OrderStatus.delivered,
-          ];
+    final timeline = orderStatusTimeline(order.type);
     final current = timeline.indexOf(order.status);
 
     return Container(

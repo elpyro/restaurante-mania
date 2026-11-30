@@ -28,7 +28,6 @@ class OrderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final statusColor = orderStatusColor(order.status);
     final isWebOrder = order.source == 'web';
     final itemsSummary = order.items
         .take(3)
@@ -139,11 +138,7 @@ class OrderCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                   ],
-                  StatusPill(
-                    label: order.status.label,
-                    color: statusColor,
-                    icon: orderStatusIcon(order.status),
-                  ),
+                  OrderStatusTimelineCompact(order: order),
                 ],
               ),
               const SizedBox(height: 8),
@@ -215,6 +210,59 @@ class OrderCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Versión compacta del recorrido de estados para la lista: puntos y
+/// conectores en vez de los textos completos del detalle, más la etiqueta del
+/// estado actual para que se entienda de un vistazo.
+class OrderStatusTimelineCompact extends StatelessWidget {
+  const OrderStatusTimelineCompact({super.key, required this.order});
+
+  final Order order;
+
+  @override
+  Widget build(BuildContext context) {
+    final timeline = orderStatusTimeline(order.type);
+    final current = timeline.indexOf(order.status);
+    final cancelled = order.status == OrderStatus.cancelled;
+    final doneColor = cancelled ? AppTheme.danger : AppTheme.success;
+
+    return Tooltip(
+      message: cancelled
+          ? '${timeline.map((status) => status.label).join(' → ')} · Cancelado'
+          : timeline.map((status) => status.label).join(' → '),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var index = 0; index < timeline.length; index++) ...[
+            if (index > 0)
+              Container(
+                width: 5,
+                height: 2,
+                color: index <= current ? doneColor : const Color(0xFFE7E5E4),
+              ),
+            Container(
+              width: 7,
+              height: 5,
+              decoration: BoxDecoration(
+                color: index <= current ? doneColor : const Color(0xFFD6D3D1),
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+          ],
+          const SizedBox(width: 6),
+          Text(
+            order.status.label,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: orderStatusColor(order.status),
+            ),
+          ),
+        ],
       ),
     );
   }

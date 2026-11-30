@@ -69,6 +69,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       'pending' => order.status == OrderStatus.pending,
       'preparing' => order.status == OrderStatus.preparing,
       'ready' => order.status == OrderStatus.ready,
+      'paid' => order.paymentStatus == PaymentStatus.paid,
       'delivered' => order.status == OrderStatus.delivered,
       _ => true,
     };
@@ -522,6 +523,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 _FilterChip(
                   label: 'Listos',
                   value: 'ready',
+                  selected: _filter,
+                  onSelected: (value) => setState(() => _filter = value),
+                ),
+                _FilterChip(
+                  label: 'Cobrados',
+                  value: 'paid',
                   selected: _filter,
                   onSelected: (value) => setState(() => _filter = value),
                 ),

@@ -5,6 +5,7 @@ import 'package:notification_sound/notification_sound.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/data/repository.dart';
+import '../../core/models/role.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
@@ -24,6 +25,7 @@ class NotificationsScreen extends StatelessWidget {
     AppNotificationType.newOrder: 'Pedidos nuevos de la web y del POS.',
     AppNotificationType.orderReady:
         'Cuando un pedido queda listo para entregar.',
+    AppNotificationType.paidOrder: 'Cuando se registra el cobro de un pedido.',
     AppNotificationType.lowStock: 'Ingredientes que bajan de su stock mínimo.',
     AppNotificationType.outOfStock: 'Ingredientes agotados (stock en cero).',
     AppNotificationType.shiftClosed: 'Cierre de caja y del turno.',
@@ -70,6 +72,8 @@ class NotificationsScreen extends StatelessWidget {
         return Icons.receipt_long;
       case AppNotificationType.orderReady:
         return Icons.check_circle;
+      case AppNotificationType.paidOrder:
+        return Icons.payments_outlined;
       case AppNotificationType.lowStock:
         return Icons.inventory_2;
       case AppNotificationType.outOfStock:
@@ -83,6 +87,14 @@ class NotificationsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final repository = context.watch<RestaurantRepository>();
     final preferences = repository.notificationPreferences;
+    // El cierre de caja solo se entrega a administradores (Functions y el
+    // aviso local), así que tampoco se ofrece a los demás perfiles.
+    final isAdmin = (repository.role ?? UserRole.admin) == UserRole.admin;
+    final types = isAdmin
+        ? AppNotificationType.values
+        : AppNotificationType.values
+            .where((type) => type != AppNotificationType.shiftClosed)
+            .toList();
 
     final content = ListView(
       shrinkWrap: embedded,
@@ -93,9 +105,10 @@ class NotificationsScreen extends StatelessWidget {
           const Padding(
             padding: EdgeInsets.only(bottom: 10),
             child: HelpHint(
-              'Esta pantalla ajusta los avisos de la app. Úsala para silenciar '
-              'todo o elegir sonido e importancia por tipo de evento. Tip: los '
-              'cambios se aplican al instante.',
+              'Recibes todos los avisos salvo los que desactives aquí; los '
+              'cambios que haces tú no te avisan. También puedes elegir el '
+              'sonido y la importancia de cada evento. Tip: los cambios se '
+              'aplican al instante.',
             ),
           ),
         Container(
@@ -105,20 +118,23 @@ class NotificationsScreen extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: const Color(0xFFEDEAE6)),
           ),
-          child: SwitchListTile(
-            value: preferences.silentAll,
-            onChanged: (value) => unawaited(
-              _update(context, preferences.copyWith(silentAll: value)),
+          child: Material(
+            type: MaterialType.transparency,
+            child: SwitchListTile(
+              value: preferences.silentAll,
+              onChanged: (value) => unawaited(
+                _update(context, preferences.copyWith(silentAll: value)),
+              ),
+              title: const Text(
+                'Silenciar todas',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              ),
+              subtitle: const Text(
+                'No mostrar ni sonar ningún aviso en este dispositivo.',
+                style: TextStyle(fontSize: 11),
+              ),
+              activeThumbColor: AppTheme.brand,
             ),
-            title: const Text(
-              'Silenciar todas',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-            ),
-            subtitle: const Text(
-              'No mostrar ni sonar ningún aviso en este dispositivo.',
-              style: TextStyle(fontSize: 11),
-            ),
-            activeThumbColor: AppTheme.brand,
           ),
         ),
         const SizedBox(height: 14),
@@ -138,9 +154,13 @@ class NotificationsScreen extends StatelessWidget {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
-          child: Column(
-            children: [
-              for (final type in AppNotificationType.values) ...[
+          // Material transparente para que los SwitchListTile pinten su ink
+          // dentro del Card (Flutter avisa si el DecoratedBox lo tapa).
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              children: [
+                for (final type in types) ...[
                 SwitchListTile(
                   value: preferences.isEnabled(type),
                   onChanged: (value) {
@@ -246,10 +266,10 @@ class NotificationsScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (type != AppNotificationType.values.last)
-                  const Divider(height: 1),
+                if (type != types.last) const Divider(height: 1),
               ],
-            ],
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 12),

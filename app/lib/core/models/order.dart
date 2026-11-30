@@ -45,6 +45,26 @@ enum OrderStatus {
       };
 }
 
+/// Pasos que muestra el recorrido de un pedido, compartido por el detalle y la
+/// versión compacta de la lista. Los domicilios terminan en `sent`, el resto en
+/// `delivered`.
+List<OrderStatus> orderStatusTimeline(OrderType type) =>
+    type == OrderType.delivery
+        ? const [
+            OrderStatus.pending,
+            OrderStatus.confirmed,
+            OrderStatus.preparing,
+            OrderStatus.ready,
+            OrderStatus.sent,
+          ]
+        : const [
+            OrderStatus.pending,
+            OrderStatus.confirmed,
+            OrderStatus.preparing,
+            OrderStatus.ready,
+            OrderStatus.delivered,
+          ];
+
 enum OrderType {
   pickup('Para recoger'),
   delivery('Domicilio'),

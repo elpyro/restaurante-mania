@@ -71,4 +71,24 @@ void main() {
     expect(totalFirst, isNot(oldestFirst));
     expect(find.text('Mayor total primero'), findsWidgets);
   });
+
+  testWidgets('el filtro de cobrados está disponible en la lista', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final repository = await RestaurantRepository.load(
+      watchConnectivity: false,
+    );
+    addTearDown(repository.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<RestaurantRepository>.value(
+        value: repository,
+        child: const MaterialApp(home: OrdersScreen(initialFilter: 'all')),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cobrados'), findsOneWidget);
+  });
 }

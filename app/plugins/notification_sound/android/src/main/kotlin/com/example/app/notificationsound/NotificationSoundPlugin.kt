@@ -76,14 +76,19 @@ class NotificationSoundPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     private fun canonical(tone: String?): String = when (tone) {
-        "chime", "double", "soft" -> tone
+        "chime", "bell", "double", "soft", "ring", "triple", "pulse", "alarm" -> tone
         else -> "classic"
     }
 
     private fun resourceFor(tone: String): Int = when (tone) {
         "chime" -> R.raw.tone_chime
+        "bell" -> R.raw.tone_bell
         "double" -> R.raw.tone_double
         "soft" -> R.raw.tone_soft
+        "ring" -> R.raw.tone_ring
+        "triple" -> R.raw.tone_triple
+        "pulse" -> R.raw.tone_pulse
+        "alarm" -> R.raw.tone_alarm
         else -> R.raw.alert_sound
     }
 

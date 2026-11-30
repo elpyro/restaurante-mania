@@ -46,6 +46,14 @@ void main() {
     ).evaluate().first.widget as Material;
     expect(material.color, const Color(0xFFF0F9FF));
     expect(find.text('Web'), findsOneWidget);
+    expect(find.byType(OrderStatusTimelineCompact), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(OrderStatusTimelineCompact),
+        matching: find.text('Pendiente'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('los pedidos del local mantienen el tono normal', (tester) async {

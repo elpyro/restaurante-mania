@@ -52,6 +52,12 @@ function resolveRequestTenant(request: NextRequest): string {
   });
 }
 
+/** Marca que la URL pública sigue siendo `/menu...` aunque se reescriba a una
+ * ruta interna (`/inicio`, `/menu/<slug>`). Sin esta señal, la siguiente
+ * evaluación del proxy ve `/inicio` como una ruta directa y redirige a `/menu`,
+ * perdiendo el tenant y generando un bucle de redirecciones. */
+const REWRITTEN_HEADER = "x-rm-rewritten";
+
 function requestHeadersFor(
   request: NextRequest,
   tenantId: string,
@@ -147,6 +153,9 @@ export function proxy(request: NextRequest) {
   }
 
   if (isSpecialPath(pathname)) {
+    if (request.headers.get(REWRITTEN_HEADER) === "1") {
+      return NextResponse.next();
+    }
     const tenantId = resolveRequestTenant(request);
     return withTenantCookie(
       NextResponse.next({
@@ -154,6 +163,16 @@ export function proxy(request: NextRequest) {
       }),
       tenantId,
     );
+  }
+
+  if (
+    pathname === MENU_BASE_PATH ||
+    pathname === "/inicio" ||
+    pathname.startsWith("/inicio/")
+  ) {
+    if (request.headers.get(REWRITTEN_HEADER) === "1") {
+      return NextResponse.next();
+    }
   }
 
   if (pathname === MENU_BASE_PATH) {
@@ -170,8 +189,10 @@ export function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = target.path;
     url.searchParams.delete("tenant");
+    const headers = requestHeadersFor(request, target.tenantId);
+    headers.set(REWRITTEN_HEADER, "1");
     const response = NextResponse.rewrite(url, {
-      request: { headers: requestHeadersFor(request, target.tenantId) },
+      request: { headers },
     });
     return withTenantCookie(response, target.tenantId);
   }

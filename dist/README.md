@@ -2,11 +2,11 @@
 
 ## Archivo
 
-- `restaurante-mania-v2.0.0.apk` — 63,7 MB (66.786.924 bytes)
+- `restaurante-mania-v2.0.0-notificaciones.apk` — 63,9 MB (67.052.368 bytes)
 - Versión pubspec: `2.0.0+2`
 - Paquete Android: `com.softwaremania.restaurantemania`
-- SHA256: `de217011d9afadc65b39749eb8d3003125153d91d075a53549506c845ed06110`
-  (también en `restaurante-mania-v2.0.0.apk.sha256`)
+- SHA256: `811f7faf40c12f0007a71581c6f3b7bf1ed79f735135f50c89a440374a78240f`
+  (también en `restaurante-mania-v2.0.0-notificaciones.apk.sha256`)
 
 ## Compilación
 
@@ -25,13 +25,13 @@ La clave web es pública (cliente Firebase); no se incluyen secretos en la APK.
 ## Instalación
 
 ```powershell
-adb install -r restaurante-mania-v2.0.0.apk
+adb install -r restaurante-mania-v2.0.0-notificaciones.apk
 ```
 
 Para verificar la integridad antes de instalar:
 
 ```powershell
-certutil -hashfile restaurante-mania-v2.0.0.apk SHA256
+certutil -hashfile restaurante-mania-v2.0.0-notificaciones.apk SHA256
 ```
 
 ## Incluye
@@ -66,6 +66,45 @@ certutil -hashfile restaurante-mania-v2.0.0.apk SHA256
   vez del nombre de la persona guardado en `all_user`.
 - Sin cambios en `firestore.rules`, `firestore.indexes.json` ni en la frecuencia
   de sondeo (sigue en 12 s). Sin `onSnapshot`.
+
+### Notificaciones y auditoría (2026-11-30)
+
+- **Nueve tonos:** `classic`, `chime`, `bell` («Campanita»), `double`, `soft`,
+  `ring`, `triple`, `pulse` y `alarm`. `chime` y `bell` son melodías distintas;
+  los cinco nuevos WAV se empaquetan en el plugin nativo.
+- **«Notificaciones» como pestaña inferior** para cajero, mesero y cocinero; el
+  administrador sigue ajustando los avisos desde el acordeón de Configuración.
+- **Aviso «Pedido cobrado» (`paid_order`):** tono Campanita, importancia alta y
+  filtro «Cobrados». Llega a todos los roles; el dispositivo que originó el cobro
+  se excluye por `paidBy`/`lastChangedBy`/`updatedBy`. `shift_closed` solo se
+  envía a administradores.
+- **Trigger `notifyOrderPaid`** añadido a Cloud Functions (TypeScript, Admin SDK,
+  stateless) y compilado con `tsc`. **Pendiente de deploy**: la APK avisa por su
+  cuenta con `showLocal`; el push a otros dispositivos requiere desplegar la
+  Function.
+- **Auditoría estable:** `mergeOrderAudits()` fusiona el historial local y el
+  remoto sin duplicados y lo ordena cronológicamente. Un documento remoto más
+  viejo que la última escritura local ya no revierte el estado/cobro ni borra las
+  entradas recientes. El `auditLog` viaja en el `PATCH` de Firestore directo.
+- **Foto de plato:** «Elegir de la galería» y «Tomar foto» comprimen a
+  `imageQuality: 90`, máximo `2048×2048`. Al guardar un plato con imagen nueva se
+  borra de Storage la foto anterior (si pertenece al bucket); un fallo de red no
+  impide el guardado.
+- **Línea de estados:** helper compartido `orderStatusTimeline()` y versión
+  compacta en la lista de pedidos (puntos/conectores + etiqueta del estado).
+
+### Web: carrito y bucle de redirecciones
+
+El carrito **no usa Firestore**: se guarda en `localStorage`
+(`rm_<tenant>_cart_v1`, o `rm_cart_v1` para `mania`). Por tanto
+`firestore.rules` no podía impedir «Agregar al carrito». La causa real era el
+proxy de Next 16: al reescribir `/menu/restaurante-<id>/...` a la ruta interna
+`/inicio`, la siguiente evaluación trataba `/inicio` como ruta pública y
+redirigía a `/menu` → `mania`, hasta agotar las redirecciones. La página nunca
+cargaba y el botón no existía. `src/proxy.ts` marca ahora el rewrite con
+`x-rm-rewritten` y deja pasar las rutas internas. Verificado en `next start`:
+la menú del tenant carga con 200 y clic en «Agregar» escribe
+`rm_los-pollos-hermanos_cart_v1`. Web: `build`, `typecheck` y 140 tests OK.
 
 ## Nota para la prueba
 

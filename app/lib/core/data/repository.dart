@@ -95,6 +95,34 @@ List<Ingredient> mergeServerIngredients(
   return merged;
 }
 
+String _auditEntryKey(OrderAuditEntry entry) => [
+      entry.action,
+      entry.detail,
+      entry.timestamp.toIso8601String(),
+      entry.actorId ?? '',
+    ].join('|');
+
+bool _sameAuditEntry(OrderAuditEntry a, OrderAuditEntry b) =>
+    _auditEntryKey(a) == _auditEntryKey(b);
+
+/// La auditoría es un historial: un documento remoto que no trae las últimas
+/// entradas locales no debe borrarlas. Se unen ambos lados por identidad y se
+/// ordenan cronológicamente para que el detalle del pedido siempre muestre la
+/// secuencia completa.
+@visibleForTesting
+List<OrderAuditEntry> mergeOrderAudits(
+  List<OrderAuditEntry> local,
+  List<OrderAuditEntry> remote,
+) {
+  final seen = <String>{};
+  final merged = <OrderAuditEntry>[];
+  for (final entry in [...local, ...remote]) {
+    if (seen.add(_auditEntryKey(entry))) merged.add(entry);
+  }
+  merged.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+  return merged;
+}
+
 /// Repositorio offline-first.
 ///
 /// Persiste todo en SharedPreferences y mantiene una cola de pedidos sin
@@ -339,6 +367,10 @@ class RestaurantRepository extends ChangeNotifier {
   bool _serverMenuCatalogLoaded = false;
   Set<String> _serverMenuCatalogIds = <String>{};
   Map<String, Map<String, dynamic>> _pendingIngredientStocks = {};
+
+  /// Stock tocado en este dispositivo: evita avisar por el cambio que el propio
+  /// usuario acaba de hacer cuando el polling lo trae de vuelta de Firestore.
+  final Map<String, DateTime> _recentLocalStockChanges = {};
 
   /// Cambios de pedido confirmados localmente pero no publicados aún.
   Set<String> _pendingOrderUpdates = {};
@@ -2414,6 +2446,7 @@ class RestaurantRepository extends ChangeNotifier {
       final notifyChanges = _ordersPrimed;
       _ordersPrimed = true;
       final readyToNotify = <Order>[];
+      final paidToNotify = <Order>[];
 
       final existingIds = _orders.map((order) => order.id).toSet();
       final imported = <Order>[];
@@ -2464,69 +2497,86 @@ class RestaurantRepository extends ChangeNotifier {
         // borra datos que la app ya tenía.
         final mergedJson = <String, dynamic>{...local.toJson(), ...rawMap};
         if (!hasSource) mergedJson['source'] = local.source;
-        if (!hasRemoteAudit) {
-          mergedJson['auditLog'] = local.auditLog
-              .map((entry) => entry.toJson())
-              .toList();
-        }
+        // Nunca sustituimos el historial local por el remoto: Firestore suele
+        // conservar solo «Pedido creado» y las entradas nuevas se perderían al
+        // siguiente pull (era el efecto de «la auditoría se deshace sola»).
+        mergedJson['auditLog'] = mergeOrderAudits(
+          local.auditLog,
+          remote.auditLog,
+        ).map((entry) => entry.toJson()).toList();
         final merged = Order.fromJson(mergedJson);
         final changed =
             jsonEncode(merged.toJson()) != jsonEncode(local.toJson());
         if (!changed) continue;
 
+        // Un documento remoto más viejo que la última escritura local no debe
+        // revertir el estado/cobro recién aplicado. Aun así se conservan las
+        // entradas de auditoría que el remoto sí traiga.
+        final remoteIsStale =
+            merged.updatedAt.isBefore(local.updatedAt) &&
+            local.auditLog.any(
+              (entry) => !remote.auditLog.any((r) => _sameAuditEntry(entry, r)),
+            );
+        final effective = remoteIsStale ? local : merged;
+
         if (notifyChanges &&
             local.status != OrderStatus.ready &&
-            merged.status == OrderStatus.ready) {
-          readyToNotify.add(merged);
+            effective.status == OrderStatus.ready) {
+          readyToNotify.add(effective);
+        }
+        if (notifyChanges &&
+            local.paymentStatus != PaymentStatus.paid &&
+            effective.paymentStatus == PaymentStatus.paid) {
+          paidToNotify.add(effective);
         }
         // Otro perfil también puede cambiar quién cobró después del pago.
         final payerChanged =
-            (merged.paidAt != null && local.paidAt != merged.paidAt) ||
-            (merged.paidBy != null && local.paidBy != merged.paidBy) ||
-            (merged.paidByName != null &&
-                local.paidByName != merged.paidByName);
+            (effective.paidAt != null && local.paidAt != effective.paidAt) ||
+            (effective.paidBy != null && local.paidBy != effective.paidBy) ||
+            (effective.paidByName != null &&
+                local.paidByName != effective.paidByName);
 
-        final audit = [...merged.auditLog];
-        if (local.status != merged.status) {
+        final audit = mergeOrderAudits(local.auditLog, effective.auditLog);
+        if (local.status != effective.status) {
           _addRemoteAudit(
             audit,
             action: 'Estado actualizado desde la web',
-            timestamp: merged.updatedAt,
-            actorName: merged.source == 'web'
+            timestamp: effective.updatedAt,
+            actorName: effective.source == 'web'
                 ? 'Web pública'
-                : merged.updatedByName,
-            detail: '${local.status.label} → ${merged.status.label}',
+                : effective.updatedByName,
+            detail: '${local.status.label} → ${effective.status.label}',
           );
         }
-        if (local.paymentStatus != merged.paymentStatus) {
+        if (local.paymentStatus != effective.paymentStatus) {
           _addRemoteAudit(
             audit,
             action: 'Pago actualizado desde la web',
-            timestamp: merged.updatedAt,
-            actorName: merged.source == 'web'
+            timestamp: effective.updatedAt,
+            actorName: effective.source == 'web'
                 ? 'Web pública'
-                : merged.updatedByName,
+                : effective.updatedByName,
             detail:
-                '${local.paymentStatus.label} → ${merged.paymentStatus.label}',
+                '${local.paymentStatus.label} → ${effective.paymentStatus.label}',
           );
         }
-        if (payerChanged && merged.paidByName != null) {
+        if (payerChanged && effective.paidByName != null) {
           _addRemoteAudit(
             audit,
             action: 'Cobrador actualizado desde la web',
-            timestamp: merged.updatedAt,
-            actorName: merged.source == 'web'
+            timestamp: effective.updatedAt,
+            actorName: effective.source == 'web'
                 ? 'Web pública'
-                : merged.updatedByName,
-            detail: merged.paidByName!,
+                : effective.updatedByName,
+            detail: effective.paidByName!,
           );
         }
-        _orders[index] = merged.copyWith(auditLog: audit);
+        _orders[index] = effective.copyWith(auditLog: audit);
         updatedExisting = true;
-        if (merged.source == 'web' &&
-            !merged.inventoryDeducted &&
-            _isDeductibleStatus(merged.status) &&
-            consumptionForOrder(merged).isNotEmpty) {
+        if (effective.source == 'web' &&
+            !effective.inventoryDeducted &&
+            _isDeductibleStatus(effective.status) &&
+            consumptionForOrder(effective).isNotEmpty) {
           webReconcileIds.add(id);
         }
       }
@@ -2559,6 +2609,8 @@ class RestaurantRepository extends ChangeNotifier {
       // Avisos locales de respaldo cuando FCM no está disponible (modo web/QA).
       if (notifyChanges) {
         for (final order in imported) {
+          // Quien creó el pedido no recibe el aviso (ya lo ve en su pantalla).
+          if (_isCurrentUser(order.createdBy)) continue;
           unawaited(
             NotificationService.instance.showLocal(
               type: AppNotificationType.newOrder,
@@ -2571,12 +2623,30 @@ class RestaurantRepository extends ChangeNotifier {
           );
         }
         for (final order in readyToNotify) {
+          if (_isCurrentUser(order.updatedBy ?? order.createdBy)) continue;
           unawaited(
             NotificationService.instance.showLocal(
               type: AppNotificationType.orderReady,
               tenantId: tenantId,
               title: 'Pedido listo ${order.code}',
               body: '${order.customerName} · ${order.type.label}',
+              orderId: order.id,
+            ),
+          );
+        }
+        for (final order in paidToNotify) {
+          // Quien cobró no recibe su propio aviso: ya lo ve en su pantalla.
+          if (_isCurrentUser(order.paidBy ??
+              order.updatedBy ??
+              order.createdBy)) {
+            continue;
+          }
+          unawaited(
+            NotificationService.instance.showLocal(
+              type: AppNotificationType.paidOrder,
+              tenantId: tenantId,
+              title: 'Pedido cobrado ${order.code}',
+              body: '${order.customerName} · \$${order.total.toStringAsFixed(0)}',
               orderId: order.id,
             ),
           );
@@ -2635,6 +2705,9 @@ class RestaurantRepository extends ChangeNotifier {
         if (order.payments.isNotEmpty)
           'payments': order.payments.map((p) => p.toJson()).toList(),
         'updatedAt': order.updatedAt.toIso8601String(),
+        // La auditoría viaja con el cambio para que otros dispositivos no
+        // reconstruyan el historial solo con el evento de creación.
+        'auditLog': order.auditLog.map((entry) => entry.toJson()).toList(),
       },
     };
     final response = await _request(
@@ -3093,6 +3166,7 @@ class RestaurantRepository extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   void _queueIngredientPatch(Ingredient ingredient) {
+    _recentLocalStockChanges[ingredient.id] = DateTime.now();
     _pendingIngredientStocks[ingredient.id] = {
       'name': ingredient.name,
       'unit': ingredient.unit.symbol,
@@ -3450,11 +3524,14 @@ class RestaurantRepository extends ChangeNotifier {
       };
 
       final remote = <Ingredient>[];
+      final remoteActors = <String, String?>{};
       for (final raw in rawList) {
         if (raw is! Map<String, dynamic>) continue;
         final id = raw['id'] as String?;
         final stock = (raw['stock'] as num?)?.toDouble();
         if (id == null || id.isEmpty || stock == null) continue;
+        remoteActors[id] = (raw['updatedBy'] ?? raw['lastChangedBy'])
+            ?.toString();
         remote.add(
           Ingredient(
             id: id,
@@ -3492,6 +3569,10 @@ class RestaurantRepository extends ChangeNotifier {
         // cambio. Un cruce posterior de stock bajo sí se avisa por separado.
         for (final ingredient in merged.where((item) => item.stock <= 0)) {
           if (wasOut.contains(ingredient.id)) continue;
+          if (_isCurrentUser(remoteActors[ingredient.id]) ||
+              _isRecentLocalStockChange(ingredient.id)) {
+            continue;
+          }
           unawaited(
             NotificationService.instance.showLocal(
               type: AppNotificationType.outOfStock,
@@ -3506,6 +3587,10 @@ class RestaurantRepository extends ChangeNotifier {
           (item) => item.isLow && item.stock > 0,
         )) {
           if (wasLow.contains(ingredient.id)) continue;
+          if (_isCurrentUser(remoteActors[ingredient.id]) ||
+              _isRecentLocalStockChange(ingredient.id)) {
+            continue;
+          }
           unawaited(
             NotificationService.instance.showLocal(
               type: AppNotificationType.lowStock,
@@ -4966,6 +5051,23 @@ class RestaurantRepository extends ChangeNotifier {
   NotificationPreferences get notificationPreferences =>
       _notificationPreferences;
 
+  /// El autor de un cambio no recibe su propio aviso, igual que hace Functions
+  /// con `excludeUid`. Comparamos UID y email para cubrir cuentas migradas.
+  bool _isCurrentUser(String? actor) {
+    final current = _currentUser;
+    return isNotificationActor(actor, uid: current?.id, email: current?.email);
+  }
+
+  bool _isRecentLocalStockChange(String ingredientId) {
+    final at = _recentLocalStockChanges[ingredientId];
+    if (at == null) return false;
+    if (DateTime.now().difference(at) > const Duration(minutes: 2)) {
+      _recentLocalStockChanges.remove(ingredientId);
+      return false;
+    }
+    return true;
+  }
+
   /// Silencia todos los avisos o solo los tipos indicados. Se guarda en el
   /// dispositivo (no por tenant) y se aplica también en el isolate de FCM.
   Future<void> updateNotificationPreferences(
@@ -5629,7 +5731,11 @@ class RestaurantRepository extends ChangeNotifier {
         await _persistActiveShift();
         notifyListeners();
       }
-      if (notifyChanges && remoteShifts is List<dynamic>) {
+      // El cierre de caja solo se entrega a administradores; tampoco avisamos
+      // a quien acaba de cerrar el turno.
+      if (notifyChanges &&
+          role == UserRole.admin &&
+          remoteShifts is List<dynamic>) {
         for (final raw in remoteShifts.whereType<Map<String, dynamic>>()) {
           final parsed = CashShift.fromJson(raw);
           if (parsed.id.isEmpty ||
@@ -5637,6 +5743,7 @@ class RestaurantRepository extends ChangeNotifier {
               knownClosedIds.contains(parsed.id)) {
             continue;
           }
+          if (_isCurrentUser(parsed.closedBy)) continue;
           unawaited(
             NotificationService.instance.showLocal(
               type: AppNotificationType.shiftClosed,
