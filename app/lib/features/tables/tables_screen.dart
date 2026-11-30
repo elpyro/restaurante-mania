@@ -151,13 +151,8 @@ class _TableSheet extends StatelessWidget {
         : repository.orderById(table.currentOrderId!);
     final color = tableStatusColor(table.status);
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        18,
-        12,
-        18,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
+    return SheetContent(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,

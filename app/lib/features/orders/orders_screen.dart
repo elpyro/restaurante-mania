@@ -781,7 +781,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
         );
       }
 
-      if (role.canMarkPaid && order.paymentStatus == PaymentStatus.pending) {
+      if (role.canMarkPaid &&
+          order.paymentStatus == PaymentStatus.pending &&
+          order.status != OrderStatus.cancelled) {
         actions.add(
           OutlinedButton.icon(
             onPressed: () async {

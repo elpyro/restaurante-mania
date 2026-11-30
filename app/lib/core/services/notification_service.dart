@@ -300,13 +300,9 @@ class NotificationService {
   /// evento. La clave canónica conserva tipo, tenant e identificador.
   static String dedupeKey(String eventId) {
     final parts = eventId.split(':');
-    const knownTypes = <String>{
-      'new_order',
-      'order_ready',
-      'low_stock',
-      'out_of_stock',
-      'shift_closed',
-    };
+    // Incluir todos los tipos conocidos (incluido `paid_order`) evita que el
+    // aviso local (sufijo `:local`) y el push FCM se muestren por separado.
+    final knownTypes = AppNotificationType.values.map((type) => type.value).toSet();
     if (parts.length >= 3 && knownTypes.contains(parts.first)) {
       return parts.take(3).join(':');
     }

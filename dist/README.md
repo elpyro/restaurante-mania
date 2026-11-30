@@ -2,11 +2,11 @@
 
 ## Archivo
 
-- `restaurante-mania-v2.0.0-ajustes-ui.apk` — 64,0 MB (67.052.368 bytes)
+- `restaurante-mania-v2.0.0-ajustes-ui2.apk` — 64,0 MB (67.052.368 bytes)
 - Versión pubspec: `2.0.0+2`
 - Paquete Android: `com.softwaremania.restaurantemania`
-- SHA256: `d02d31e84ae720c545643c34bf37fbac4a05ec200c6047cdbafe5337485db0de`
-  (también en `restaurante-mania-v2.0.0-ajustes-ui.apk.sha256`)
+- SHA256: `aa9748613876521baf8b84895c253589397b0517764aacd92d340288e659551d`
+  (también en `restaurante-mania-v2.0.0-ajustes-ui2.apk.sha256`)
 
 ## Compilación
 
@@ -26,13 +26,13 @@ La clave web es pública (cliente Firebase); no se incluyen secretos en la APK.
 ## Instalación
 
 ```powershell
-adb install -r restaurante-mania-v2.0.0-ajustes-ui.apk
+adb install -r restaurante-mania-v2.0.0-ajustes-ui2.apk
 ```
 
 Para verificar la integridad antes de instalar:
 
 ```powershell
-certutil -hashfile restaurante-mania-v2.0.0-ajustes-ui.apk SHA256
+certutil -hashfile restaurante-mania-v2.0.0-ajustes-ui2.apk SHA256
 ```
 
 ## Incluye
