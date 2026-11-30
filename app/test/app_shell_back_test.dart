@@ -55,4 +55,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls.map((call) => call.method), contains('SystemNavigator.pop'));
   });
+
+  testWidgets('el perfil cocinero también ve Mesas en la barra inferior', (
+    tester,
+  ) async {
+    final repository = await RestaurantRepository.load(
+      watchConnectivity: false,
+    );
+    addTearDown(repository.dispose);
+    repository.loginAs(UserRole.cook);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<RestaurantRepository>.value(
+        value: repository,
+        child: const MaterialApp(home: AppShell()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Mesas'),
+      ),
+      findsOneWidget,
+    );
+  });
 }

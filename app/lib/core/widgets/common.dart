@@ -162,6 +162,13 @@ class StatCard extends StatelessWidget {
   }
 }
 
+/// Espacio inferior que debe reservar cualquier bottom sheet: teclado más
+/// barra de navegación/gesture bar del dispositivo.
+double sheetBottomInset(BuildContext context) {
+  final media = MediaQuery.of(context);
+  return media.viewInsets.bottom + media.viewPadding.bottom;
+}
+
 /// Contenido de un bottom sheet que se puede desplazar y que se eleva mientras
 /// el teclado está abierto, para que el último botón nunca quede oculto.
 class SheetContent extends StatelessWidget {
@@ -176,8 +183,9 @@ class SheetContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bottomInset = sheetBottomInset(context);
     return AnimatedPadding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.only(bottom: bottomInset),
       duration: const Duration(milliseconds: 120),
       curve: Curves.decelerate,
       child: SingleChildScrollView(

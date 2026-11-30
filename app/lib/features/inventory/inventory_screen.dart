@@ -11,6 +11,13 @@ import '../../core/widgets/common.dart';
 
 enum _InventoryFilter { all, low, out }
 
+// El alta de ingredientes solo ofrece unidades prácticas para el POS. El enum
+// completo se conserva para leer ingredientes históricos en Firestore.
+const _hiddenNewIngredientUnits = <IngredientUnit>{
+  IngredientUnit.kilogramo,
+  IngredientUnit.litro,
+};
+
 String _formatNumber(double value) {
   if (value == value.roundToDouble()) return value.toStringAsFixed(0);
   return value.toStringAsFixed(2);
@@ -535,14 +542,15 @@ class _IngredientTileState extends State<_IngredientTile> {
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
-              child: FilledButton.tonalIcon(
+              child: FilledButton.icon(
                 onPressed: _restock,
-                icon: const Icon(Icons.add_rounded, size: 16),
+                icon: const Icon(Icons.local_shipping_outlined, size: 16),
                 label: const Text('Surtir'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.brand.withValues(alpha: 0.12),
-                  foregroundColor: AppTheme.brandDark,
-                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  backgroundColor: AppTheme.brand,
+                  foregroundColor: Colors.white,
+                  elevation: 2,
+                  padding: const EdgeInsets.symmetric(vertical: 10),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
@@ -739,7 +747,20 @@ class IngredientEditorDialogState extends State<IngredientEditorDialog> {
           ? ''
           : _formatNumber(widget.ingredient!.cost),
     );
-    _unit = widget.ingredient?.unit ?? IngredientUnit.gramo;
+    final initialUnit = widget.ingredient?.unit ?? IngredientUnit.gramo;
+    // Si un ingrediente histórico usa kg o litro y se edita, mostramos también
+    // esa opción para no cambiar su unidad sin que el usuario lo decida.
+    _unit = initialUnit;
+  }
+
+  List<IngredientUnit> get _availableUnits {
+    if (widget.ingredient != null &&
+        _hiddenNewIngredientUnits.contains(widget.ingredient!.unit)) {
+      return IngredientUnit.values;
+    }
+    return IngredientUnit.values
+        .where((unit) => !_hiddenNewIngredientUnits.contains(unit))
+        .toList();
   }
 
   @override
@@ -810,7 +831,7 @@ class IngredientEditorDialogState extends State<IngredientEditorDialog> {
             Wrap(
               spacing: 6,
               runSpacing: 6,
-              children: IngredientUnit.values.map((unit) {
+              children: _availableUnits.map((unit) {
                 return ChoiceChip(
                   label: Text(unit.label),
                   selected: _unit == unit,

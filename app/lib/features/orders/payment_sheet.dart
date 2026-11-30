@@ -5,6 +5,7 @@ import '../../core/data/repository.dart';
 import '../../core/models/order.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/common.dart';
 
 Future<List<OrderPayment>?> showPaymentSheet(
   BuildContext context, {
@@ -118,7 +119,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottom = MediaQuery.viewInsetsOf(context).bottom;
+    final bottom = sheetBottomInset(context);
     final multi = _entries.length > 1;
     return Padding(
       padding: EdgeInsets.only(bottom: bottom),

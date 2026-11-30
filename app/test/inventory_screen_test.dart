@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:app/core/data/repository.dart';
 import 'package:app/core/models/role.dart';
+import 'package:app/core/theme/app_theme.dart';
 import 'package:app/features/inventory/inventory_screen.dart';
 
 void main() {
@@ -89,6 +90,48 @@ void main() {
     await tester.tap(find.text('Cancelar'));
     await tester.pumpAndSettle();
     expect(find.text('Surtir ${before.name}'), findsNothing);
+  });
+
+  testWidgets('el botón Surtir usa el color principal y es más visible', (
+    tester,
+  ) async {
+    final repository = await loadRepository(tester);
+    repository.loginAs(UserRole.admin);
+    await pumpInventory(tester, repository);
+    await tester.pumpAndSettle();
+
+    final button = tester.element(
+      find
+          .ancestor(
+            of: find.text('Surtir'),
+            matching: find.byType(FilledButton),
+          )
+          .first,
+    ).widget as FilledButton;
+    expect(
+      button.style?.backgroundColor?.resolve(<WidgetState>{}),
+      AppTheme.brand,
+    );
+    expect(button.style?.elevation?.resolve(<WidgetState>{}), 2);
+  });
+
+  testWidgets('Nuevo ingrediente no ofrece kilogramos ni litros', (
+    tester,
+  ) async {
+    final repository = await loadRepository(tester);
+    repository.loginAs(UserRole.admin);
+    await pumpInventory(tester, repository);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Nuevo ingrediente'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Nuevo ingrediente'), findsWidgets);
+    expect(find.text('gramos'), findsOneWidget);
+    expect(find.text('mililitros'), findsOneWidget);
+    expect(find.text('unidades'), findsOneWidget);
+    expect(find.text('kilogramos'), findsNothing);
+    expect(find.text('litros'), findsNothing);
   });
 
   testWidgets('los roles sin permiso de menú no ven el botón Surtir', (

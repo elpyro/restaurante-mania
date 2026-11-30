@@ -181,7 +181,7 @@ class _AppShellState extends State<AppShell> {
       UserRole.admin => [dashboard, orders, tables, crm, more],
       UserRole.cashier => [dashboard, orders, tables, reports],
       UserRole.waiter => [dashboard, tables, orders],
-      UserRole.cook => [dashboard, orders],
+      UserRole.cook => [dashboard, orders, tables],
     };
   }
 
