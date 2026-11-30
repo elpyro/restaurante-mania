@@ -2212,6 +2212,16 @@ class RestaurantRepository extends ChangeNotifier {
 
     try {
       await _flushDeletedMenuItems();
+      // Reparar descuentos pendientes de pedidos de la APK que quedaron sin
+      // descontar por el bug anterior, antes de publicarlos.
+      for (final order in List<Order>.from(pendingSyncOrders)) {
+        if (order.source == 'app' &&
+            !order.inventoryDeducted &&
+            consumptionForOrder(order).isNotEmpty &&
+            !_hasInventoryDiscountAudit(order)) {
+          await _repairMissingInventoryDiscount(order);
+        }
+      }
       final now = DateTime.now();
       final acknowledged = <String>{};
       // Repetir hasta vaciar la cola: puede llegar un pedido nuevo mientras
@@ -2233,7 +2243,7 @@ class RestaurantRepository extends ChangeNotifier {
           payload['source'] = 'app';
           // La APK ya descontó el inventario en `pending`: Firestore debe nacer
           // con el flag en true para que el PATCH posterior no vuelva a descontar.
-          payload['inventoryDeducted'] = true;
+          payload['inventoryDeducted'] = order.inventoryDeducted;
           payload['status'] = OrderStatus.pending.name;
           payload['paymentStatus'] = PaymentStatus.pending.name;
           // Sin seguimiento de conectividad (modo demo/tests) no hay backend al
@@ -2269,7 +2279,7 @@ class RestaurantRepository extends ChangeNotifier {
                   ? order.copyWith(
                       synced: true,
                       updatedAt: now,
-                      inventoryDeducted: true,
+                      inventoryDeducted: order.inventoryDeducted,
                       auditLog: [
                         ...order.auditLog,
                         _audit(
@@ -2656,6 +2666,14 @@ class RestaurantRepository extends ChangeNotifier {
         final synced = _orders.where((order) => order.id == id).toList();
         if (synced.isEmpty) continue;
         await _pushOrderUpdateToServer(synced.first);
+      }
+      for (final order in List<Order>.from(_orders)) {
+        if (order.source == 'app' &&
+            !order.inventoryDeducted &&
+            consumptionForOrder(order).isNotEmpty &&
+            !_hasInventoryDiscountAudit(order)) {
+          await _repairMissingInventoryDiscount(order);
+        }
       }
       notifyListeners();
       return imported.length;
@@ -3791,6 +3809,38 @@ class RestaurantRepository extends ChangeNotifier {
     return changed;
   }
 
+  bool _hasInventoryDiscountAudit(Order order) => order.auditLog.any(
+        (entry) => entry.action == 'Inventario descontado',
+      );
+
+  /// Repara pedidos de la APK que quedaron sin descuento por el bug anterior:
+  /// si tienen consumo y no están marcados como descontados, y no hay auditoría
+  /// de descuento previo, se descuenta una sola vez.
+  Future<void> _repairMissingInventoryDiscount(Order order) async {
+    if (order.inventoryDeducted) return;
+    if (consumptionForOrder(order).isEmpty) return;
+    if (_hasInventoryDiscountAudit(order)) return;
+    final deducted = await _deductInventory(order);
+    if (!deducted) return;
+    final index = _orders.indexWhere((item) => item.id == order.id);
+    if (index < 0) return;
+    _orders[index] = _orders[index].copyWith(
+      inventoryDeducted: true,
+      auditLog: [
+        ..._orders[index].auditLog,
+        _audit(
+          'Inventario descontado',
+          detail: 'Reparación de descuento pendiente',
+        ),
+      ],
+    );
+    await _persistOrders();
+    notifyListeners();
+    if (_orders[index].synced) {
+      unawaited(_pushOrderUpdateToServer(_orders[index]));
+    }
+  }
+
   Future<void> _restoreInventory(Order order) async {
     final consumption = consumptionForOrder(order);
     if (consumption.isEmpty) return;
@@ -4169,7 +4219,9 @@ class RestaurantRepository extends ChangeNotifier {
     // web los descuenta la web cuando pasan a Confirmado.
     var savedOrder = _orders[0];
     if (order.source != 'web' && !order.inventoryDeducted) {
-      if (await _deductInventory(order)) {
+      final consumption = consumptionForOrder(order);
+      final deducted = await _deductInventory(order);
+      if (deducted) {
         savedOrder = savedOrder.copyWith(
           inventoryDeducted: true,
           auditLog: [
@@ -4177,6 +4229,19 @@ class RestaurantRepository extends ChangeNotifier {
             _audit(
               'Inventario descontado',
               detail: 'Descuento al registrar el pedido en Pendiente',
+            ),
+          ],
+        );
+        _orders[0] = savedOrder;
+      } else if (consumption.isNotEmpty) {
+        savedOrder = savedOrder.copyWith(
+          auditLog: [
+            ...savedOrder.auditLog,
+            _audit(
+              'Inventario no descontado',
+              detail:
+                  'El pedido tiene receta, pero no se pudo descontar el stock '
+                  '(ingrediente no encontrado o no disponible).',
             ),
           ],
         );
@@ -4218,7 +4283,8 @@ class RestaurantRepository extends ChangeNotifier {
     // Firestore directo la APK es responsable (no hay web intermedia).
     if (order.source != 'web' || useDirectFirestore) {
       if (_isDeductibleStatus(status) && !order.inventoryDeducted) {
-        if (await _deductInventory(order)) {
+        final deducted = await _deductInventory(order);
+        if (deducted) {
           _orders[index] = _orders[index].copyWith(
             inventoryDeducted: true,
             auditLog: [
@@ -4226,6 +4292,18 @@ class RestaurantRepository extends ChangeNotifier {
               _audit(
                 'Inventario descontado',
                 detail: 'Descuento por cambio a ${status.label}',
+              ),
+            ],
+          );
+        } else if (consumptionForOrder(order).isNotEmpty) {
+          _orders[index] = _orders[index].copyWith(
+            auditLog: [
+              ..._orders[index].auditLog,
+              _audit(
+                'Inventario no descontado',
+                detail:
+                    'El pedido tiene receta, pero no se pudo descontar el stock '
+                    'al pasar a ${status.label}.',
               ),
             ],
           );
@@ -4281,10 +4359,20 @@ class RestaurantRepository extends ChangeNotifier {
         inventoryDeducted = false;
         audit.add(_audit('Inventario repuesto', detail: 'Pedido cancelado'));
       } else if (_isDeductibleStatus(resolvedStatus) && !inventoryDeducted) {
-        if (await _deductInventory(order)) {
+        final deducted = await _deductInventory(order);
+        if (deducted) {
           inventoryDeducted = true;
           audit.add(
             _audit('Inventario descontado', detail: 'Descuento al cobrar'),
+          );
+        } else if (consumptionForOrder(order).isNotEmpty) {
+          audit.add(
+            _audit(
+              'Inventario no descontado',
+              detail:
+                  'El pedido tiene receta, pero no se pudo descontar el stock '
+                  'al cobrar.',
+            ),
           );
         }
       }
