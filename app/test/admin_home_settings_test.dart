@@ -102,7 +102,7 @@ void main() {
     expect((row.children.first as Text).style?.fontWeight, FontWeight.w800);
   });
 
-  testWidgets('Ver página web avisa que el hosting está en proceso', (
+  testWidgets('Ver página web apunta a la apariencia en Configuración', (
     tester,
   ) async {
     final repository = await loadRepository();
@@ -114,6 +114,7 @@ void main() {
     );
 
     expect(repository.publicWebUrl, isEmpty);
+    expect(find.text('Cambiar apariencia en Configuración'), findsWidgets);
     await tester.tap(find.text('Ver página web'));
     await tester.pumpAndSettle();
 
@@ -121,7 +122,7 @@ void main() {
     expect(
       find.text(
         'El enlace público estará disponible cuando termine la configuración de hosting. '
-        'Información de hosting en proceso.',
+        'Cambiar apariencia en Configuración.',
       ),
       findsOneWidget,
     );
@@ -239,6 +240,36 @@ void main() {
       expect(find.text('Guardar'), findsOneWidget);
     },
   );
+
+  testWidgets('La cantidad de la receta usa la unidad del ingrediente', (
+    tester,
+  ) async {
+    final repository = await loadRepository();
+    repository.loginAs(UserRole.admin);
+    await pumpScreen(
+      tester,
+      repository,
+      const MenuAdminScreen(showAppBar: true),
+    );
+
+    await tester.tap(find.text('Nuevo plato'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ingredientes por porción'));
+    await tester.pumpAndSettle();
+
+    String labelFor(String unit) =>
+        '${unit[0].toUpperCase()}${unit.substring(1)} por porción';
+
+    final first = repository.ingredients.first;
+    expect(find.text(labelFor(first.unit.label)), findsOneWidget);
+
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    final second = repository.ingredients[1];
+    await tester.tap(find.text(second.name).last);
+    await tester.pumpAndSettle();
+    expect(find.text(labelFor(second.unit.label)), findsOneWidget);
+  });
 
   testWidgets('El editor guarda el plato como favorito', (tester) async {
     final repository = await loadRepository();

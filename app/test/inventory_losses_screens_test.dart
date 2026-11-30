@@ -29,27 +29,29 @@ void main() {
     return repository;
   }
 
-  testWidgets('el administrador abre pérdidas desde Más y ve Registrar pérdida',
-      (tester) async {
-    final repository = await loadRepository(tester);
-    repository.loginAs(UserRole.admin);
+  testWidgets(
+    'el administrador abre pérdidas desde Más y ve Registrar pérdida',
+    (tester) async {
+      final repository = await loadRepository(tester);
+      repository.loginAs(UserRole.admin);
 
-    await tester.pumpWidget(
-      ChangeNotifierProvider<RestaurantRepository>.value(
-        value: repository,
-        child: const MaterialApp(home: Scaffold(body: MoreScreen())),
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        ChangeNotifierProvider<RestaurantRepository>.value(
+          value: repository,
+          child: const MaterialApp(home: Scaffold(body: MoreScreen())),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Pérdidas de inventario'), findsOneWidget);
-    await tester.tap(find.text('Pérdidas de inventario'));
-    await tester.pumpAndSettle();
+      expect(find.text('Pérdidas de inventario'), findsOneWidget);
+      await tester.tap(find.text('Pérdidas de inventario'));
+      await tester.pumpAndSettle();
 
-    expect(find.byType(InventoryLossesScreen), findsOneWidget);
-    expect(find.text('Sin pérdidas registradas'), findsOneWidget);
-    expect(find.text('Registrar pérdida'), findsOneWidget);
-  });
+      expect(find.byType(InventoryLossesScreen), findsOneWidget);
+      expect(find.text('Sin pérdidas registradas'), findsOneWidget);
+      expect(find.text('Registrar pérdida'), findsOneWidget);
+    },
+  );
 
   testWidgets('el cocinero registra pérdidas desde Inicio', (tester) async {
     final repository = await loadRepository(tester);
@@ -58,17 +60,16 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider<RestaurantRepository>.value(
         value: repository,
-        child: MaterialApp(
-          home: DashboardScreen(onNavigate: (_) {}),
-        ),
+        child: MaterialApp(home: DashboardScreen(onNavigate: (_) {})),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Registrar pérdida'), findsWidgets);
+    expect(find.text('Registrar pérdida'), findsOneWidget);
     expect(find.text('Nuevo pedido'), findsNothing);
+    expect(find.byType(FloatingActionButton), findsNothing);
 
-    await tester.tap(find.text('Registrar pérdida').first);
+    await tester.tap(find.text('Registrar pérdida'));
     await tester.pumpAndSettle();
 
     expect(find.byType(RegisterLossScreen), findsOneWidget);

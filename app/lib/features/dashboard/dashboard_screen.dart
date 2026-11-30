@@ -37,25 +37,17 @@ class DashboardScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => role == UserRole.cook
-                ? const RegisterLossScreen()
-                : const NewOrderScreen(),
-          ),
-        ),
-        backgroundColor: AppTheme.brand,
-        foregroundColor: Colors.white,
-        icon: Icon(
-          role == UserRole.cook
-              ? Icons.report_problem_outlined
-              : Icons.add_rounded,
-        ),
-        label: Text(
-          role == UserRole.cook ? 'Registrar pérdida' : 'Nuevo pedido',
-        ),
-      ),
+      floatingActionButton: role == UserRole.cook
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const NewOrderScreen()),
+              ),
+              backgroundColor: AppTheme.brand,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Nuevo pedido'),
+            ),
       body: RefreshIndicator(
         onRefresh: repository.refreshAll,
         child: ListView(
@@ -222,7 +214,7 @@ class _KpiGrid extends StatelessWidget {
           title: const Text('Página web del restaurante'),
           content: const Text(
             'El enlace público estará disponible cuando termine la '
-            'configuración de hosting. Información de hosting en proceso.',
+            'configuración de hosting. Cambiar apariencia en Configuración.',
           ),
           actions: [
             TextButton(
@@ -335,7 +327,7 @@ class _KpiGrid extends StatelessWidget {
           value: 'Abrir',
           icon: Icons.language_outlined,
           accent: AppTheme.brandDark,
-          subtitle: 'Información de hosting en proceso',
+          subtitle: 'Cambiar apariencia en Configuración',
           onTap: () => _openPublicWeb(context, repository),
         ),
       ],

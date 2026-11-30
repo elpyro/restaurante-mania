@@ -2,16 +2,17 @@
 
 ## Archivo
 
-- `restaurante-mania-v2.0.0-notificaciones.apk` — 63,9 MB (67.052.368 bytes)
+- `restaurante-mania-v2.0.0-ajustes-ui.apk` — 64,0 MB (67.052.368 bytes)
 - Versión pubspec: `2.0.0+2`
 - Paquete Android: `com.softwaremania.restaurantemania`
-- SHA256: `811f7faf40c12f0007a71581c6f3b7bf1ed79f735135f50c89a440374a78240f`
-  (también en `restaurante-mania-v2.0.0-notificaciones.apk.sha256`)
+- SHA256: `d02d31e84ae720c545643c34bf37fbac4a05ec200c6047cdbafe5337485db0de`
+  (también en `restaurante-mania-v2.0.0-ajustes-ui.apk.sha256`)
 
 ## Compilación
 
-Generada desde `feature/app-admin-terminologia-notificaciones` con los arreglos
-de sincronización de pedidos/mesas y del selector de restaurante:
+Generada desde `feature/app-admin-terminologia-notificaciones` con ajustes de UI
+(receta por unidad, modal de mesas desplazable, texto de apariencia web y sin
+FAB de pérdidas para cocinero):
 
 ```powershell
 flutter build apk --release \
@@ -25,13 +26,13 @@ La clave web es pública (cliente Firebase); no se incluyen secretos en la APK.
 ## Instalación
 
 ```powershell
-adb install -r restaurante-mania-v2.0.0-notificaciones.apk
+adb install -r restaurante-mania-v2.0.0-ajustes-ui.apk
 ```
 
 Para verificar la integridad antes de instalar:
 
 ```powershell
-certutil -hashfile restaurante-mania-v2.0.0-notificaciones.apk SHA256
+certutil -hashfile restaurante-mania-v2.0.0-ajustes-ui.apk SHA256
 ```
 
 ## Incluye
@@ -106,6 +107,21 @@ cargaba y el botón no existía. `src/proxy.ts` marca ahora el rewrite con
 `x-rm-rewritten` y deja pasar las rutas internas. Verificado en `next start`:
 la menú del tenant carga con 200 y clic en «Agregar» escribe
 `rm_los-pollos-hermanos_cart_v1`. Web: `build`, `typecheck` y 140 tests OK.
+
+## Ajustes UI (2026-11-30)
+
+- **Receta «Cantidad por porción»:** la etiqueta del modal muestra la unidad
+  configurada del ingrediente seleccionado, por ejemplo «Gramos por porción»,
+  «Mililitros por porción» o «Unidades por porción».
+- **Modal Mesa N:** la ficha usa `SingleChildScrollView` con padding inferior
+  seguro (`viewInsets`) para que el botón «Tomar pedido» no quede tapado en
+  pantallas pequeñas o con barras de gestos/teclado.
+- **Inicio admin / «Ver página web»:** el texto «Información de hosting en
+  proceso» se reemplazó por «Cambiar apariencia en Configuración», tanto en la
+  tarjeta como en el diálogo informativo.
+- **Cocinero:** se eliminó el FAB flotante «Registrar pérdida» del dashboard;
+  el acceso a pérdidas sigue disponible desde la tarjeta/sección correspondiente
+  cuando aplica.
 
 ## Nota para la prueba
 

@@ -1207,6 +1207,15 @@ class _RecipeLineDialogState extends State<_RecipeLineDialog> {
     );
   }
 
+  /// La etiqueta usa la unidad configurada en el inventario para que la
+  /// cantidad de la receta se interprete en gramos, mililitros, unidades, etc.
+  String _quantityLabel() {
+    final ingredient = _ingredients.where((item) => item.id == _ingredientId);
+    if (ingredient.isEmpty) return 'Cantidad por porción';
+    final unit = ingredient.first.unit.label;
+    return '${unit[0].toUpperCase()}${unit.substring(1)} por porción';
+  }
+
   void _confirm() {
     final ingredientId = _ingredientId;
     if (ingredientId == null) return;
@@ -1279,9 +1288,7 @@ class _RecipeLineDialogState extends State<_RecipeLineDialog> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(
-                labelText: 'Cantidad por porción',
-              ),
+              decoration: InputDecoration(labelText: _quantityLabel()),
             ),
             const SizedBox(height: 14),
             SizedBox(
