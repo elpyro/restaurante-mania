@@ -1,8 +1,8 @@
 rules_version = '2';
 
 // Las imágenes globales de la plantilla son públicas: la web y la APK las
-// cargan por URL sin token. Los recursos de tenant requieren sesión iniciada
-// y se limitan a rutas de tenant con tamaño/tipo controlados.
+// cargan por URL sin token. Los recursos de tenant requieren sesión iniciada,
+// pertenencia al tenant y se limitan a tamaño/tipo controlados.
 service firebase.storage {
   match /b/{bucket}/o {
     function isSignedIn() {
@@ -14,14 +14,33 @@ service firebase.storage {
         && request.resource.contentType.matches('image/.*');
     }
 
+    function tenantUser(tenantId) {
+      return firestore.get(
+        /databases/(default)/documents/tenants/$(tenantId)/users/$(request.auth.uid)
+      );
+    }
+
+    function isTenantMember(tenantId) {
+      return isSignedIn()
+        && firestore.exists(
+          /databases/(default)/documents/tenants/$(tenantId)/users/$(request.auth.uid)
+        );
+    }
+
+    function hasTenantRole(tenantId, roles) {
+      return isTenantMember(tenantId)
+        && tenantUser(tenantId).data.role in roles;
+    }
+
     match /imagenesglobales/{fileName} {
       allow read: if true;
       allow write: if isSignedIn() && isImageUpload();
     }
 
     match /tenants/{tenantId}/{allPaths=**} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn() && isImageUpload();
+      allow read: if isTenantMember(tenantId);
+      allow write: if hasTenantRole(tenantId, ['admin', 'cashier', 'waiter', 'cook'])
+        && isImageUpload();
     }
 
     match /{allPaths=**} {

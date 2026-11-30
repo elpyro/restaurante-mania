@@ -7,6 +7,7 @@ import {
 } from "@/lib/firebase/rest";
 import { getDemoState } from "@/lib/demo-store";
 import { STAFF_ROLES, requireApiRole } from "@/lib/api-auth";
+import { checkRateLimit, rateLimitKey, rateLimitResponse } from "@/lib/rate-limit";
 import {
   isDemoTenant,
   resolveTenantFromRequest,
@@ -178,6 +179,13 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const tenantId = resolveTenantFromRequest(request);
+  const limit = await checkRateLimit({
+    limit: 20,
+    windowMs: 5 * 60_000,
+    key: rateLimitKey("visits-create", tenantId, request),
+  });
+  if (!limit.ok) return rateLimitResponse(limit);
+
   let body: unknown;
   try {
     body = await request.json();

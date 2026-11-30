@@ -106,9 +106,11 @@ service cloud.firestore {
     // -------------------------------------------------------------------
 
     match /all_user/{email} {
-      // Solo cuentas autenticadas. El documento siempre representa al correo
-      // de su ID; el dueño mantiene su propio índice.
-      allow read: if isSignedIn();
+      // El usuario autenticado solo puede leer su propio índice global.
+      // La escritura directa del cliente se limita al dueño; los backfills y
+      // sincronizaciones administrativas se hacen con Admin SDK.
+      allow get: if isSignedIn() && request.auth.token.email == email;
+      allow list: if false;
       allow create, update: if isSignedIn()
         && request.auth.token.email == email
         && request.resource.data is map
@@ -172,8 +174,9 @@ service cloud.firestore {
       }
 
       match /orders/{orderId} {
-        allow get: if true;
-        allow list: if isTenantStaff(tenantId);
+        // El detalle público se sirve por la API web con vista redactada;
+        // la lectura directa solo la usa personal autenticado del tenant.
+        allow get, list: if isTenantStaff(tenantId);
         allow create: if hasTenantRole(tenantId, ['admin', 'cashier', 'waiter'])
           && isValidOrder();
         allow update: if isTenantStaff(tenantId) && preservesOrderIdentity();

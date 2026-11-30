@@ -8,23 +8,33 @@ import {
   validateOrderItems,
   type OrderInputItem,
 } from "@/lib/orders";
+import { checkRateLimit, rateLimitKey, rateLimitResponse } from "@/lib/rate-limit";
 import { resolveTenantFromRequest } from "@/lib/tenants";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const NO_STORE = { "Cache-Control": "no-store" } as const;
+const VALIDATE_LIMIT = { limit: 30, windowMs: 5 * 60_000 };
+
 export async function POST(request: Request) {
+  const tenantId = resolveTenantFromRequest(request);
+  const limit = await checkRateLimit({
+    ...VALIDATE_LIMIT,
+    key: rateLimitKey("orders-validate", tenantId, request),
+  });
+  if (!limit.ok) return rateLimitResponse(limit);
+
   let body: unknown;
   try {
     body = await request.json();
   } catch {
     return NextResponse.json(
       { ok: false, errors: ["El cuerpo del pedido debe ser JSON válido."] },
-      { status: 400 },
+      { status: 400, headers: NO_STORE },
     );
   }
 
-  const tenantId = resolveTenantFromRequest(request);
   const payload = (body ?? {}) as Record<string, unknown>;
   const stockOnly = payload.stockOnly === true;
   let items: OrderInputItem[];
@@ -34,7 +44,7 @@ export async function POST(request: Request) {
     if (!validation.ok) {
       return NextResponse.json(
         { ok: false, errors: validation.errors, insufficientItems: [] },
-        { status: 400 },
+        { status: 400, headers: NO_STORE },
       );
     }
     items = validation.items;
@@ -44,7 +54,7 @@ export async function POST(request: Request) {
     if (!validation.ok) {
       return NextResponse.json(
         { ok: false, errors: validation.errors, insufficientItems: [] },
-        { status: 400 },
+        { status: 400, headers: NO_STORE },
       );
     }
     items = validation.value.items;
@@ -64,7 +74,7 @@ export async function POST(request: Request) {
   if (unavailable.length > 0) {
     return NextResponse.json(
       { ok: false, errors: unavailable, insufficientItems: [] },
-      { status: 400 },
+      { status: 400, headers: NO_STORE },
     );
   }
 
@@ -77,15 +87,18 @@ export async function POST(request: Request) {
           errors: ["Ingredientes insuficientes para algunos platos."],
           insufficientItems,
         },
-        { status: 409 },
+        { status: 409, headers: NO_STORE },
       );
     }
-    return NextResponse.json({ ok: true, errors: [], insufficientItems: [] });
+    return NextResponse.json(
+      { ok: true, errors: [], insufficientItems: [] },
+      { headers: NO_STORE },
+    );
   } catch (error) {
     console.error("[api/orders/validate]", error);
     return NextResponse.json(
       { ok: false, errors: ["No pudimos verificar el stock. Intenta de nuevo."] },
-      { status: 500 },
+      { status: 500, headers: NO_STORE },
     );
   }
 }

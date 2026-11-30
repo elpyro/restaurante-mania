@@ -83,10 +83,23 @@ export function CheckoutForm() {
   const [stockErrors, setStockErrors] = useState<string[]>([]);
   const [stockChecking, setStockChecking] = useState(false);
   const [stockAlert, setStockAlert] = useState<InsufficientItem[] | null>(null);
+  const [company, setCompany] = useState("");
   const [config, setConfig] = useState<PublicRestaurantConfig>(() =>
     toPublicRestaurantConfig(DEFAULT_RESTAURANT_CONFIG),
   );
   const alertButtonRef = useRef<HTMLButtonElement>(null);
+  const formStartedAtRef = useRef<number>(Date.now());
+  const idempotencyKeyRef = useRef<string>("");
+
+  function ensureIdempotencyKey(): string {
+    if (idempotencyKeyRef.current) return idempotencyKeyRef.current;
+    const key =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID().replace(/-/g, "")
+        : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 14)}`;
+    idempotencyKeyRef.current = key;
+    return key;
+  }
 
   // La configuración la publica la APK; aquí solo leemos la política vigente.
   useEffect(() => {
@@ -327,6 +340,9 @@ export function CheckoutForm() {
         menuItemId: line.menuItemId,
         quantity: line.quantity,
       })),
+      company,
+      formStartedAt: formStartedAtRef.current,
+      idempotencyKey: ensureIdempotencyKey(),
     };
     try {
       const checkResponse = await fetch("/api/orders/validate", {
@@ -412,6 +428,8 @@ export function CheckoutForm() {
       setStockInsufficient([]);
       setStockErrors([]);
       setStockAlert(null);
+      idempotencyKeyRef.current = "";
+      formStartedAtRef.current = Date.now();
       clear();
       router.push(`/order/${order.id}`);
     } catch {
@@ -424,6 +442,18 @@ export function CheckoutForm() {
   return (
     <form onSubmit={handleSubmit} className="grid gap-8 lg:grid-cols-[1.5fr_1fr]">
       <div className="space-y-6">
+        <div className="absolute -left-[9999px] top-auto h-px w-px overflow-hidden" aria-hidden="true">
+          <label htmlFor="checkout-company">Company</label>
+          <input
+            id="checkout-company"
+            name="company"
+            type="text"
+            tabIndex={-1}
+            autoComplete="off"
+            value={company}
+            onChange={(event) => setCompany(event.target.value)}
+          />
+        </div>
         <section className="surface-card p-5">
           <h2 className="inline-flex items-center gap-2 font-display text-xl font-bold text-ink">
             <UserRound size={18} className="text-brand" aria-hidden /> Tus datos

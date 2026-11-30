@@ -5,6 +5,7 @@ import {
   type App,
 } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
+import { getFirestore, type Firestore } from "firebase-admin/firestore";
 import { getDocument, listDocuments, tenantPath } from "@/lib/firebase/rest";
 import { DEFAULT_TENANT_ID } from "@/lib/tenants";
 
@@ -131,6 +132,16 @@ function resolveApp(): Promise<App | null> {
     });
   }
   return appPromise;
+}
+
+export async function getAdminFirestore(): Promise<Firestore> {
+  const app = await resolveApp();
+  if (!app) {
+    throw new AdminUnavailableError(
+      "Firebase Admin no está configurado en el servidor.",
+    );
+  }
+  return getFirestore(app);
 }
 
 export async function verifyAdminIdToken(
