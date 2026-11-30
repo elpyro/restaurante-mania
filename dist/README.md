@@ -2,15 +2,15 @@
 
 ## Archivo
 
-- `restaurante-mania-v2.0.0.apk` — 63,7 MB
+- `restaurante-mania-v2.0.0.apk` — 63,7 MB (66.786.924 bytes)
 - Versión pubspec: `2.0.0+2`
 - Paquete Android: `com.softwaremania.restaurantemania`
-- SHA256: `84678c98bc718d8ec2ee9562a2afa9d53b9696137537b695e72e916b74098a4c`
+- SHA256: `adf4700b866b3e6704e2f7550e8eea1ca6816e26a5924bb22d44e5746d240e48`
   (también en `restaurante-mania-v2.0.0.apk.sha256`)
 
 ## Compilación
 
-Generada desde el commit local `e204b38` de `feature/app-admin-terminologia-notificaciones`:
+Generada desde el commit local `017c3c5` de `feature/app-admin-terminologia-notificaciones`:
 
 ```powershell
 flutter build apk --release \
@@ -42,6 +42,12 @@ certutil -hashfile restaurante-mania-v2.0.0.apk SHA256
   `mis-papitas` y `los-pollos-hermanos`, con `uid`, `createdAt` y `status`.
 - Cloud Functions activas: `createTenantUser`, `getMyTenantProfile` y
   `syncAllUserOnUserWrite` (memberships orden-independientes).
+- Firestore manda en pedidos: los campos presentes en el remoto ganan sobre la
+  caché, salvo los pedidos offline o con cambio pendiente (cola
+  `rm_pending_order_updates_v1`). Cambios de estado/pago y ediciones se publican
+  con `PATCH /api/orders/{id}` también en pedidos creados desde la APK.
+- Botón de cobro visible con teclado y barra de gestos; «Mesas» disponible para
+  cocina; «Surtir» destacado; «Nuevo ingrediente» sin kilogramos ni litros.
 
 ## Limitación
 
