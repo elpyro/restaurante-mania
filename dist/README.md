@@ -79,9 +79,10 @@ certutil -hashfile restaurante-mania-v2.0.0-notificaciones.apk SHA256
   se excluye por `paidBy`/`lastChangedBy`/`updatedBy`. `shift_closed` solo se
   envía a administradores.
 - **Trigger `notifyOrderPaid`** añadido a Cloud Functions (TypeScript, Admin SDK,
-  stateless) y compilado con `tsc`. **Pendiente de deploy**: la APK avisa por su
-  cuenta con `showLocal`; el push a otros dispositivos requiere desplegar la
-  Function.
+  stateless), compilado con `tsc` y **desplegado** en `restaurante-mania-e47a0`
+  (v2, `us-central1`, activo según `firebase functions:list`). La APK además
+  avisa por su cuenta con `showLocal`; el push a otros dispositivos ya está
+  operativo.
 - **Auditoría estable:** `mergeOrderAudits()` fusiona el historial local y el
   remoto sin duplicados y lo ordena cronológicamente. Un documento remoto más
   viejo que la última escritura local ya no revierte el estado/cobro ni borra las
