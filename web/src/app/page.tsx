@@ -3,8 +3,7 @@ import { ArrowRight, MessageCircle, Sparkles, UtensilsCrossed } from "lucide-rea
 
 import { RestaurantPicker } from "@/components/RestaurantPicker";
 import { getTenantDirectory } from "@/lib/tenant-directory";
-
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 const SOFTWARE_WHATSAPP =
   "https://wa.me/5731258666072?text=" +

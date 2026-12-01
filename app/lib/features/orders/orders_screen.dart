@@ -602,27 +602,37 @@ class _OrdersScreenState extends State<OrdersScreen> {
             ),
           ),
           Expanded(
-            child: orders.isEmpty
-                ? ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: const [
-                      EmptyState(
-                        icon: Icons.receipt_long_outlined,
-                        title: 'No hay pedidos con este filtro',
-                        message:
-                            'Prueba con otro estado o crea un pedido nuevo.',
+            child: RefreshIndicator(
+              onRefresh: () async {
+                await Future.wait<void>([
+                  repository.pullServerOrders(),
+                  repository.pullServerTables(),
+                ]);
+              },
+              child: orders.isEmpty
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(16),
+                      children: const [
+                        EmptyState(
+                          icon: Icons.receipt_long_outlined,
+                          title: 'No hay pedidos con este filtro',
+                          message:
+                              'Prueba con otro estado o crea un pedido nuevo.',
+                        ),
+                      ],
+                    )
+                  : ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+                      children: _groupedOrderWidgets(
+                        context,
+                        repository,
+                        role,
+                        orders,
                       ),
-                    ],
-                  )
-                : ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
-                    children: _groupedOrderWidgets(
-                      context,
-                      repository,
-                      role,
-                      orders,
                     ),
-                  ),
+            ),
           ),
         ],
       ),

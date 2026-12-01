@@ -27,8 +27,7 @@ import { whatsappUrl } from "@/lib/site";
 import { getServerTenantId } from "@/lib/tenant-server";
 import { withTenant } from "@/lib/tenants";
 import { getTenantBillingBlock } from "@/lib/billing-server";
-
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export default async function HomePage() {
   const tenantId = await getServerTenantId();

@@ -146,7 +146,9 @@ export function OrderConfirmation({ id, whatsapp, restaurantName, googlePlaceUrl
     (order.status === "sent" ||
       order.status === "delivered" ||
       currentIndex === timeline.length - 1);
-  const message = `Hola, acabo de hacer el pedido ${order.code} a nombre de ${order.customerName}. Total: ${formatCOP(order.total)}.`;
+  const customerName = order.customerName?.trim() || "Cliente";
+  const firstName = customerName.split(" ")[0] || "Cliente";
+  const message = `Hola, acabo de hacer el pedido ${order.code} a nombre de ${customerName}. Total: ${formatCOP(order.total)}.`;
 
   return (
     <div className="space-y-6">
@@ -157,7 +159,7 @@ export function OrderConfirmation({ id, whatsapp, restaurantName, googlePlaceUrl
               <CircleCheck size={13} aria-hidden /> Pedido recibido
             </p>
             <h2 className="mt-3 font-display text-3xl font-bold text-ink">
-              ¡Gracias, {order.customerName.split(" ")[0]}!
+              ¡Gracias, {firstName}!
             </h2>
             <p className="mt-2 text-sm text-ink-soft">
               Tu pedido <strong>{order.code}</strong> quedó registrado. La cocina
@@ -253,26 +255,34 @@ export function OrderConfirmation({ id, whatsapp, restaurantName, googlePlaceUrl
             <ReceiptText size={17} className="text-brand" aria-hidden /> Productos
           </h3>
           <ul className="mt-3 divide-y divide-stone-100 text-sm">
-            {order.items.map((item) => (
-              <li key={item.menuItemId} className="flex justify-between gap-3 py-2">
-                <span className="flex items-center gap-2 text-ink-soft">
-                  {item.imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={item.imageUrl}
-                      alt={item.name}
-                      className="h-9 w-9 rounded-lg object-cover"
-                    />
-                  ) : (
-                    <span className="text-xl">{item.emoji}</span>
-                  )}
-                  {item.quantity} × {item.name}
-                </span>
-                <span className="whitespace-nowrap font-medium text-ink">
-                  {formatCOP(item.price * item.quantity)}
-                </span>
-              </li>
-            ))}
+            {order.items.map((item, index) => {
+              const itemKey =
+                item.menuItemId ||
+                (item as unknown as { id?: string }).id ||
+                `${item.name}-${index}`;
+              const imageUrl =
+                item.imageUrl || (item as unknown as { image?: string }).image;
+              return (
+                <li key={itemKey} className="flex justify-between gap-3 py-2">
+                  <span className="flex items-center gap-2 text-ink-soft">
+                    {imageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={imageUrl}
+                        alt={item.name}
+                        className="h-9 w-9 rounded-lg object-cover"
+                      />
+                    ) : item.emoji ? (
+                      <span className="text-xl">{item.emoji}</span>
+                    ) : null}
+                    {item.quantity} × {item.name}
+                  </span>
+                  <span className="whitespace-nowrap font-medium text-ink">
+                    {formatCOP(item.price * item.quantity)}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
           <div className="mt-3 flex justify-between border-t border-line pt-3 text-base font-bold">
             <span>Total</span>
@@ -306,10 +316,12 @@ export function OrderConfirmation({ id, whatsapp, restaurantName, googlePlaceUrl
                 <dd className="text-right font-medium text-ink">{order.deliveryAddress}</dd>
               </div>
             ) : null}
-            <div className="flex justify-between gap-3">
-              <dt className="text-ink-muted">Teléfono</dt>
-              <dd className="font-medium text-ink">{order.customerPhone}</dd>
-            </div>
+            {order.customerPhone ? (
+              <div className="flex justify-between gap-3">
+                <dt className="text-ink-muted">Teléfono</dt>
+                <dd className="font-medium text-ink">{order.customerPhone}</dd>
+              </div>
+            ) : null}
             <div className="flex justify-between gap-3">
               <dt className="inline-flex items-center gap-1.5 text-ink-muted">
                 <Wallet size={13} aria-hidden /> Pago

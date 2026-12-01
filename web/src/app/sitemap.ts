@@ -5,8 +5,7 @@ import { absoluteUrl } from "@/lib/site";
 import { getServerTenantId } from "@/lib/tenant-server";
 import { getTenantDirectory } from "@/lib/tenant-directory";
 import { withTenant } from "@/lib/tenants";
-
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [tenantId, tenants] = await Promise.all([

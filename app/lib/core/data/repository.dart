@@ -6,6 +6,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart' hide Category;
+import 'package:cloud_firestore/cloud_firestore.dart' hide Order;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/app_user.dart';
@@ -320,7 +321,9 @@ class RestaurantRepository extends ChangeNotifier {
     return '$base/menu/restaurante-${Uri.encodeComponent(tenantId)}';
   }
 
-  static const _pollInterval = Duration(seconds: 12);
+  static const _pollInterval = Duration(seconds: 30);
+  static const _slowPollInterval = Duration(seconds: 150);
+  static const bool _useRealtimeOrdersTables = true; // reversible
 
   /// Tenant activo. `mania` usa las claves histÃ³ricas; los demÃ¡s prefijan la
   /// cachÃ© local. En producciÃ³n los datos vienen de Firestore por tenant.
@@ -411,6 +414,11 @@ class RestaurantRepository extends ChangeNotifier {
 
   Future<void>? _syncFuture;
   Timer? _webPollTimer;
+  Timer? _slowPollTimer;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _ordersRealtimeSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _tablesRealtimeSub;
+  Timer? _ordersRealtimeDebounce;
+  Timer? _tablesRealtimeDebounce;
 
   /// Descubre instancias creadas desde la APK (`tenants/{id}` en Firestore)
   /// antes de resolver el tenant guardado. Sin esto, un restaurante nuevo se
@@ -777,6 +785,9 @@ class RestaurantRepository extends ChangeNotifier {
     if (nextId == tenantId) return;
     _webPollTimer?.cancel();
     _webPollTimer = null;
+    _slowPollTimer?.cancel();
+    _slowPollTimer = null;
+    await _stopRealtimeListeners();
     _connectivity.online.removeListener(_onConnectivityChanged);
     try {
       final next = await RestaurantRepository.load(
@@ -2259,24 +2270,16 @@ class RestaurantRepository extends ChangeNotifier {
 
   void _onConnectivityChanged() {
     notifyListeners();
-    // syncPendingOrders tambiÃ©n vacÃ­a la cola de configuraciÃ³n; al reconectar
-    // se llama siempre para que ese flush no dependa de haber pedidos nuevos.
-    if (isOnline) unawaited(syncPendingOrders());
-    if (isOnline) unawaited(refreshSubscriptionStatus());
-    if (isOnline && _webSyncEnabled) {
-      unawaited(_flushPendingOrderUpdates());
-      unawaited(_flushPendingTableUpdates());
-      unawaited(pullServerTables());
-      unawaited(_flushInventoryLosses());
-      unawaited(pullInventoryLosses());
-      unawaited(_flushPendingMenuStatuses());
-      unawaited(_flushPendingFeaturedItems());
-      unawaited(_flushDeletedMenuItems());
-      unawaited(_pullWebCatalogState());
-      unawaited(_flushPendingCashShiftClosures());
-      unawaited(pullCashShifts());
-      unawaited(_syncRestaurantConfig());
-      unawaited(pullServerUsers());
+    if (!isOnline) {
+      unawaited(_stopRealtimeListeners());
+      return;
+    }
+    unawaited(syncPendingOrders());
+    unawaited(refreshSubscriptionStatus());
+    if (_webSyncEnabled) {
+      _startRealtimeListeners();
+      _pullFastRealtimeData();
+      _pullSlowData();
       unawaited(_flushPendingUserCreates());
     }
   }
@@ -2546,38 +2549,95 @@ class RestaurantRepository extends ChangeNotifier {
     await pullServerMenuStatus();
   }
 
-  void _startWebPolling() {
-    _webPollTimer?.cancel();
-    _webPollTimer = Timer.periodic(_pollInterval, (_) {
-      if (isOnline) {
-        unawaited(_flushPendingOrderUpdates());
-        unawaited(_flushPendingTableUpdates());
-        unawaited(pullServerOrders());
-        unawaited(pullServerTables());
-        unawaited(pullServerCustomers());
-        unawaited(pullServerVisits());
-        unawaited(_pullWebCatalogState());
-        unawaited(_flushPendingCashShiftClosures());
-        unawaited(pullCashShifts());
-        unawaited(_flushInventoryLosses());
-        unawaited(pullInventoryLosses());
-        unawaited(_flushPendingRestaurantConfig());
-        unawaited(_syncRestaurantConfig());
-      }
-    });
+  bool get _realtimeOrdersTablesActive =>
+      _useRealtimeOrdersTables &&
+      _ordersRealtimeSub != null &&
+      _tablesRealtimeSub != null;
+
+  Future<void> _stopRealtimeListeners() async {
+    _ordersRealtimeDebounce?.cancel();
+    _ordersRealtimeDebounce = null;
+    _tablesRealtimeDebounce?.cancel();
+    _tablesRealtimeDebounce = null;
+    await _ordersRealtimeSub?.cancel();
+    _ordersRealtimeSub = null;
+    await _tablesRealtimeSub?.cancel();
+    _tablesRealtimeSub = null;
+  }
+
+  void _startRealtimeListeners() {
+    if (!_useRealtimeOrdersTables || !useDirectFirestore || !isOnline) return;
+    if (_ordersRealtimeSub != null || _tablesRealtimeSub != null) return;
+    try {
+      final db = FirebaseFirestore.instance;
+      final ordersRef = db
+          .collection('tenants')
+          .doc(tenantId)
+          .collection('orders');
+      final tablesRef = db
+          .collection('tenants')
+          .doc(tenantId)
+          .collection('tables');
+
+      _ordersRealtimeSub = ordersRef.snapshots().listen(
+        (_) {
+          _ordersRealtimeDebounce?.cancel();
+          _ordersRealtimeDebounce = Timer(const Duration(milliseconds: 350), () {
+            if (isOnline) unawaited(pullServerOrders());
+          });
+        },
+        onError: (_) {
+          unawaited(_stopRealtimeListeners());
+        },
+      );
+
+      _tablesRealtimeSub = tablesRef.snapshots().listen(
+        (_) {
+          _tablesRealtimeDebounce?.cancel();
+          _tablesRealtimeDebounce = Timer(const Duration(milliseconds: 350), () {
+            if (isOnline) unawaited(pullServerTables());
+          });
+        },
+        onError: (_) {
+          unawaited(_stopRealtimeListeners());
+        },
+      );
+    } catch (_) {
+      unawaited(_stopRealtimeListeners());
+    }
+  }
+
+  void _pullFastRealtimeData() {
+    if (!isOnline) return;
     unawaited(_flushPendingOrderUpdates());
     unawaited(_flushPendingTableUpdates());
-    unawaited(pullServerOrders());
-    unawaited(pullServerTables());
+    if (_ordersRealtimeSub == null) unawaited(pullServerOrders());
+    if (_tablesRealtimeSub == null) unawaited(pullServerTables());
+    unawaited(_flushPendingCashShiftClosures());
+    unawaited(pullCashShifts());
+  }
+
+  void _pullSlowData() {
+    if (!isOnline) return;
     unawaited(pullServerCustomers());
     unawaited(pullServerVisits());
     unawaited(_pullWebCatalogState());
-    unawaited(_flushPendingCashShiftClosures());
-    unawaited(pullCashShifts());
     unawaited(_flushInventoryLosses());
     unawaited(pullInventoryLosses());
     unawaited(_flushPendingRestaurantConfig());
     unawaited(_syncRestaurantConfig());
+    unawaited(pullServerUsers());
+  }
+
+  void _startWebPolling() {
+    _webPollTimer?.cancel();
+    _slowPollTimer?.cancel();
+    unawaited(_stopRealtimeListeners());
+    _webPollTimer = Timer.periodic(_pollInterval, (_) => _pullFastRealtimeData());
+    _slowPollTimer = Timer.periodic(_slowPollInterval, (_) => _pullSlowData());
+    _startRealtimeListeners();
+    _pullFastRealtimeData();
+    _pullSlowData();
   }
 
   /// Prueba la conexiÃ³n con la API de la web pÃºblica.
@@ -6517,6 +6577,8 @@ class RestaurantRepository extends ChangeNotifier {
   @override
   void dispose() {
     _webPollTimer?.cancel();
+    _slowPollTimer?.cancel();
+    unawaited(_stopRealtimeListeners());
     _connectivity.online.removeListener(_onConnectivityChanged);
     if (_ownsConnectivity) _connectivity.dispose();
     notificationTarget.dispose();

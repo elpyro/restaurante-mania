@@ -8,8 +8,7 @@ import {
 } from "@/lib/restaurant-config";
 import { siteConfig, whatsappUrl } from "@/lib/site";
 import { resolveTenantFromRequest, withTenant } from "@/lib/tenants";
-
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export async function GET(request: Request) {
   const tenantId = resolveTenantFromRequest(request);

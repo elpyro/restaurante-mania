@@ -139,9 +139,12 @@ class OrderDetailScreen extends StatelessWidget {
                 ),
             ],
           ),
-          body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-            children: [
+          body: RefreshIndicator(
+            onRefresh: repository.pullServerOrders,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              children: [
               const Padding(
                 padding: EdgeInsets.only(bottom: 10),
                 child: HelpHint(
@@ -540,6 +543,7 @@ class OrderDetailScreen extends StatelessWidget {
                 ),
               ),
             ],
+            ),
           ),
           bottomNavigationBar: SafeArea(
             child: Container(

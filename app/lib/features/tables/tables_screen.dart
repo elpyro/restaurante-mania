@@ -72,35 +72,44 @@ class TablesScreen extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final columns = constraints.maxWidth > 760
-                    ? 4
-                    : constraints.maxWidth > 520
-                    ? 3
-                    : 2;
-                return GridView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: columns,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 1.05,
-                  ),
-                  itemCount: tables.length,
-                  itemBuilder: (context, index) {
-                    final table = tables[index];
-                    return _TableCard(
-                      table: table,
-                      order: table.currentOrderId == null
-                          ? null
-                          : repository.orderById(table.currentOrderId!),
-                      onTap: () =>
-                          _showTableSheet(context, repository, role, table),
-                    );
-                  },
-                );
+            child: RefreshIndicator(
+              onRefresh: () async {
+                await Future.wait<void>([
+                  repository.pullServerTables(),
+                  repository.pullServerOrders(),
+                ]);
               },
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final columns = constraints.maxWidth > 760
+                      ? 4
+                      : constraints.maxWidth > 520
+                      ? 3
+                      : 2;
+                  return GridView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 10,
+                      childAspectRatio: 1.05,
+                    ),
+                    itemCount: tables.length,
+                    itemBuilder: (context, index) {
+                      final table = tables[index];
+                      return _TableCard(
+                        table: table,
+                        order: table.currentOrderId == null
+                            ? null
+                            : repository.orderById(table.currentOrderId!),
+                        onTap: () =>
+                            _showTableSheet(context, repository, role, table),
+                      );
+                    },
+                  );
+                },
+              ),
             ),
           ),
         ],

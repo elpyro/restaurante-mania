@@ -9,8 +9,7 @@ import { getRestaurantConfig } from "@/lib/restaurant-config";
 import { breadcrumbJsonLd, menuJsonLd } from "@/lib/seo";
 import { getServerTenantId } from "@/lib/tenant-server";
 import { withTenant } from "@/lib/tenants";
-
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export async function generateMetadata(): Promise<Metadata> {
   const tenantId = await getServerTenantId();

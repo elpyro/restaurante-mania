@@ -16,10 +16,12 @@ function publicOrderView(order: Record<string, unknown>) {
         if (!item || typeof item !== "object") return null;
         const row = item as Record<string, unknown>;
         return {
-          id: row.id,
+          menuItemId: row.menuItemId ?? row.id,
           name: row.name,
           quantity: row.quantity,
           price: row.price,
+          emoji: row.emoji ?? "🍽️",
+          imageUrl: row.imageUrl ?? row.image ?? "",
         };
       }).filter(Boolean)
     : [];
@@ -35,6 +37,7 @@ function publicOrderView(order: Record<string, unknown>) {
     total: order.total,
     paymentMethod: order.paymentMethod,
     paymentStatus: order.paymentStatus,
+    tableNumber: order.tableNumber ?? null,
   };
 }
 

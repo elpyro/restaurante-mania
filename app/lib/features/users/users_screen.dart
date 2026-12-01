@@ -109,9 +109,12 @@ class _UsersScreenState extends State<UsersScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Usuarios')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-        children: [
+      body: RefreshIndicator(
+        onRefresh: repository.pullServerUsers,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          children: [
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -353,6 +356,7 @@ class _UsersScreenState extends State<UsersScreen> {
               ),
             ),
         ],
+        ),
       ),
     );
   }

@@ -170,65 +170,72 @@ class _InventoryScreenState extends State<InventoryScreen> {
             ),
           ),
           Expanded(
-            child: items.isEmpty
-                ? const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: EmptyState(
-                      icon: Icons.inventory_2_outlined,
-                      title: 'Sin ingredientes',
-                      message: 'Agrega los ingredientes del restaurante.',
-                    ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 2, 16, 96),
-                    itemCount: items.length,
-                    itemBuilder: (context, index) {
-                      final ingredient = items[index];
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: _IngredientTile(
-                          ingredient: ingredient,
-                          canEdit: canEdit,
-                          onEdit: () => _openEditor(
-                            context,
-                            repository,
-                            ingredient: ingredient,
-                          ),
-                          onRestock: () =>
-                              _openRestock(context, repository, ingredient),
-                          onDelete: () async {
-                            final confirmed = await showDialog<bool>(
-                              context: context,
-                              builder: (dialogContext) => AlertDialog(
-                                title: const Text('Eliminar ingrediente'),
-                                content: Text(
-                                  '¿Eliminar "${ingredient.name}" del inventario?',
-                                ),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () =>
-                                        Navigator.of(dialogContext).pop(false),
-                                    child: const Text('Cancelar'),
-                                  ),
-                                  FilledButton(
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: AppTheme.danger,
-                                    ),
-                                    onPressed: () =>
-                                        Navigator.of(dialogContext).pop(true),
-                                    child: const Text('Eliminar'),
-                                  ),
-                                ],
-                              ),
-                            );
-                            if (confirmed == true) {
-                              await repository.deleteIngredient(ingredient.id);
-                            }
-                          },
+            child: RefreshIndicator(
+              onRefresh: repository.pullServerIngredients,
+              child: items.isEmpty
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(16),
+                      children: const [
+                        EmptyState(
+                          icon: Icons.inventory_2_outlined,
+                          title: 'Sin ingredientes',
+                          message: 'Agrega los ingredientes del restaurante.',
                         ),
-                      );
-                    },
-                  ),
+                      ],
+                    )
+                  : ListView.builder(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 2, 16, 96),
+                      itemCount: items.length,
+                      itemBuilder: (context, index) {
+                        final ingredient = items[index];
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: _IngredientTile(
+                            ingredient: ingredient,
+                            canEdit: canEdit,
+                            onEdit: () => _openEditor(
+                              context,
+                              repository,
+                              ingredient: ingredient,
+                            ),
+                            onRestock: () =>
+                                _openRestock(context, repository, ingredient),
+                            onDelete: () async {
+                              final confirmed = await showDialog<bool>(
+                                context: context,
+                                builder: (dialogContext) => AlertDialog(
+                                  title: const Text('Eliminar ingrediente'),
+                                  content: Text(
+                                    '¿Eliminar "${ingredient.name}" del inventario?',
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.of(dialogContext).pop(false),
+                                      child: const Text('Cancelar'),
+                                    ),
+                                    FilledButton(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: AppTheme.danger,
+                                      ),
+                                      onPressed: () =>
+                                          Navigator.of(dialogContext).pop(true),
+                                      child: const Text('Eliminar'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (confirmed == true) {
+                                await repository.deleteIngredient(ingredient.id);
+                              }
+                            },
+                          ),
+                        );
+                      },
+                    ),
+            ),
           ),
         ],
       ),

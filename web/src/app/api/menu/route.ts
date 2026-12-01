@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
+import { PUBLIC_CACHE_HEADERS } from "@/lib/cache";
 import { getPublicMenu } from "@/lib/menu";
 import { getRestaurantConfig } from "@/lib/restaurant-config";
 import { resolveTenantFromRequest } from "@/lib/tenants";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export async function GET(request: Request) {
   const tenantId = resolveTenantFromRequest(request);
@@ -21,6 +22,6 @@ export async function GET(request: Request) {
       categories: menu.categories,
       items: menu.items,
     },
-    { headers: { "Cache-Control": "no-store" } },
+    { headers: PUBLIC_CACHE_HEADERS },
   );
 }

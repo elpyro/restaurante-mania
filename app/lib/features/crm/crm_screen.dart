@@ -127,9 +127,17 @@ class _CrmScreenState extends State<CrmScreen> {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-        children: [
+      body: RefreshIndicator(
+        onRefresh: () async {
+          await Future.wait<void>([
+            repo.pullServerCustomers(),
+            repo.pullServerVisits(),
+          ]);
+        },
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+          children: [
           const Padding(
             padding: EdgeInsets.only(bottom: 10),
             child: HelpHint(
@@ -169,6 +177,7 @@ class _CrmScreenState extends State<CrmScreen> {
           else
             ..._buildVisitsPanel(repo),
         ],
+        ),
       ),
     );
   }

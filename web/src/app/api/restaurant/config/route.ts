@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { PUBLIC_CACHE_HEADERS } from "@/lib/cache";
 import {
   AdminUnavailableError,
   verifyAdminIdToken,
@@ -18,7 +19,7 @@ import {
 import { isDemoTenant, resolveTenantFromRequest } from "@/lib/tenants";
 
 export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 const NO_STORE = { "Cache-Control": "no-store" } as const;
 
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
       config: toPublicRestaurantConfig(snapshot.config),
       source: snapshot.source,
     },
-    { headers: NO_STORE },
+    { headers: PUBLIC_CACHE_HEADERS },
   );
 }
 

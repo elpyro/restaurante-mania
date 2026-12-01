@@ -324,18 +324,24 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
             ),
           ),
           Expanded(
-            child: items.isEmpty
-                ? const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: EmptyState(
-                      icon: Icons.restaurant_menu_outlined,
-                      title: 'No hay productos con este filtro',
-                      message: 'Cambia la categoría o la búsqueda.',
-                    ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 96),
-                    itemCount: items.length,
+            child: RefreshIndicator(
+              onRefresh: repository.refreshAll,
+              child: items.isEmpty
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(16),
+                      children: const [
+                        EmptyState(
+                          icon: Icons.restaurant_menu_outlined,
+                          title: 'No hay productos con este filtro',
+                          message: 'Cambia la categoría o la búsqueda.',
+                        ),
+                      ],
+                    )
+                  : ListView.builder(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 96),
+                      itemCount: items.length,
                     itemBuilder: (context, index) {
                       final item = items[index];
                       final category = repository.categoryById(item.categoryId);
@@ -441,6 +447,7 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
                       );
                     },
                   ),
+            ),
           ),
         ],
       ),

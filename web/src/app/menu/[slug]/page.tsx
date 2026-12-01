@@ -27,12 +27,11 @@ import { breadcrumbJsonLd, menuItemJsonLd } from "@/lib/seo";
 import { whatsappUrl } from "@/lib/site";
 import { getServerTenantId } from "@/lib/tenant-server";
 import { withTenant } from "@/lib/tenants";
-
 interface Props {
   params: Promise<{ slug: string }>;
 }
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 /**
  * Next 16 entrega los segmentos dinámicos codificados en la página, pero

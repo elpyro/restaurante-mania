@@ -28,6 +28,7 @@ import {
   type PublicRestaurantConfig,
 } from "@/lib/restaurant-config";
 import type { Order, OrderType, PaymentMethod } from "@/lib/types";
+import { clearTableIntent, getValidTableIntent } from "./TableIntentCapture";
 
 const typeOptions: Array<{ value: OrderType; label: string; icon: LucideIcon }> = [
   { value: "delivery", label: "Domicilio", icon: Truck },
@@ -72,6 +73,8 @@ export function CheckoutForm() {
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [type, setType] = useState<OrderType>("delivery");
   const [tableNumber, setTableNumber] = useState("1");
+  const [tableIntentMesa, setTableIntentMesa] = useState<number | null>(null);
+  const tableIntentAppliedRef = useRef(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
   const [notes, setNotes] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
@@ -110,23 +113,32 @@ export function CheckoutForm() {
         if (!active || !data?.config) return;
         const next = data.config;
         setConfig(next);
+        const intent = getValidTableIntent(next.tableCount, next.deliveryOptions.table);
+        setTableIntentMesa(intent?.mesa ?? null);
         const enabledTypes = typeOptions.filter(
           (option) =>
             next.deliveryOptions[option.value] &&
-            (option.value !== "table" || next.tableCount > 0),
+            (option.value !== "table" || (next.tableCount > 0 && intent !== null)),
         );
         // Domicilio es la modalidad predeterminada en la web; si el restaurante
-        // la desactivó, se usa la primera modalidad disponible.
-        const preferredType = enabledTypes.some(
-          (option) => option.value === "delivery",
-        )
-          ? "delivery"
-          : enabledTypes[0]?.value ?? "pickup";
-        setType((current) =>
-          enabledTypes.some((option) => option.value === current)
-            ? current
-            : preferredType,
-        );
+        // la desactivó, se usa la primera modalidad disponible. Con QR de mesa
+        // válido, se preselecciona la mesa.
+        const preferredType = intent
+          ? "table"
+          : enabledTypes.some((option) => option.value === "delivery")
+            ? "delivery"
+            : enabledTypes[0]?.value ?? "pickup";
+        if (intent && !tableIntentAppliedRef.current) {
+          tableIntentAppliedRef.current = true;
+          setType("table");
+          setTableNumber(String(intent.mesa));
+        } else {
+          setType((current) =>
+            enabledTypes.some((option) => option.value === current)
+              ? current
+              : preferredType,
+          );
+        }
         const firstPayment = next.paymentMethods[0] ?? "cash";
         setPaymentMethod((current) =>
           next.paymentMethods.includes(current) ? current : firstPayment,
@@ -139,6 +151,31 @@ export function CheckoutForm() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    const syncIntent = () => {
+      const intent = getValidTableIntent(config.tableCount, config.deliveryOptions.table);
+      const mesa = intent?.mesa ?? null;
+      setTableIntentMesa((current) => (current === mesa ? current : mesa));
+      if (mesa && !tableIntentAppliedRef.current) {
+        tableIntentAppliedRef.current = true;
+        setType("table");
+        setTableNumber(String(mesa));
+        return;
+      }
+      if (!mesa && type === "table") {
+        const fallback: OrderType = config.deliveryOptions.delivery
+          ? "delivery"
+          : config.deliveryOptions.pickup
+            ? "pickup"
+            : "delivery";
+        setType(fallback);
+      }
+    };
+    syncIntent();
+    window.addEventListener("rm-table-intent", syncIntent);
+    return () => window.removeEventListener("rm-table-intent", syncIntent);
+  }, [config, type]);
 
   useEffect(() => {
     try {
@@ -248,7 +285,7 @@ export function CheckoutForm() {
   const enabledTypeOptions = typeOptions.filter(
     (option) =>
       config.deliveryOptions[option.value] &&
-      (option.value !== "table" || config.tableCount > 0),
+      (option.value !== "table" || (config.tableCount > 0 && tableIntentMesa !== null)),
   );
   const visibleTypeOptions = config.showOrderTypeOptions
     ? enabledTypeOptions
@@ -430,6 +467,9 @@ export function CheckoutForm() {
       setStockAlert(null);
       idempotencyKeyRef.current = "";
       formStartedAtRef.current = Date.now();
+      clearTableIntent();
+      setTableIntentMesa(null);
+      tableIntentAppliedRef.current = false;
       clear();
       router.push(`/order/${order.id}`);
     } catch {

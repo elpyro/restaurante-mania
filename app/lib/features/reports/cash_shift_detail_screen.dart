@@ -23,9 +23,12 @@ class CashShiftDetailScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(title: Text(shift.label)),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-        children: [
+      body: RefreshIndicator(
+        onRefresh: context.read<RestaurantRepository>().refreshAll,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          children: [
           const Padding(
             padding: EdgeInsets.only(bottom: 10),
             child: HelpHint(
@@ -173,6 +176,7 @@ class CashShiftDetailScreen extends StatelessWidget {
               ),
             ),
         ],
+        ),
       ),
     );
   }

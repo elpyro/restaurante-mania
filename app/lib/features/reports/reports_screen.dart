@@ -254,9 +254,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ),
             )
           : null,
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-        children: [
+      body: RefreshIndicator(
+        onRefresh: () async {
+          await Future.wait<void>([
+            repository.pullCashShifts(),
+            repository.pullServerOrders(),
+          ]);
+        },
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          children: [
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: HelpHint(
@@ -607,6 +615,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             ),
           ),
         ],
+        ),
       ),
     );
   }
