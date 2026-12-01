@@ -28,17 +28,27 @@ function errorResponse(message: string, status: number) {
 }
 
 export async function GET(request: Request) {
-  const tenantId = resolveTenantFromRequest(request);
-  const snapshot = await getRestaurantConfig(tenantId);
-  return NextResponse.json(
-    {
-      tenantId,
-      configured: snapshot.configured,
-      config: toPublicRestaurantConfig(snapshot.config),
-      source: snapshot.source,
-    },
-    { headers: PUBLIC_CACHE_HEADERS },
-  );
+  try {
+    const tenantId = resolveTenantFromRequest(request);
+    const snapshot = await getRestaurantConfig(tenantId);
+    return NextResponse.json(
+      {
+        tenantId,
+        configured: snapshot.configured,
+        config: toPublicRestaurantConfig(snapshot.config),
+        source: snapshot.source,
+      },
+      { headers: PUBLIC_CACHE_HEADERS },
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const stack = error instanceof Error ? error.stack : undefined;
+    console.error("[api/restaurant/config] GET failed:", error);
+    return NextResponse.json(
+      { error: "debug", message, stack },
+      { status: 500, headers: NO_STORE },
+    );
+  }
 }
 
 export async function PATCH(request: Request) {
