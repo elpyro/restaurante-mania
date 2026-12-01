@@ -150,6 +150,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Config de version de app: lectura publica para APK/web; escritura solo Admin SDK.
+    match /appConfig/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     // -------------------------------------------------------------------
     // Instancias
     // -------------------------------------------------------------------

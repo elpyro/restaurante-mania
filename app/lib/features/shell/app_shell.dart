@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/data/repository.dart';
 import '../../core/models/app_tab.dart';
@@ -20,6 +21,7 @@ import '../orders/orders_screen.dart';
 import '../reports/reports_screen.dart';
 import '../subscription/subscription_screen.dart';
 import '../tables/tables_screen.dart';
+import '../update/force_update_screen.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -55,10 +57,16 @@ class _AppShellState extends State<AppShell> {
     }
     _subscriptionTimer ??= Timer.periodic(const Duration(seconds: 60), (_) {
       final repo = _notificationRepository;
-      if (repo != null) unawaited(repo.refreshSubscriptionStatus());
+      if (repo != null) {
+        unawaited(repo.refreshSubscriptionStatus());
+        unawaited(repo.refreshAppVersionStatus());
+      }
     });
     if (repository.subscriptionCheckedAt == null) {
       unawaited(repository.refreshSubscriptionStatus());
+    }
+    if (repository.appVersionCheckedAt == null) {
+      unawaited(repository.refreshAppVersionStatus());
     }
   }
 
@@ -209,6 +217,13 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final repository = context.watch<RestaurantRepository>();
+    if (repository.forceUpdateRequired) {
+      return ForceUpdateScreen(
+        message: repository.updateMessage,
+        downloadUrl: repository.updateDownloadUrl,
+        latestVersion: repository.latestVersionLabel,
+      );
+    }
     if (repository.isSubscriptionBlocked) {
       return PopScope<Object?>(
         canPop: false,
@@ -381,9 +396,36 @@ class _AppShellState extends State<AppShell> {
             ),
           ),
         ),
-        body: IndexedStack(
-          index: index,
-          children: destinations.map((item) => item.builder()).toList(),
+        body: Column(
+          children: [
+            if (repository.optionalUpdateAvailable)
+              MaterialBanner(
+                backgroundColor: const Color(0xFFFFF7ED),
+                content: Text(repository.updateMessage.isNotEmpty ? repository.updateMessage : 'Hay una nueva versión disponible.'),
+                leading: const Icon(Icons.system_update_alt_rounded, color: Color(0xFFEA580C)),
+                actions: [
+                  TextButton(
+                    onPressed: () => unawaited(repository.dismissOptionalUpdate()),
+                    child: const Text('Después'),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      final url = repository.updateDownloadUrl.trim();
+                      if (url.isNotEmpty) {
+                        unawaited(launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication));
+                      }
+                    },
+                    child: const Text('Actualizar'),
+                  ),
+                ],
+              ),
+            Expanded(
+              child: IndexedStack(
+                index: index,
+                children: destinations.map((item) => item.builder()).toList(),
+              ),
+            ),
+          ],
         ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: navIndex < 0 ? 0 : navIndex,

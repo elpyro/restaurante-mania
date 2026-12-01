@@ -150,3 +150,42 @@ export function buildSubscriptionForAction(input: { action: "trial"|"activate"|"
     case "unblock": return { ...base, status: "active", blockedAt: null, graceEndsAt: null, reason: null };
   }
 }
+
+export interface AppVersionConfig {
+  latestBuildNumber: number;
+  minSupportedBuildNumber: number;
+  latestVersion: string;
+  downloadUrl: string;
+  forceMessage: string;
+  optionalMessage: string;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export const DEFAULT_APP_VERSION_CONFIG: AppVersionConfig = {
+  latestBuildNumber: 1,
+  minSupportedBuildNumber: 1,
+  latestVersion: '1.0.0',
+  downloadUrl: '',
+  forceMessage: 'Esta versión ya no es compatible. Actualiza para continuar.',
+  optionalMessage: 'Hay una nueva versión disponible.',
+};
+
+export function normalizeAppVersionConfig(raw: unknown): AppVersionConfig {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_APP_VERSION_CONFIG };
+  const r = raw as Record<string, unknown>;
+  const asInt = (v: unknown, d: number) => typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : (typeof v === 'string' && v.trim() ? Math.max(0, Math.floor(Number(v) || d)) : d);
+  const asStr = (v: unknown, d: string) => typeof v === 'string' && v.trim() ? v.trim() : d;
+  const latest = asInt(r.latestBuildNumber, 1);
+  const min = Math.min(asInt(r.minSupportedBuildNumber, 1), latest);
+  return {
+    latestBuildNumber: latest,
+    minSupportedBuildNumber: min,
+    latestVersion: asStr(r.latestVersion, DEFAULT_APP_VERSION_CONFIG.latestVersion),
+    downloadUrl: asStr(r.downloadUrl, ''),
+    forceMessage: asStr(r.forceMessage, DEFAULT_APP_VERSION_CONFIG.forceMessage),
+    optionalMessage: asStr(r.optionalMessage, DEFAULT_APP_VERSION_CONFIG.optionalMessage),
+    updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : undefined,
+    updatedBy: typeof r.updatedBy === 'string' ? r.updatedBy : undefined,
+  };
+}

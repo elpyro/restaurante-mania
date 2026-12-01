@@ -7,6 +7,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart' hide Category;
 import 'package:cloud_firestore/cloud_firestore.dart' hide Order;
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/app_user.dart';
@@ -351,6 +352,15 @@ class RestaurantRepository extends ChangeNotifier {
   bool _subscriptionBlocked = false;
   String _subscriptionBlockMessage = '';
   DateTime? _subscriptionCheckedAt;
+  bool _forceUpdateRequired = false;
+  bool _optionalUpdateAvailable = false;
+  String _updateMessage = '';
+  String _updateDownloadUrl = '';
+  String _latestVersionLabel = '';
+  int _latestBuildNumber = 0;
+  int _minSupportedBuildNumber = 0;
+  int _dismissedUpdateBuild = 0;
+  DateTime? _appVersionCheckedAt;
   bool _pullingServerOrders = false;
   bool _flushingPendingOrderUpdates = false;
   bool _pullingServerTables = false;
@@ -2267,6 +2277,13 @@ class RestaurantRepository extends ChangeNotifier {
   String get subscriptionBlockMessage => _subscriptionBlockMessage;
   Map<String, dynamic>? get tenantSubscriptionRaw => _tenantSubscriptionRaw;
   DateTime? get subscriptionCheckedAt => _subscriptionCheckedAt;
+  bool get forceUpdateRequired => _forceUpdateRequired;
+  bool get optionalUpdateAvailable => _optionalUpdateAvailable && !_forceUpdateRequired && _latestBuildNumber > _dismissedUpdateBuild;
+  String get updateMessage => _updateMessage;
+  String get updateDownloadUrl => _updateDownloadUrl;
+  String get latestVersionLabel => _latestVersionLabel;
+  int get latestBuildNumber => _latestBuildNumber;
+  DateTime? get appVersionCheckedAt => _appVersionCheckedAt;
 
   void _onConnectivityChanged() {
     notifyListeners();
@@ -2276,6 +2293,7 @@ class RestaurantRepository extends ChangeNotifier {
     }
     unawaited(syncPendingOrders());
     unawaited(refreshSubscriptionStatus());
+    unawaited(refreshAppVersionStatus());
     if (_webSyncEnabled) {
       _startRealtimeListeners();
       _pullFastRealtimeData();
@@ -2304,6 +2322,7 @@ class RestaurantRepository extends ChangeNotifier {
     await pullServerUsers();
     await _flushPendingUserCreates();
     await refreshSubscriptionStatus();
+    await refreshAppVersionStatus();
   }
 
   Future<void> refreshSubscriptionStatus() async {
@@ -2362,6 +2381,71 @@ class RestaurantRepository extends ChangeNotifier {
         client.close(force: true);
       }
     } catch (_) {}
+  }
+
+  Future<void> refreshAppVersionStatus() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      final currentBuild = int.tryParse(info.buildNumber) ?? 0;
+      final projectId = FirestoreTransport.defaultProjectId;
+      final apiKey = AuthService.firebaseApiKey;
+      final keyQuery = apiKey.isNotEmpty ? '?key=$apiKey' : '';
+      final base = 'https://firebasestorage.googleapis.com/v0/b'.isNotEmpty
+          ? 'https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents'
+          : 'https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents';
+      final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+      try {
+        final req = await client.getUrl(Uri.parse('$base/appConfig/android$keyQuery'));
+        req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+        final res = await req.close().timeout(const Duration(seconds: 10));
+        if (res.statusCode < 200 || res.statusCode >= 300) return;
+        final body = await utf8.decoder.bind(res).join();
+        final decoded = jsonDecode(body);
+        if (decoded is! Map) return;
+        final fields = decoded['fields'];
+        if (fields is! Map) return;
+        dynamic dv(dynamic v) {
+          if (v is! Map) return null;
+          if (v.containsKey('stringValue')) return v['stringValue']?.toString();
+          if (v.containsKey('integerValue')) return int.tryParse('${v['integerValue']}');
+          if (v.containsKey('doubleValue')) return (v['doubleValue'] as num?)?.toInt();
+          if (v.containsKey('booleanValue')) return v['booleanValue'] == true;
+          if (v.containsKey('nullValue')) return null;
+          return null;
+        }
+        final root = <String, dynamic>{};
+        for (final e in fields.entries) { root['${e.key}'] = dv(e.value); }
+        final latestBuild = (root['latestBuildNumber'] as num?)?.toInt() ?? 0;
+        final minBuild = (root['minSupportedBuildNumber'] as num?)?.toInt() ?? 0;
+        final latestVersion = (root['latestVersion'] ?? '').toString();
+        final downloadUrl = (root['downloadUrl'] ?? '').toString().trim();
+        final forceMessage = (root['forceMessage'] ?? '').toString().trim();
+        final optionalMessage = (root['optionalMessage'] ?? '').toString().trim();
+        final prefs = await SharedPreferences.getInstance();
+        _dismissedUpdateBuild = prefs.getInt('rm_dismissed_update_build_v1') ?? 0;
+        _latestBuildNumber = latestBuild;
+        _minSupportedBuildNumber = minBuild;
+        _latestVersionLabel = latestVersion;
+        _updateDownloadUrl = downloadUrl;
+        _forceUpdateRequired = minBuild > 0 && currentBuild < minBuild;
+        _optionalUpdateAvailable = !_forceUpdateRequired && latestBuild > 0 && currentBuild < latestBuild;
+        _updateMessage = _forceUpdateRequired
+            ? (forceMessage.isNotEmpty ? forceMessage : 'Esta versión ya no es compatible. Actualiza para continuar.')
+            : (optionalMessage.isNotEmpty ? optionalMessage : 'Hay una nueva versión disponible.');
+        _appVersionCheckedAt = DateTime.now();
+        notifyListeners();
+      } finally {
+        client.close(force: true);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> dismissOptionalUpdate() async {
+    if (_latestBuildNumber <= 0) return;
+    _dismissedUpdateBuild = _latestBuildNumber;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('rm_dismissed_update_build_v1', _dismissedUpdateBuild);
+    notifyListeners();
   }
 
   Future<void> setOnlineForDemo(bool value) async {

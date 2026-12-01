@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase/client";
-import { BILLING_STATUS_LABELS, DEFAULT_BILLING_CONFIG, type BillingConfig, type BillingPeriod, type BillingStatus, type TenantBillingRecord } from "@/lib/billing";
+import { BILLING_STATUS_LABELS, DEFAULT_APP_VERSION_CONFIG, DEFAULT_BILLING_CONFIG, type AppVersionConfig, type BillingConfig, type BillingPeriod, type BillingStatus, type TenantBillingRecord } from "@/lib/billing";
 
 type AuditEntry = { id: string; tenantId: string; action: string; reason: string | null; note: string | null; actorEmail: string | null; createdAt: string; };
 const PERIOD_LABELS: Record<BillingPeriod, string> = { monthly: "Mensual", quarterly: "Trimestral", annual: "Anual" };
@@ -24,6 +24,7 @@ export default function Page() {
   const [token, setToken] = useState(""); const [userEmail, setUserEmail] = useState("");
   const [loading, setLoading] = useState(false); const [error, setError] = useState<string | null>(null);
   const [config, setConfig] = useState<BillingConfig>(DEFAULT_BILLING_CONFIG);
+  const [appVersion, setAppVersion] = useState<AppVersionConfig>(DEFAULT_APP_VERSION_CONFIG);
   const [tenants, setTenants] = useState<TenantBillingRecord[]>([]); const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [filter, setFilter] = useState("all"); const [q, setQ] = useState(""); const [selected, setSelected] = useState<TenantBillingRecord | null>(null);
   const [action, setAction] = useState<"trial"|"activate"|"free"|"grace"|"block"|"unblock">("trial");
@@ -34,12 +35,13 @@ export default function Page() {
   async function refresh(tok = token) {
     if (!tok) return; setLoading(true); setError(null);
     try {
-      const [c, t, a] = await Promise.all([
+      const [c, v, t, a] = await Promise.all([
         api<{ config: BillingConfig }>("/api/admin/config", tok),
+        api<{ config: AppVersionConfig }>("/api/admin/app-version", tok),
         api<{ tenants: TenantBillingRecord[] }>("/api/admin/tenants", tok),
         api<{ entries: AuditEntry[] }>("/api/admin/audit?limit=50", tok),
       ]);
-      setConfig(c.config); setTenants(t.tenants); setAudit(a.entries);
+      setConfig(c.config); setAppVersion(v.config); setTenants(t.tenants); setAudit(a.entries);
     } catch (e: any) { setError(e.message || "Error cargando datos"); } finally { setLoading(false); }
   }
 
@@ -60,6 +62,7 @@ export default function Page() {
   const counts = useMemo(() => { const c: Record<string, number> = { all: tenants.length, trialing: 0, active: 0, grace: 0, blocked: 0, free: 0 }; for (const t of tenants) c[t.effectiveStatus] = (c[t.effectiveStatus] ?? 0) + 1; return c; }, [tenants]);
 
   async function saveConfig() { setLoading(true); setError(null); try { const res = await api<{ config: BillingConfig }>("/api/admin/config", token, { method: "PATCH", body: JSON.stringify(config) }); setConfig(res.config); } catch (e: any) { setError(e.message); } finally { setLoading(false); } }
+  async function saveAppVersion() { setLoading(true); setError(null); try { const res = await api<{ config: AppVersionConfig }>("/api/admin/app-version", token, { method: "PATCH", body: JSON.stringify(appVersion) }); setAppVersion(res.config); } catch (e: any) { setError(e.message); } finally { setLoading(false); } }
   async function applyAction() {
     if (!selected) return; setLoading(true); setError(null);
     try {
@@ -89,6 +92,21 @@ export default function Page() {
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-semibold">Configuración de planes</h2><button onClick={saveConfig} disabled={loading} className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-medium text-slate-950 disabled:opacity-50">Guardar config</button></div>
       <div className="mt-4 grid gap-4 md:grid-cols-4"><label className="text-sm">Moneda<input className="mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2 py-2" value={config.currency} onChange={e=>setConfig({...config,currency:e.target.value})} /></label><label className="text-sm">Prueba default (días)<input type="number" className="mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2 py-2" value={config.trialDaysDefault} onChange={e=>setConfig({...config,trialDaysDefault:Number(e.target.value)})} /></label><label className="text-sm">Gracia default (días)<input type="number" className="mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2 py-2" value={config.graceDaysDefault} onChange={e=>setConfig({...config,graceDaysDefault:Number(e.target.value)})} /></label></div>
       <div className="mt-4 grid gap-4 md:grid-cols-3">{(["monthly","quarterly","annual"] as BillingPeriod[]).map(p => <div key={p} className="rounded-xl border border-slate-800 p-4"><div className="font-medium">{PERIOD_LABELS[p]}</div><label className="mt-2 block text-sm">Precio ({config.currency})<input type="number" className="mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2 py-2" value={config.plans[p].price ?? ""} onChange={e=>setConfig({...config,plans:{...config.plans,[p]:{...config.plans[p],price:e.target.value===""?null:Number(e.target.value)}}})} /></label><label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={config.plans[p].active} onChange={e=>setConfig({...config,plans:{...config.plans,[p]:{...config.plans[p],active:e.target.checked}}})} />Activo</label></div>)}</div>
+    </section>
+
+    <section className="mt-8 rounded-2xl border border-slate-800 bg-slate-900 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-semibold">Versión APK</h2><button onClick={saveAppVersion} disabled={loading} className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-medium text-slate-950 disabled:opacity-50">Guardar versión</button></div>
+      <p className="mt-1 text-sm text-slate-400">Controla bloqueo obligatorio (build &lt; mínima) y aviso opcional (build &lt; última).</p>
+      <div className="mt-4 grid gap-4 md:grid-cols-4">
+        <label className="text-sm">Última build<input type="number" className="mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2 py-2" value={appVersion.latestBuildNumber} onChange={e=>setAppVersion({...appVersion,latestBuildNumber:Number(e.target.value)})} /></label>
+        <label className="text-sm">Build mínima soportada<input type="number" className="mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2 py-2" value={appVersion.minSupportedBuildNumber} onChange={e=>setAppVersion({...appVersion,minSupportedBuildNumber:Number(e.target.value)})} /></label>
+        <label className="text-sm">Última versión<label className="sr-only">Última versión</label><input className="mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2 py-2" value={appVersion.latestVersion} onChange={e=>setAppVersion({...appVersion,latestVersion:e.target.value})} /></label>
+        <label className="text-sm md:col-span-1">URL descarga APK<input className="mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2 py-2" value={appVersion.downloadUrl} onChange={e=>setAppVersion({...appVersion,downloadUrl:e.target.value})} /></label>
+      </div>
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <label className="text-sm">Mensaje bloqueo obligatorio<input className="mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2 py-2" value={appVersion.forceMessage} onChange={e=>setAppVersion({...appVersion,forceMessage:e.target.value})} /></label>
+        <label className="text-sm">Mensaje actualización opcional<input className="mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2 py-2" value={appVersion.optionalMessage} onChange={e=>setAppVersion({...appVersion,optionalMessage:e.target.value})} /></label>
+      </div>
     </section>
 
     <section className="mt-8 rounded-2xl border border-slate-800 bg-slate-900 p-5">

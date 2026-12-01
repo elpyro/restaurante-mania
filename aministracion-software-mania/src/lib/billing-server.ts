@@ -1,13 +1,14 @@
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { getAdminFirestore } from "@/lib/firebase/admin";
 import {
-  computeEffectiveState, DEFAULT_BILLING_CONFIG, legacyActiveSubscription,
-  normalizeBillingConfig, normalizeSubscription, type BillingAuditEntry,
-  type BillingConfig, type TenantBillingRecord, type TenantSubscription,
+  computeEffectiveState, DEFAULT_APP_VERSION_CONFIG, DEFAULT_BILLING_CONFIG, legacyActiveSubscription,
+  normalizeAppVersionConfig, normalizeBillingConfig, normalizeSubscription, type AppVersionConfig,
+  type BillingAuditEntry, type BillingConfig, type TenantBillingRecord, type TenantSubscription,
 } from "@/lib/billing";
 
 const CONFIG_DOC = "platformConfig/billing";
 const PLANS_DOC = "subscriptionPlans/config";
+const APP_VERSION_DOC = "appConfig/android";
 const AUDIT_COLLECTION = "adminAuditLogs";
 const nowIso = () => new Date().toISOString();
 
@@ -74,4 +75,20 @@ export async function listBillingAudit(limit = 100): Promise<BillingAuditEntry[]
     const createdAt = ts && typeof ts.toDate === "function" ? ts.toDate().toISOString() : (typeof d.createdAtIso === "string" ? d.createdAtIso : nowIso());
     return { id: doc.id, tenantId: String(d.tenantId ?? ""), action: String(d.action ?? ""), before: (d.before as TenantSubscription | null) ?? null, after: (d.after as TenantSubscription | null) ?? null, reason: typeof d.reason === "string" ? d.reason : null, note: typeof d.note === "string" ? d.note : null, actorEmail: typeof d.actorEmail === "string" ? d.actorEmail : null, actorUid: typeof d.actorUid === "string" ? d.actorUid : null, createdAt, source: (d.source as BillingAuditEntry["source"]) ?? "admin-ui" };
   });
+}
+
+export async function getAppVersionConfig(db?: Firestore): Promise<AppVersionConfig> {
+  const firestore = db ?? (await getAdminFirestore());
+  const snap = await firestore.doc(APP_VERSION_DOC).get();
+  if (!snap.exists) return { ...DEFAULT_APP_VERSION_CONFIG };
+  return normalizeAppVersionConfig(snap.data());
+}
+
+export async function setAppVersionConfig(input: Partial<AppVersionConfig>, actor: { uid?: string; email?: string }): Promise<AppVersionConfig> {
+  const db = await getAdminFirestore();
+  const current = await getAppVersionConfig(db);
+  const next = normalizeAppVersionConfig({ ...current, ...input, updatedAt: nowIso(), updatedBy: actor.email ?? actor.uid ?? "admin" });
+  await db.doc(APP_VERSION_DOC).set({ ...next, id: "android", kind: "app_version" }, { merge: true });
+  await db.collection(AUDIT_COLLECTION).add({ tenantId: "_platform", action: "app_version_config_update", before: current, after: next, reason: null, note: "Actualización de configuración de versión APK", actorEmail: actor.email ?? null, actorUid: actor.uid ?? null, source: "admin-ui", createdAt: FieldValue.serverTimestamp(), createdAtIso: nowIso() });
+  return next;
 }
