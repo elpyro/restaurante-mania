@@ -41,13 +41,8 @@ export async function GET(request: Request) {
       { headers: PUBLIC_CACHE_HEADERS },
     );
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    const stack = error instanceof Error ? error.stack : undefined;
     console.error("[api/restaurant/config] GET failed:", error);
-    return NextResponse.json(
-      { error: "debug", message, stack },
-      { status: 500, headers: NO_STORE },
-    );
+    return errorResponse("No se pudo cargar la configuración.", 503);
   }
 }
 
