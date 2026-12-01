@@ -361,6 +361,7 @@ class RestaurantRepository extends ChangeNotifier {
   int _minSupportedBuildNumber = 0;
   int _dismissedUpdateBuild = 0;
   DateTime? _appVersionCheckedAt;
+  bool _disposed = false;
   bool _pullingServerOrders = false;
   bool _flushingPendingOrderUpdates = false;
   bool _pullingServerTables = false;
@@ -2283,6 +2284,7 @@ class RestaurantRepository extends ChangeNotifier {
   String get updateDownloadUrl => _updateDownloadUrl;
   String get latestVersionLabel => _latestVersionLabel;
   int get latestBuildNumber => _latestBuildNumber;
+  int get minSupportedBuildNumber => _minSupportedBuildNumber;
   DateTime? get appVersionCheckedAt => _appVersionCheckedAt;
 
   void _onConnectivityChanged() {
@@ -2433,6 +2435,7 @@ class RestaurantRepository extends ChangeNotifier {
             ? (forceMessage.isNotEmpty ? forceMessage : 'Esta versión ya no es compatible. Actualiza para continuar.')
             : (optionalMessage.isNotEmpty ? optionalMessage : 'Hay una nueva versión disponible.');
         _appVersionCheckedAt = DateTime.now();
+        if (_disposed) return;
         notifyListeners();
       } finally {
         client.close(force: true);
@@ -2445,6 +2448,7 @@ class RestaurantRepository extends ChangeNotifier {
     _dismissedUpdateBuild = _latestBuildNumber;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt('rm_dismissed_update_build_v1', _dismissedUpdateBuild);
+    if (_disposed) return;
     notifyListeners();
   }
 
@@ -5625,6 +5629,7 @@ class RestaurantRepository extends ChangeNotifier {
   void _markNeedsFirebaseReLogin() {
     _firebaseSignedIn = false;
     _needsFirebaseReLogin = true;
+    if (_disposed) return;
     notifyListeners();
   }
 
@@ -6660,6 +6665,7 @@ class RestaurantRepository extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _webPollTimer?.cancel();
     _slowPollTimer?.cancel();
     unawaited(_stopRealtimeListeners());

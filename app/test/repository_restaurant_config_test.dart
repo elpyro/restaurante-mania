@@ -263,7 +263,7 @@ void main() {
       RestaurantAppearance.defaults.copyWith(slogan: 'Cambio sin autorizar'),
     );
     await repository.setOnlineForDemo(true);
-    await waitFor(() => patchCount > 0);
+    await waitFor(() => patchCount > 0 && repository.needsFirebaseReLogin);
 
     expect(patchCount, 1);
     expect(repository.hasPendingRestaurantConfig, isTrue);
