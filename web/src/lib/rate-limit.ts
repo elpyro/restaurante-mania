@@ -1,4 +1,5 @@
 ﻿import { NextResponse } from "next/server";
+import type { Transaction } from "firebase-admin/firestore";
 
 import { AdminUnavailableError, getAdminFirestore } from "@/lib/firebase/admin";
 
@@ -59,7 +60,7 @@ async function checkFirestore({
   const db = await getAdminFirestore();
   const ref = db.collection("_rateLimits").doc(key);
   const t = now();
-  return db.runTransaction(async (tx) => {
+  return db.runTransaction(async (tx: Transaction) => {
     const snap = await tx.get(ref);
     const data = snap.exists ? (snap.data() as Partial<Bucket>) : undefined;
     const resetAt =

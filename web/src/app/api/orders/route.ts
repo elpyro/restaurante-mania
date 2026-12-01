@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { Transaction } from "firebase-admin/firestore";
 import { createOrder, getOrderById, listOrders, OrderValidationError } from "@/lib/orders";
 import { ORDER_READ_ROLES, requireApiRole } from "@/lib/api-auth";
 import { AdminUnavailableError, getAdminFirestore } from "@/lib/firebase/admin";
@@ -69,7 +70,7 @@ async function reserveIdempotencyKey(
 ): Promise<{ state: "reserved" } | { state: "duplicate"; record: IdempotencyRecord }> {
   const db = await getAdminFirestore();
   const ref = db.collection("tenants").doc(tenantId).collection("_idempotency").doc(idempotencyDocId(key));
-  return db.runTransaction(async (tx) => {
+  return db.runTransaction(async (tx: Transaction) => {
     const snap = await tx.get(ref);
     const data = snap.exists ? (snap.data() as IdempotencyRecord) : undefined;
     if (data && (typeof data.expiresAt !== "number" || data.expiresAt > Date.now())) {
