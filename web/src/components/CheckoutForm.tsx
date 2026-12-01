@@ -91,6 +91,7 @@ export function CheckoutForm() {
     toPublicRestaurantConfig(DEFAULT_RESTAURANT_CONFIG),
   );
   const alertButtonRef = useRef<HTMLButtonElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
   const formStartedAtRef = useRef<number>(Date.now());
   const idempotencyKeyRef = useRef<string>("");
 
@@ -103,6 +104,12 @@ export function CheckoutForm() {
     idempotencyKeyRef.current = key;
     return key;
   }
+
+  useEffect(() => {
+    if (errors.length > 0) {
+      errorRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [errors]);
 
   // La configuración la publica la APK; aquí solo leemos la política vigente.
   useEffect(() => {
@@ -481,6 +488,31 @@ export function CheckoutForm() {
 
   return (
     <form onSubmit={handleSubmit} className="grid gap-8 lg:grid-cols-[1.5fr_1fr]">
+      {errors.length > 0 ? (
+        <div
+          role="alert"
+          className="fixed left-1/2 top-4 z-[80] w-[min(92vw,34rem)] -translate-x-1/2 rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-700 shadow-lg"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="font-semibold">Revisa estos puntos:</p>
+              <ul className="mt-1 list-inside list-disc">
+                {errors.map((error) => (
+                  <li key={`toast-${error}`}>{error}</li>
+                ))}
+              </ul>
+            </div>
+            <button
+              type="button"
+              onClick={() => setErrors([])}
+              className="shrink-0 rounded-md px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+              aria-label="Cerrar aviso"
+            >
+              Cerrar
+            </button>
+          </div>
+        </div>
+      ) : null}
       <div className="space-y-6">
         <div className="absolute -left-[9999px] top-auto h-px w-px overflow-hidden" aria-hidden="true">
           <label htmlFor="checkout-company">Company</label>
@@ -489,7 +521,15 @@ export function CheckoutForm() {
             name="company"
             type="text"
             tabIndex={-1}
-            autoComplete="off"
+            autoComplete="nope"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            data-lpignore="true"
+            data-1p-ignore="true"
+            data-bwignore="true"
+            data-form-type="other"
+            aria-autocomplete="none"
             value={company}
             onChange={(event) => setCompany(event.target.value)}
           />
@@ -690,8 +730,10 @@ export function CheckoutForm() {
 
         {errors.length > 0 ? (
           <div
+            ref={errorRef}
             role="alert"
-            className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
+            tabIndex={-1}
+            className="scroll-mt-24 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
           >
             <p className="font-semibold">Revisa estos puntos:</p>
             <ul className="mt-1 list-inside list-disc">
