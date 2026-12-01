@@ -91,6 +91,76 @@ function tenantDoc(tenantId: string, collection: string, id: string) {
 }
 
 // -----------------------------------------------------------------------------
+// Billing / suscripciones
+// -----------------------------------------------------------------------------
+
+type BillingStatus = "trialing" | "active" | "grace" | "blocked" | "free";
+
+function parseBillingDate(value: unknown): Date | null {
+  if (value instanceof Timestamp) return value.toDate();
+  if (typeof value === "string" && value.trim()) {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  return null;
+}
+
+function addDaysDate(date: Date, days: number): Date {
+  const n = new Date(date);
+  n.setDate(n.getDate() + days);
+  return n;
+}
+
+async function getBillingGraceDays(): Promise<number> {
+  try {
+    const snap = await db.collection("platformConfig").doc("billing").get();
+    const v = snap.exists ? snap.data()?.graceDaysDefault : undefined;
+    return typeof v === "number" && v >= 0 ? v : 15;
+  } catch {
+    return 15;
+  }
+}
+
+async function assertTenantBillingOperational(tenantId: string): Promise<void> {
+  const [tenantSnap, graceDays] = await Promise.all([
+    db.collection("tenants").doc(tenantId).get(),
+    getBillingGraceDays(),
+  ]);
+  const sub = (tenantSnap.exists ? tenantSnap.data()?.subscription : undefined) as
+    | Record<string, unknown>
+    | undefined;
+  if (!sub || typeof sub !== "object") return; // legacy/grandfathered = activo
+
+  const status = sub.status as BillingStatus | undefined;
+  const now = new Date();
+  if (!status || status === "free") return;
+  if (status === "blocked") {
+    throw new HttpsError("failed-precondition", "La suscripción del restaurante está bloqueada.");
+  }
+  if (status === "grace") {
+    const graceEnd = parseBillingDate(sub.graceEndsAt);
+    if (graceEnd && now <= graceEnd) return;
+    throw new HttpsError("failed-precondition", "La suscripción del restaurante está en mora.");
+  }
+  if (status === "trialing") {
+    const end = parseBillingDate(sub.trialEndsAt);
+    if (!end) return;
+    if (now <= end) return;
+    const graceEnd = addDaysDate(end, graceDays);
+    if (now <= graceEnd) return;
+    throw new HttpsError("failed-precondition", "El periodo de prueba del restaurante venció.");
+  }
+  if (status === "active") {
+    const until = parseBillingDate(sub.activeUntil);
+    if (!until) return; // active manual/grandfathered sin fecha
+    if (now <= until) return;
+    const graceEnd = addDaysDate(until, graceDays);
+    if (now <= graceEnd) return;
+    throw new HttpsError("failed-precondition", "La suscripción del restaurante está vencida.");
+  }
+}
+
+// -----------------------------------------------------------------------------
 // Índice global `all_user/{email}`
 //
 // Es un índice compartido por todos los tenants, así que lo mantiene una Cloud
@@ -553,6 +623,7 @@ export const placeOrder = onCall(async (request: CallableRequest) => {
     payload as Record<string, unknown>,
     request,
   );
+  await assertTenantBillingOperational(tenantId);
   const errors: string[] = [];
 
   const isTable = payload.type === "table";
@@ -926,6 +997,7 @@ export const updateOrderStatus = onCall(async (request: CallableRequest) => {
   if (!role) {
     throw new HttpsError("permission-denied", "Tu cuenta no tiene un rol asignado.");
   }
+  await assertTenantBillingOperational(tenantId);
 
   const orderId = payload?.orderId;
   const target = payload?.status;
@@ -1353,6 +1425,7 @@ export const createTenantUser = onCall(async (request: CallableRequest) => {
       "Solo un administrador puede gestionar usuarios.",
     );
   }
+  await assertTenantBillingOperational(tenantId);
 
   const name = firstText(payload, ["name"]) ?? "";
   const email = normalizeAllUserEmail(payload.email);

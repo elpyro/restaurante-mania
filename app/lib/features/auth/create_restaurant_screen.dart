@@ -36,7 +36,7 @@ class _CreateRestaurantScreenState extends State<CreateRestaurantScreen> {
   final _closeTime = TextEditingController(
     text: RestaurantSettings.defaultCloseTime,
   );
-  final _tableCount = TextEditingController(text: '0');
+  final _tableCount = TextEditingController(text: '6');
   final _phone = TextEditingController();
 
   String _timeZone = RestaurantSettings.defaultTimeZone;

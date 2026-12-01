@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/data/repository.dart';
 import '../../core/models/cash_shift.dart';
 import '../../core/models/order.dart';
+import '../../core/models/role.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
@@ -42,12 +43,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return DateTime(now.year, now.month, now.day, 23, 59, 59);
   }
 
-  List<Order> _scopedOrders(RestaurantRepository repository) => _historical
+  bool _canViewHistory(RestaurantRepository repository) =>
+      repository.role == UserRole.admin;
+
+  bool _showHistorical(RestaurantRepository repository) =>
+      _historical && _canViewHistory(repository);
+
+  List<Order> _scopedOrders(RestaurantRepository repository) =>
+      _showHistorical(repository)
       ? repository.paidOrdersInRange(_rangeStart(), _rangeEnd())
       : repository.currentShiftOrders;
 
-  SalesBucket _bucket() {
-    if (!_historical) return SalesBucket.hour;
+  SalesBucket _bucket(RestaurantRepository repository) {
+    if (!_showHistorical(repository)) return SalesBucket.hour;
     if (_customStart != null) {
       final days = _rangeEnd().difference(_rangeStart()).inDays;
       if (days <= 14) return SalesBucket.day;
@@ -59,16 +67,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return SalesBucket.month;
   }
 
-  List<DailySales> _chart(RestaurantRepository repository) => _historical
+  List<DailySales> _chart(RestaurantRepository repository) =>
+      _showHistorical(repository)
       ? repository.salesInRange(
           start: _rangeStart(),
           end: _rangeEnd(),
-          bucket: _bucket(),
+          bucket: _bucket(repository),
         )
       : repository.salesForShift(repository.activeShift);
 
-  String _rangeLabel() {
-    if (!_historical) return 'Ventas del turno actual';
+  String _rangeLabel(RestaurantRepository repository) {
+    if (!_showHistorical(repository)) return 'Ventas del turno actual';
     if (_customStart != null && _customEnd != null) {
       return 'Ventas del ${formatShortDate(_rangeStart())} al '
           '${formatShortDate(_rangeEnd())}';
@@ -217,6 +226,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
   @override
   Widget build(BuildContext context) {
     final repository = context.watch<RestaurantRepository>();
+    final canViewHistory = _canViewHistory(repository);
+    final historical = _showHistorical(repository);
     final scoped = _scopedOrders(repository);
     final total = scoped.fold<double>(0, (sum, order) => sum + order.total);
     final average = scoped.isEmpty ? 0.0 : total / scoped.length;
@@ -246,13 +257,18 @@ class _ReportsScreenState extends State<ReportsScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         children: [
-          const Padding(
-            padding: EdgeInsets.only(bottom: 10),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
             child: HelpHint(
-              'Esta pantalla muestra las ventas del turno actual o del '
-              'histórico. Úsala para consultar totales, ticket promedio y '
-              'productos más vendidos; toca «Ventas cobradas» para ver pedido '
-              'por pedido. Tip: elige un rango de fechas para comparar días.',
+              canViewHistory
+                  ? 'Esta pantalla muestra las ventas del turno actual o del '
+                        'histórico. Úsala para consultar totales, ticket promedio y '
+                        'productos más vendidos; toca «Ventas cobradas» para ver pedido '
+                        'por pedido. Tip: elige un rango de fechas para comparar días.'
+                  : 'Esta pantalla muestra las ventas del turno actual. Úsala para '
+                        'consultar totales, ticket promedio y productos más vendidos; '
+                        'toca «Ventas cobradas» para ver pedido por pedido. Tip: desliza '
+                        'hacia abajo para actualizar.',
             ),
           ),
           _ShiftHeader(
@@ -262,47 +278,49 @@ class _ReportsScreenState extends State<ReportsScreen> {
             onClose: () => _closeShift(repository),
           ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: ChoiceChip(
-                  label: const Text('Turno actual'),
-                  selected: !_historical,
-                  showCheckmark: false,
-                  onSelected: (_) => setState(() => _historical = false),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: ChoiceChip(
-                  label: const Text('Histórico'),
-                  selected: _historical,
-                  showCheckmark: false,
-                  onSelected: (_) => setState(() => _historical = true),
-                ),
-              ),
-            ],
-          ),
-          if (_historical) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
+          if (canViewHistory) ...[
+            Row(
               children: [
-                for (final days in [7, 30, 90])
-                  ChoiceChip(
-                    label: Text('$days días'),
-                    selected: _customStart == null && _rangeDays == days,
+                Expanded(
+                  child: ChoiceChip(
+                    label: const Text('Turno actual'),
+                    selected: !historical,
                     showCheckmark: false,
-                    onSelected: (_) => _selectDays(days),
+                    onSelected: (_) => setState(() => _historical = false),
                   ),
-                ChoiceChip(
-                  label: const Text('Personalizado'),
-                  selected: _customStart != null,
-                  showCheckmark: false,
-                  onSelected: (_) => _pickCustomRange(),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ChoiceChip(
+                    label: const Text('Histórico'),
+                    selected: historical,
+                    showCheckmark: false,
+                    onSelected: (_) => setState(() => _historical = true),
+                  ),
                 ),
               ],
             ),
+            if (historical) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final days in [7, 30, 90])
+                    ChoiceChip(
+                      label: Text('$days días'),
+                      selected: _customStart == null && _rangeDays == days,
+                      showCheckmark: false,
+                      onSelected: (_) => _selectDays(days),
+                    ),
+                  ChoiceChip(
+                    label: const Text('Personalizado'),
+                    selected: _customStart != null,
+                    showCheckmark: false,
+                    onSelected: (_) => _pickCustomRange(),
+                  ),
+                ],
+              ),
+            ],
           ],
           const SizedBox(height: 10),
           Row(
@@ -353,8 +371,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ),
             ],
           ),
-          SectionHeader(title: _rangeLabel()),
-          _SalesChart(sales: _chart(repository), bucket: _bucket()),
+          SectionHeader(title: _rangeLabel(repository)),
+          _SalesChart(sales: _chart(repository), bucket: _bucket(repository)),
           const SectionHeader(title: 'Productos más vendidos'),
           if (topProducts.isEmpty)
             const EmptyState(
@@ -487,7 +505,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 }).toList(),
               ),
             ),
-          if (_historical && repository.closedShifts.isNotEmpty) ...[
+          if (historical && repository.closedShifts.isNotEmpty) ...[
             const SectionHeader(title: 'Turnos cerrados'),
             ...repository.closedShifts.map(
               (shift) => Padding(

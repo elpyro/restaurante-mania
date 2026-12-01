@@ -18,6 +18,7 @@ import '../more/more_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../orders/orders_screen.dart';
 import '../reports/reports_screen.dart';
+import '../subscription/subscription_screen.dart';
 import '../tables/tables_screen.dart';
 
 class AppShell extends StatefulWidget {
@@ -32,6 +33,7 @@ class _AppShellState extends State<AppShell> {
   String _ordersFilter = 'toCollect';
   RestaurantRepository? _notificationRepository;
   DateTime? _lastBackAt;
+  Timer? _subscriptionTimer;
 
   @override
   void didChangeDependencies() {
@@ -51,10 +53,18 @@ class _AppShellState extends State<AppShell> {
         _applyNotificationTarget(pending);
       });
     }
+    _subscriptionTimer ??= Timer.periodic(const Duration(seconds: 60), (_) {
+      final repo = _notificationRepository;
+      if (repo != null) unawaited(repo.refreshSubscriptionStatus());
+    });
+    if (repository.subscriptionCheckedAt == null) {
+      unawaited(repository.refreshSubscriptionStatus());
+    }
   }
 
   @override
   void dispose() {
+    _subscriptionTimer?.cancel();
     _notificationRepository?.notificationTarget.removeListener(
       _onNotificationTarget,
     );
@@ -199,6 +209,26 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final repository = context.watch<RestaurantRepository>();
+    if (repository.isSubscriptionBlocked) {
+      return PopScope<Object?>(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              const SnackBar(
+                content: Text('Tu membresía está vencida/bloqueada. Actívala para continuar.'),
+                duration: Duration(seconds: 2),
+              ),
+            );
+        },
+        child: SubscriptionScreen(
+          locked: true,
+          blockMessage: repository.subscriptionBlockMessage,
+        ),
+      );
+    }
     final role = repository.role ?? UserRole.admin;
     final destinations = _destinationsFor(role);
     final index = _index < destinations.length ? _index : 0;

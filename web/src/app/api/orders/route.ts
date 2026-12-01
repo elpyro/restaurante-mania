@@ -8,6 +8,7 @@ import {
   rateLimitResponse,
 } from "@/lib/rate-limit";
 import { resolveTenantFromRequest } from "@/lib/tenants";
+import { getTenantBillingBlock } from "@/lib/billing-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -135,6 +136,14 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const tenantId = resolveTenantFromRequest(request);
+
+  const billing = await getTenantBillingBlock(tenantId);
+  if (billing.blocksOperations) {
+    return NextResponse.json(
+      { errors: ["La membresía del restaurante está vencida o bloqueada. Activa la suscripción para seguir recibiendo pedidos."] },
+      { status: 403, headers: NO_STORE },
+    );
+  }
 
   const burst = await checkRateLimit({
     ...ORDER_CREATE_BURST_LIMIT,

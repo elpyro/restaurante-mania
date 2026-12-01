@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Camera,
   Clock,
+  Download,
   MapPin,
   MapPinned,
   MessageCircle,
@@ -169,6 +170,17 @@ export function Footer({
                   </Link>
                 </li>
               ))}
+              <li>
+                <a
+                  href="https://firebasestorage.googleapis.com/v0/b/restaurante-mania-e47a0.firebasestorage.app/o/apk%2FSoftware-Mania.apk?alt=media&token=caa7a585-1a39-4892-8663-e9f14836ce1e"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 transition hover:text-brand-300"
+                >
+                  <Download size={14} aria-hidden />
+                  Descargar app Android
+                </a>
+              </li>
             </ul>
           </div>
         </div>

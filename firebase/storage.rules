@@ -37,6 +37,12 @@ service firebase.storage {
       allow write: if isSignedIn() && isImageUpload();
     }
 
+    // APK pública para descarga desde la web.
+    match /apk/{fileName} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     match /tenants/{tenantId}/{allPaths=**} {
       allow read: if isTenantMember(tenantId);
       allow write: if hasTenantRole(tenantId, ['admin', 'cashier', 'waiter', 'cook'])

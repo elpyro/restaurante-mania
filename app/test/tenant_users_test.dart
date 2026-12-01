@@ -66,6 +66,43 @@ class _Functions extends FunctionsClient {
   }
 }
 
+class _RoleMembershipTransport extends FirestoreTransport {
+  _RoleMembershipTransport({
+    required super.auth,
+    required this.membershipRole,
+  }) : super(projectId: 'test-project', tenantId: 'mis-papitas');
+
+  final String membershipRole;
+
+  @override
+  Future<ApiResponse> send(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    Map<String, String>? query,
+    bool authorized = true,
+  }) async {
+    if (path.startsWith('/api/all-users/')) {
+      return ApiResponse(
+        200,
+        jsonEncode({
+          'allUser': {
+            'memberships': [
+              {
+                'tenantId': 'mis-papitas',
+                'role': membershipRole,
+                'name': 'Eloy',
+                'email': 'castellanoseloy@gmail.com',
+              },
+            ],
+          },
+        }),
+      );
+    }
+    return const ApiResponse(200, '{}');
+  }
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -192,4 +229,48 @@ void main() {
     final after = await SharedPreferences.getInstance();
     expect(after.getString('rm_pending_user_creates_v1'), isNull);
   });
+
+  test(
+    'login usa el rol actualizado de la membresía aunque el caché local esté viejo',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'rm_mis-papitas_users_v1': jsonEncode([
+          {
+            'id': 'legacy-cashier',
+            'name': 'Eloy',
+            'email': 'castellanoseloy@gmail.com',
+            'role': 'cashier',
+          },
+        ]),
+      });
+      FlutterSecureStorage.setMockInitialValues({});
+      final functions = _Functions(result: null);
+      final auth = _Auth();
+      final repository = await RestaurantRepository.load(
+        watchConnectivity: true,
+        authService: auth,
+        requireFirebaseSignIn: true,
+        transport: _RoleMembershipTransport(
+          auth: auth,
+          membershipRole: 'cook',
+        ),
+        functionsClient: functions,
+        tenantId: 'mis-papitas',
+      );
+      addTearDown(repository.dispose);
+      await repository.setOnlineForDemo(true);
+
+      final user = await repository.loginWithFirebase(
+        'castellanoseloy@gmail.com',
+        'pass',
+      );
+
+      expect(user.role, UserRole.cook);
+      expect(repository.currentUser?.role, UserRole.cook);
+      final cached = repository.users
+          .where((u) => u.email == 'castellanoseloy@gmail.com')
+          .first;
+      expect(cached.role, UserRole.cook);
+    },
+  );
 }

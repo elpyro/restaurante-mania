@@ -10,6 +10,7 @@ import '../../core/widgets/common.dart';
 import '../inventory_losses/inventory_losses_screen.dart';
 import '../reports/reports_screen.dart';
 import '../settings/settings_screen.dart';
+import '../subscription/subscription_screen.dart';
 import '../users/users_screen.dart';
 
 class MoreScreen extends StatelessWidget {
@@ -142,6 +143,14 @@ class MoreScreen extends StatelessWidget {
             ),
           ),
         ],
+        _MenuTile(
+          icon: Icons.workspace_premium_outlined,
+          label: 'Suscripción',
+          subtitle: 'Plan, estado y contacto de soporte',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const SubscriptionScreen()),
+          ),
+        ),
         _MenuTile(
           icon: Icons.logout_rounded,
           label: 'Cerrar sesión',

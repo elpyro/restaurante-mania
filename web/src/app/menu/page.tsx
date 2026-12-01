@@ -1,7 +1,9 @@
 ﻿import type { Metadata } from "next";
 import { Sparkles } from "lucide-react";
+import { BillingBlockedBanner } from "@/components/BillingBlockedBanner";
 import { JsonLd } from "@/components/JsonLd";
 import { MenuBrowser } from "@/components/MenuBrowser";
+import { getTenantBillingBlock } from "@/lib/billing-server";
 import { getPublicMenu } from "@/lib/menu";
 import { getRestaurantConfig } from "@/lib/restaurant-config";
 import { breadcrumbJsonLd, menuJsonLd } from "@/lib/seo";
@@ -44,14 +46,20 @@ export default async function MenuPage({
   searchParams: Promise<{ q?: string }>;
 }) {
   const tenantId = await getServerTenantId();
-  const [{ categories, items }, params, { config }] = await Promise.all([
+  const [{ categories, items }, params, { config }, billing] = await Promise.all([
     getPublicMenu(tenantId),
     searchParams,
     getRestaurantConfig(tenantId),
+    getTenantBillingBlock(tenantId),
   ]);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
+      {billing.blocksOperations && (
+        <div className="-mt-4 mb-6">
+          <BillingBlockedBanner tenantName={config.name} whatsapp={config.whatsapp} />
+        </div>
+      )}
       <JsonLd
         data={[
           menuJsonLd(categories, items, config, tenantId),

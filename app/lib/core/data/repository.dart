@@ -1,7 +1,8 @@
-// ignore_for_file: prefer_initializing_formals
+﻿// ignore_for_file: prefer_initializing_formals
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart' hide Category;
@@ -49,16 +50,16 @@ class DailySales {
   final double total;
 }
 
-/// Granularidad del gráfico de ventas. Un turno se ve por horas; los rangos
-/// largos se agrupan para no dibujar 90 barras en una pantalla de teléfono.
+/// Granularidad del grÃ¡fico de ventas. Un turno se ve por horas; los rangos
+/// largos se agrupan para no dibujar 90 barras en una pantalla de telÃ©fono.
 enum SalesBucket { hour, day, week, month }
 
 /// Reconcilia el inventario local con el feed publicado por la web.
 ///
 /// La web es la fuente de verdad de `stock`, `minStock`, `name` y `unit`.
 /// Los ingredientes con cambios pendientes de subir ganan (offline-first) y no se
-/// borran aunque ya no estén en el servidor. El `cost` es local: la web no lo
-/// publica, así que se conserva.
+/// borran aunque ya no estÃ©n en el servidor. El `cost` es local: la web no lo
+/// publica, asÃ­ que se conserva.
 @visibleForTesting
 List<Ingredient> mergeServerIngredients(
   List<Ingredient> local,
@@ -105,9 +106,9 @@ String _auditEntryKey(OrderAuditEntry entry) => [
 bool _sameAuditEntry(OrderAuditEntry a, OrderAuditEntry b) =>
     _auditEntryKey(a) == _auditEntryKey(b);
 
-/// La auditoría es un historial: un documento remoto que no trae las últimas
+/// La auditorÃ­a es un historial: un documento remoto que no trae las Ãºltimas
 /// entradas locales no debe borrarlas. Se unen ambos lados por identidad y se
-/// ordenan cronológicamente para que el detalle del pedido siempre muestre la
+/// ordenan cronolÃ³gicamente para que el detalle del pedido siempre muestre la
 /// secuencia completa.
 @visibleForTesting
 List<OrderAuditEntry> mergeOrderAudits(
@@ -126,7 +127,7 @@ List<OrderAuditEntry> mergeOrderAudits(
 /// Repositorio offline-first.
 ///
 /// Persiste todo en SharedPreferences y mantiene una cola de pedidos sin
-/// sincronizar. Cuando el dispositivo recupera la conexión, la cola se envía
+/// sincronizar. Cuando el dispositivo recupera la conexiÃ³n, la cola se envÃ­a
 /// (en la demo se marca como sincronizada; el adaptador de Firestore puede
 /// conectarse en [syncPendingOrders]).
 class TenantMembership {
@@ -145,8 +146,8 @@ class TenantMembership {
   final String name;
   final String email;
 
-  /// Nombre visible de `tenants/{tenantId}`. Se resuelve al iniciar sesión; si
-  /// no hay red se toma de la caché local de restaurantes y, como último
+  /// Nombre visible de `tenants/{tenantId}`. Se resuelve al iniciar sesiÃ³n; si
+  /// no hay red se toma de la cachÃ© local de restaurantes y, como Ãºltimo
   /// recurso, del propio ID.
   final String tenantName;
 }
@@ -245,13 +246,13 @@ class RestaurantRepository extends ChangeNotifier {
   static const _kIngredients = 'rm_ingredients_v1';
   static const _kOrders = 'rm_orders_v1';
 
-  /// Pedidos ya creados en Firestore cuyo último cambio de estado/pago todavía
-  /// no llegó al servidor. Mientras estén aquí, el pull local gana; al subir el
+  /// Pedidos ya creados en Firestore cuyo Ãºltimo cambio de estado/pago todavÃ­a
+  /// no llegÃ³ al servidor. Mientras estÃ©n aquÃ­, el pull local gana; al subir el
   /// cambio se limpia y Firestore vuelve a ser la fuente de verdad.
   static const _kPendingOrderUpdates = 'rm_pending_order_updates_v1';
 
-  /// Mesas con un cambio local todavía no confirmado por Firestore. Mientras
-  /// estén aquí, el pull no sobrescribe su estado (mismo criterio que pedidos).
+  /// Mesas con un cambio local todavÃ­a no confirmado por Firestore. Mientras
+  /// estÃ©n aquÃ­, el pull no sobrescribe su estado (mismo criterio que pedidos).
   static const _kPendingTableUpdates = 'rm_pending_table_updates_v1';
   static const _kInventoryLosses = 'rm_inventory_losses_v1';
   static const _kTables = 'rm_tables_v1';
@@ -278,25 +279,25 @@ class RestaurantRepository extends ChangeNotifier {
   /// aparecer al re-sembrar datos o al sondear `/api/menu`.
   static const _kDeletedMenuItemIds = 'rm_deleted_menu_item_ids_v1';
 
-  /// Cola de DELETE aún no confirmados por el backend (supervivencia a reinicios).
+  /// Cola de DELETE aÃºn no confirmados por el backend (supervivencia a reinicios).
   static const _kPendingMenuItemDeletes = 'rm_pending_menu_item_deletes_v1';
 
-  /// URL de la web pública para importar los pedidos creados en línea (solo
-  /// transporte web/QA; en producción se usa Firestore directo).
+  /// URL de la web pÃºblica para importar los pedidos creados en lÃ­nea (solo
+  /// transporte web/QA; en producciÃ³n se usa Firestore directo).
   /// `--dart-define=WEB_API_URL=http://mi-servidor:3000`.
   static const defaultServerUrl = String.fromEnvironment(
     'WEB_API_URL',
     defaultValue: '',
   );
 
-  /// Base de la web pública para el enlace «Ver página web».
+  /// Base de la web pÃºblica para el enlace Â«Ver pÃ¡gina webÂ».
   /// `--dart-define=WEB_PUBLIC_URL=https://mi-dominio.com`.
   static const publicWebBaseUrl = String.fromEnvironment(
     'WEB_PUBLIC_URL',
     defaultValue: '',
   );
 
-  /// En producción la APK habla directamente con Firestore REST con el idToken
+  /// En producciÃ³n la APK habla directamente con Firestore REST con el idToken
   /// del usuario; el adaptador web queda para QA y tests.
   /// `--dart-define=DIRECT_FIRESTORE=false` fuerza el transporte web.
   static const _directFirestoreByDefault = bool.fromEnvironment(
@@ -307,7 +308,7 @@ class RestaurantRepository extends ChangeNotifier {
   /// Transporte activo: `true` cuando se habla directo con Firestore REST.
   bool get useDirectFirestore => _api is FirestoreTransport;
 
-  /// Enlace público del catálogo del restaurante activo. Vacío mientras no se
+  /// Enlace pÃºblico del catÃ¡logo del restaurante activo. VacÃ­o mientras no se
   /// configure el hosting (`WEB_PUBLIC_URL` / URL del servidor en QA).
   String get publicWebUrl {
     final configured = publicWebBaseUrl.isNotEmpty
@@ -321,8 +322,8 @@ class RestaurantRepository extends ChangeNotifier {
 
   static const _pollInterval = Duration(seconds: 12);
 
-  /// Tenant activo. `mania` usa las claves históricas; los demás prefijan la
-  /// caché local. En producción los datos vienen de Firestore por tenant.
+  /// Tenant activo. `mania` usa las claves histÃ³ricas; los demÃ¡s prefijan la
+  /// cachÃ© local. En producciÃ³n los datos vienen de Firestore por tenant.
   String tenantId;
   TenantPreferences _prefs;
   final ConnectivityService _connectivity;
@@ -339,9 +340,14 @@ class RestaurantRepository extends ChangeNotifier {
   RestaurantSettings _settings;
   AppUser? _currentUser;
   List<AppUser> _users;
+  List<TenantMembership> _pendingLoginMemberships = const [];
   DateTime? _lastSync;
   String _serverUrl;
   bool _syncing = false;
+  Map<String, dynamic>? _tenantSubscriptionRaw;
+  bool _subscriptionBlocked = false;
+  String _subscriptionBlockMessage = '';
+  DateTime? _subscriptionCheckedAt;
   bool _pullingServerOrders = false;
   bool _flushingPendingOrderUpdates = false;
   bool _pullingServerTables = false;
@@ -363,7 +369,7 @@ class RestaurantRepository extends ChangeNotifier {
   Set<String> _deletedMenuItemIds = {};
   Set<String> _pendingMenuItemDeletes = {};
   // Solo publicamos estados/favoritos de platos que existen en Firestore.
-  // Sin esto, una semilla local crearía documentos parciales con solo `status`.
+  // Sin esto, una semilla local crearÃ­a documentos parciales con solo `status`.
   bool _serverMenuCatalogLoaded = false;
   Set<String> _serverMenuCatalogIds = <String>{};
   Map<String, Map<String, dynamic>> _pendingIngredientStocks = {};
@@ -372,7 +378,7 @@ class RestaurantRepository extends ChangeNotifier {
   /// usuario acaba de hacer cuando el polling lo trae de vuelta de Firestore.
   final Map<String, DateTime> _recentLocalStockChanges = {};
 
-  /// Cambios de pedido confirmados localmente pero no publicados aún.
+  /// Cambios de pedido confirmados localmente pero no publicados aÃºn.
   Set<String> _pendingOrderUpdates = {};
 
   /// IDs de mesa (`table-N`) con cambios pendientes de publicar.
@@ -399,7 +405,7 @@ class RestaurantRepository extends ChangeNotifier {
   bool _ingredientsPrimed = false;
   bool _shiftsPrimed = false;
 
-  /// Notificación tocada por el usuario; `AppShell` la consume para navegar.
+  /// NotificaciÃ³n tocada por el usuario; `AppShell` la consume para navegar.
   final ValueNotifier<NotificationTarget?> notificationTarget =
       ValueNotifier<NotificationTarget?>(null);
 
@@ -408,7 +414,7 @@ class RestaurantRepository extends ChangeNotifier {
 
   /// Descubre instancias creadas desde la APK (`tenants/{id}` en Firestore)
   /// antes de resolver el tenant guardado. Sin esto, un restaurante nuevo se
-  /// normalizaría a `mania` al reiniciar la app.
+  /// normalizarÃ­a a `mania` al reiniciar la app.
   static Future<void> _loadTenantRegistry(
     AuthService auth,
     SharedPreferences prefs,
@@ -438,14 +444,14 @@ class RestaurantRepository extends ChangeNotifier {
           id: id,
           label: name?.isNotEmpty == true ? name! : id,
           description: (row['description'] as String?) ?? '',
-          emoji: (row['emoji'] as String?) ?? '🍽️',
+          emoji: (row['emoji'] as String?) ?? 'ðŸ½ï¸',
         );
         registerTenant(definition);
         discovered.add(definition);
       }
       if (discovered.isNotEmpty) await cacheTenants(discovered, prefs);
     } catch (_) {
-      // Registro en caliente best-effort: la caché ya resolvió el tenant activo.
+      // Registro en caliente best-effort: la cachÃ© ya resolviÃ³ el tenant activo.
     }
   }
 
@@ -459,8 +465,8 @@ class RestaurantRepository extends ChangeNotifier {
     FunctionsClient? functionsClient,
   }) async {
     final rawPrefs = await SharedPreferences.getInstance();
-    // La caché se aplica ANTES de resolver `rm_tenant_id_v1`: sin ella un
-    // restaurante dinámico caería a `mania` al arrancar offline.
+    // La cachÃ© se aplica ANTES de resolver `rm_tenant_id_v1`: sin ella un
+    // restaurante dinÃ¡mico caerÃ­a a `mania` al arrancar offline.
     await loadCachedTenants(rawPrefs);
     final notificationPreferences = await NotificationPreferences.load();
     final registryAuth = authService ?? AuthService();
@@ -499,9 +505,9 @@ class RestaurantRepository extends ChangeNotifier {
                 tenantId: activeTenantId,
               ));
 
-    // Un tenant dinámico sin configuración es un restaurante nuevo y usa la
-    // plantilla. Si ya publicó su configuración, conserva el catálogo
-    // histórico que sirve la web (sin sobreescribirlo con la plantilla).
+    // Un tenant dinÃ¡mico sin configuraciÃ³n es un restaurante nuevo y usa la
+    // plantilla. Si ya publicÃ³ su configuraciÃ³n, conserva el catÃ¡logo
+    // histÃ³rico que sirve la web (sin sobreescribirlo con la plantilla).
     final isDynamicTenant = isTemplateTenant(activeTenantId);
     var hasExistingServerConfig = false;
     if (isDynamicTenant) {
@@ -529,14 +535,14 @@ class RestaurantRepository extends ChangeNotifier {
     final useHistoricalSeed = isDynamicTenant && hasExistingServerConfig;
     final useGenericSeed = isDynamicTenant && !hasExistingServerConfig;
 
-    // En producción (API key Firebase compilada) no sembramos datos demo:
+    // En producciÃ³n (API key Firebase compilada) no sembramos datos demo:
     // el dispositivo arranca limpio y se sincroniza desde Firestore. En
     // debug/tests sin API key se mantiene el seed para el modo demo.
     final seedDemo = AuthService.firebaseApiKey.isEmpty;
     // Los restaurantes creados por el usuario arrancan con la plantilla
-    // genérica, nunca con los datos de Manía. Un tenant dinámico que ya tiene
-    // configuración guardada (casos históricos como `taquitos-mexicanos`)
-    // conserva el catálogo de siempre, igual que hace la web.
+    // genÃ©rica, nunca con los datos de ManÃ­a. Un tenant dinÃ¡mico que ya tiene
+    // configuraciÃ³n guardada (casos histÃ³ricos como `taquitos-mexicanos`)
+    // conserva el catÃ¡logo de siempre, igual que hace la web.
     final categories = _readList<Category>(
       prefs,
       _kCategories,
@@ -576,8 +582,8 @@ class RestaurantRepository extends ChangeNotifier {
       _kTables,
       RestaurantTable.fromJson,
     );
-    // Una mesa que quedó marcada como ocupada pero no tiene un pedido activo
-    // es estado obsoleto de una versión anterior: se devuelve a libre para que
+    // Una mesa que quedÃ³ marcada como ocupada pero no tiene un pedido activo
+    // es estado obsoleto de una versiÃ³n anterior: se devuelve a libre para que
     // el POS siempre arranque con mesas coherentes.
     final activeOrderIds = orders.map((order) => order.id).toSet();
     var tablesNormalized = false;
@@ -644,18 +650,18 @@ class RestaurantRepository extends ChangeNotifier {
     final dirtyMenuItemIds = _readDirtyMenuItemIds(prefs);
     var firebaseSignedIn = false;
     var explicitlyLoggedOut = false;
-    // Sin clave pública no puede existir una sesión Firebase: evita además
-    // consultar el almacén seguro en tests y dispositivos sin el plugin.
+    // Sin clave pÃºblica no puede existir una sesiÃ³n Firebase: evita ademÃ¡s
+    // consultar el almacÃ©n seguro en tests y dispositivos sin el plugin.
     if (authService != null || AuthService.firebaseApiKey.isNotEmpty) {
       try {
         firebaseSignedIn = await auth.isSignedIn;
         explicitlyLoggedOut = await auth.wasLoggedOut;
       } catch (_) {
-        // Sin almacén seguro (tests/desktop) se mantiene el modo demo.
+        // Sin almacÃ©n seguro (tests/desktop) se mantiene el modo demo.
       }
     }
-    // Solo un logout explícito borra la sesión local. Si el idToken desapareció
-    // por una renovación fallida sin red, se conserva el último usuario para
+    // Solo un logout explÃ­cito borra la sesiÃ³n local. Si el idToken desapareciÃ³
+    // por una renovaciÃ³n fallida sin red, se conserva el Ãºltimo usuario para
     // poder entrar offline; las colas offline siguen intactas.
     final mustHaveFirebaseSession =
         requireFirebaseSignIn ?? AuthService.firebaseApiKey.isNotEmpty;
@@ -765,7 +771,7 @@ class RestaurantRepository extends ChangeNotifier {
 
   /// Cambia de instancia demo sin recrear el provider. El estado anterior
   /// queda guardado bajo su propio prefijo y el nuevo se carga desde sus
-  /// claves; Manía nunca se mezcla con `fuego` ni `verde`.
+  /// claves; ManÃ­a nunca se mezcla con `fuego` ni `verde`.
   Future<void> switchTenant(String id) async {
     final nextId = normalizeTenantId(id);
     if (nextId == tenantId) return;
@@ -849,9 +855,9 @@ class RestaurantRepository extends ChangeNotifier {
     _syncFuture = null;
   }
 
-  /// El ingrediente del café se llamaba `cafe-huila` en versiones anteriores; la
+  /// El ingrediente del cafÃ© se llamaba `cafe-huila` en versiones anteriores; la
   /// web y Firestore usan `cafe`. Migrar evita que la app siga descontando un
-  /// documento que no existe en el catálogo compartido.
+  /// documento que no existe en el catÃ¡logo compartido.
   static const _legacyCafeIngredientId = 'cafe-huila';
   static const _cafeIngredientId = 'cafe';
 
@@ -908,7 +914,7 @@ class RestaurantRepository extends ChangeNotifier {
     }).toList();
   }
 
-  /// Completa imágenes y auditoría inicial en pedidos guardados por versiones
+  /// Completa imÃ¡genes y auditorÃ­a inicial en pedidos guardados por versiones
   /// anteriores de la app.
   static List<Order> _hydrateOrderExtras(
     List<Order> orders,
@@ -952,7 +958,7 @@ class RestaurantRepository extends ChangeNotifier {
             order.paidByName ??
             (order.paymentStatus == PaymentStatus.paid
                 ? (order.source == 'web'
-                      ? 'Web pública'
+                      ? 'Web pÃºblica'
                       : order.updatedByName ?? order.createdByName)
                 : null),
       );
@@ -1188,7 +1194,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
-  // Sesión y usuarios
+  // SesiÃ³n y usuarios
   // ---------------------------------------------------------------------------
 
   AppUser? get currentUser => _currentUser;
@@ -1235,7 +1241,7 @@ class RestaurantRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Inicia sesión con Firebase Auth (REST) y resuelve el rol desde
+  /// Inicia sesiÃ³n con Firebase Auth (REST) y resuelve el rol desde
   /// `tenants/{tenantId}/users/{uid}` en Firestore (nunca exige un usuario
   /// local con el mismo correo ni una coincidencia en la lista local).
   Future<AppUser> loginWithFirebase(
@@ -1245,7 +1251,7 @@ class RestaurantRepository extends ChangeNotifier {
   }) async {
     if (!_authService.hasApiKey) {
       throw StateError(
-        'Firebase no está configurado. Define FIREBASE_WEB_API_KEY.',
+        'Firebase no estÃ¡ configurado. Define FIREBASE_WEB_API_KEY.',
       );
     }
     final normalized = email.trim().toLowerCase();
@@ -1253,32 +1259,47 @@ class RestaurantRepository extends ChangeNotifier {
     _firebaseSignedIn = true;
     _needsFirebaseReLogin = false;
 
-    // Resolver tenant desde índice global all_user antes de buscar el perfil.
+    TenantMembership? selectedMembership;
+
+    // Resolver tenant desde Ã­ndice global all_user antes de buscar el perfil.
     if (tenantId != null && tenantId.isNotEmpty && tenantId != this.tenantId) {
       await switchTenant(tenantId);
     }
     if (tenantId == null || tenantId.isEmpty) {
       final memberships = await _resolveAllUserMemberships(normalized);
+      _pendingLoginMemberships = memberships;
       if (memberships.length == 1) {
-        final target = memberships.first.tenantId;
+        selectedMembership = memberships.first;
+        final target = selectedMembership.tenantId;
         if (target != this.tenantId) {
           await switchTenant(target);
         }
       } else if (memberships.length > 1) {
-        // El signIn ya guardó tokens válidos: cancelar el selector no debe
-        // borrar la sesión ni escribir `rm_logged_out_v1`.
+        // El signIn ya guardÃ³ tokens vÃ¡lidos: cancelar el selector no debe
+        // borrar la sesiÃ³n ni escribir `rm_logged_out_v1`.
         throw TenantSelectionRequiredException(memberships);
       }
       // Si 0 memberships, fallback al comportamiento anterior (tenant actual).
+    } else {
+      final pending = _pendingLoginMemberships.where(
+        (m) => m.tenantId == this.tenantId,
+      );
+      if (pending.isNotEmpty) {
+        selectedMembership = pending.first;
+      } else {
+        final memberships = await _resolveAllUserMemberships(normalized);
+        final match = memberships.where((m) => m.tenantId == this.tenantId);
+        if (match.isNotEmpty) selectedMembership = match.first;
+      }
     }
 
     // 1) Perfil desde la membership global del usuario (Admin SDK). Funciona
-    //    también si el documento se creó con un ID local en una versión anterior.
+    //    tambiÃ©n si el documento se creÃ³ con un ID local en una versiÃ³n anterior.
     AppUser? resolved;
     if (_webSyncEnabled && isOnline && _authService.hasApiKey) {
       resolved = await _resolveCallableProfile(email: normalized);
     }
-    // 2) Rol real desde el documento del tenant cuando la callable no está
+    // 2) Rol real desde el documento del tenant cuando la callable no estÃ¡
     //    disponible (QA sin Functions desplegadas).
     if (resolved == null && useDirectFirestore && _webSyncEnabled && isOnline) {
       resolved = await _resolveFirebaseProfile(email: normalized);
@@ -1292,28 +1313,55 @@ class RestaurantRepository extends ChangeNotifier {
     }
 
     // 3) Fallback: coincidencia local por correo (offline / tests).
-    if (resolved == null) {
-      final localMatch = _users.where(
-        (user) => user.email.toLowerCase() == normalized,
+    AppUser? localMatch;
+    final localMatches = _users.where(
+      (user) => user.email.toLowerCase() == normalized,
+    );
+    if (localMatches.isNotEmpty) localMatch = localMatches.first;
+    resolved ??= localMatch;
+
+    // 4) La membresÃ­a de all_user (misma fuente que ve el selector y que usa
+    //    getMyTenantProfile) es autoritativa para el rol. Si el perfil fresco
+    //    no se pudo resolver, o si el cachÃ© local trae un rol viejo, se prefiere
+    //    el rol de la membresÃ­a para evitar entrar con permisos desactualizados.
+    final membershipRole = parseUserRole(selectedMembership?.role);
+    if (resolved == null && membershipRole != null) {
+      final uid = await _authService.currentUid();
+      resolved = AppUser(
+        id: (uid != null && uid.isNotEmpty)
+            ? uid
+            : (localMatch?.id ?? normalized),
+        name: selectedMembership?.name.isNotEmpty == true
+            ? selectedMembership!.name
+            : (localMatch?.name ?? normalized),
+        email: selectedMembership?.email.isNotEmpty == true
+            ? selectedMembership!.email
+            : normalized,
+        role: membershipRole,
       );
-      if (localMatch.isNotEmpty) resolved = localMatch.first;
+    } else if (resolved != null &&
+        membershipRole != null &&
+        resolved.role != membershipRole) {
+      resolved = resolved.copyWith(role: membershipRole);
     }
 
     if (resolved == null) {
-      // Error de permisos/perfil, no un logout: conservamos la sesión Firebase
-      // y el último usuario local para que la APK no vuelva al Login.
+      // Error de permisos/perfil, no un logout: conservamos la sesiÃ³n Firebase
+      // y el Ãºltimo usuario local para que la APK no vuelva al Login.
       throw ArgumentError(
-        'Tu cuenta no tiene un rol asignado en la instancia «${this.tenantId}». '
+        'Tu cuenta no tiene un rol asignado en la instancia Â«${this.tenantId}Â». '
         'Un administrador debe crearla en tenants/${this.tenantId}/users.',
       );
     }
 
     _currentUser = resolved;
+    await _upsertCachedUser(resolved);
     await _prefs.setString(_kSession, jsonEncode(_currentUser!.toJson()));
+    _pendingLoginMemberships = const [];
     notifyListeners();
 
-    // El índice global ya existe (memberships), así que podemos anotar el
-    // dispositivo que abre sesión para futuras notificaciones push.
+    // El Ã­ndice global ya existe (memberships), asÃ­ que podemos anotar el
+    // dispositivo que abre sesiÃ³n para futuras notificaciones push.
     await registerDeviceId(email: normalized);
 
     if (_webSyncEnabled && isOnline) {
@@ -1324,17 +1372,53 @@ class RestaurantRepository extends ChangeNotifier {
     return _currentUser!;
   }
 
-  /// Crea una instancia nueva de restaurante y deja la sesión lista para entrar.
+  Future<int> _fetchTrialDaysDefault() async {
+    const fallback = 14;
+    try {
+      final projectId = FirestoreTransport.defaultProjectId;
+      final apiKey = AuthService.firebaseApiKey;
+      final keyQuery = apiKey.isNotEmpty ? '?key=$apiKey' : '';
+      final uri = Uri.parse(
+        'https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents/subscriptionPlans/config$keyQuery',
+      );
+      final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+      try {
+        final req = await client.getUrl(uri);
+        req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+        final res = await req.close().timeout(const Duration(seconds: 8));
+        if (res.statusCode < 200 || res.statusCode >= 300) return fallback;
+        final body = await utf8.decoder.bind(res).join();
+        final decoded = jsonDecode(body);
+        if (decoded is! Map) return fallback;
+        final fields = decoded['fields'];
+        if (fields is! Map) return fallback;
+        final trial = fields['trialDaysDefault'];
+        if (trial is Map && trial['integerValue'] != null) {
+          final v = int.tryParse('${trial['integerValue']}');
+          if (v != null && v >= 0) return v;
+        }
+        if (trial is Map && trial['doubleValue'] != null) {
+          final v = (trial['doubleValue'] as num).toInt();
+          if (v >= 0) return v;
+        }
+      } finally {
+        client.close(force: true);
+      }
+    } catch (_) {}
+    return fallback;
+  }
+
+  /// Crea una instancia nueva de restaurante y deja la sesiÃ³n lista para entrar.
   ///
-  /// 1. Intenta iniciar sesión con el correo y la contraseña written por el
-  ///    usuario. Si la cuenta no existe, la crea; si ya existía, exige la
-  ///    contraseña actual (nunca crea una cuenta nueva con otro dueño).
+  /// 1. Intenta iniciar sesiÃ³n con el correo y la contraseÃ±a written por el
+  ///    usuario. Si la cuenta no existe, la crea; si ya existÃ­a, exige la
+  ///    contraseÃ±a actual (nunca crea una cuenta nueva con otro dueÃ±o).
   /// 2. Deriva un ID desde el nombre y busca un slug disponible en
-  ///    `tenants/{id}` (añade `-2`, `-3`, … si ya está ocupado).
-  /// 3. Escribe la instancia con la plantilla genérica: `tenants/{id}`,
-  ///    configuración, categoría, dos platillos, ingredientes, usuario admin y la
-  ///    membresía en `all_user/{email}`.
-  /// 4. Cambia el repositorio al tenant nuevo y aplica la configuración para
+  ///    `tenants/{id}` (aÃ±ade `-2`, `-3`, â€¦ si ya estÃ¡ ocupado).
+  /// 3. Escribe la instancia con la plantilla genÃ©rica: `tenants/{id}`,
+  ///    configuraciÃ³n, categorÃ­a, dos platillos, ingredientes, usuario admin y la
+  ///    membresÃ­a en `all_user/{email}`.
+  /// 4. Cambia el repositorio al tenant nuevo y aplica la configuraciÃ³n para
   ///    que las mesas se creen antes de mostrar el POS.
   Future<String> createRestaurant({
     required String email,
@@ -1349,22 +1433,22 @@ class RestaurantRepository extends ChangeNotifier {
   }) async {
     if (!_authService.hasApiKey) {
       throw StateError(
-        'Firebase no está configurado. Define FIREBASE_WEB_API_KEY.',
+        'Firebase no estÃ¡ configurado. Define FIREBASE_WEB_API_KEY.',
       );
     }
     final normalizedEmail = email.trim().toLowerCase();
     final name = restaurantName.trim();
     if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(normalizedEmail)) {
-      throw ArgumentError('Escribe un correo válido.');
+      throw ArgumentError('Escribe un correo vÃ¡lido.');
     }
     if (password.length < 6) {
-      throw ArgumentError('La contraseña debe tener al menos 6 caracteres.');
+      throw ArgumentError('La contraseÃ±a debe tener al menos 6 caracteres.');
     }
     if (name.isEmpty) {
       throw ArgumentError('Escribe el nombre del restaurante.');
     }
     if (!RestaurantSettings.isValidTimeZone(timeZone)) {
-      throw ArgumentError('La zona horaria no es válida.');
+      throw ArgumentError('La zona horaria no es vÃ¡lida.');
     }
     if (!RestaurantSettings.isValidTimeOfDay(openTime) ||
         !RestaurantSettings.isValidTimeOfDay(closeTime)) {
@@ -1391,7 +1475,7 @@ class RestaurantRepository extends ChangeNotifier {
       } on AuthException catch (signUpError) {
         if (signUpError.code == 'EMAIL_EXISTS') {
           throw const AuthException(
-            'Ya existe una cuenta con ese correo. Usa tu contraseña actual.',
+            'Ya existe una cuenta con ese correo. Usa tu contraseÃ±a actual.',
           );
         }
         rethrow;
@@ -1399,7 +1483,7 @@ class RestaurantRepository extends ChangeNotifier {
     }
     final uid = await _authService.currentUid();
     if (uid == null || uid.isEmpty) {
-      throw StateError('Firebase no devolvió un identificador de usuario.');
+      throw StateError('Firebase no devolviÃ³ un identificador de usuario.');
     }
 
     final transport = FirestoreTransport(
@@ -1442,6 +1526,7 @@ class RestaurantRepository extends ChangeNotifier {
       closeTime: closeTime,
     );
 
+    final trialDays = await _fetchTrialDaysDefault();
     await transport.send(
       'PATCH',
       '/api/tenants/$chosenId',
@@ -1450,11 +1535,11 @@ class RestaurantRepository extends ChangeNotifier {
         'name': name,
         'label': name,
         'description': 'Instancia creada desde la APK.',
-        // Dueño bootstrap: permite crear el primer usuario admin antes de que
+        // DueÃ±o bootstrap: permite crear el primer usuario admin antes de que
         // exista un perfil en `tenants/{id}/users` (reglas de Firestore).
         'ownerUid': uid,
         'preset': 'custom',
-        'emoji': '🍽️',
+        'emoji': 'ðŸ½ï¸',
         'orderPrefix': prefix,
         'currency': 'COP',
         'city': '',
@@ -1463,6 +1548,20 @@ class RestaurantRepository extends ChangeNotifier {
         'phone': phone,
         'whatsapp': whatsapp,
         'hours': hours,
+        'subscription': {
+          'status': 'trialing',
+          'plan': null,
+          'trialEndsAt': DateTime.now().toUtc().add(Duration(days: trialDays)).toIso8601String(),
+          'activeUntil': null,
+          'graceEndsAt': null,
+          'blockedAt': null,
+          'reason': null,
+          'note': 'Prueba inicial de $trialDays dias al crear el restaurante.',
+          'price': null,
+          'currency': 'COP',
+          'updatedAt': now,
+          'updatedBy': 'system:restaurant_create',
+        },
         'createdAt': now,
         'updatedAt': now,
       },
@@ -1495,11 +1594,11 @@ class RestaurantRepository extends ChangeNotifier {
     );
     if (!configResponse.ok) {
       throw StateError(
-        'No se pudo guardar la configuración del restaurante (${configResponse.statusCode}).',
+        'No se pudo guardar la configuraciÃ³n del restaurante (${configResponse.statusCode}).',
       );
     }
 
-    // Catálogo mínimo de la plantilla: las categorías fijas, dos platillos y
+    // CatÃ¡logo mÃ­nimo de la plantilla: las categorÃ­as fijas, dos platillos y
     // sus ingredientes con receta. La web y el POS leen los mismos documentos.
     Future<void> writeTemplateDoc({
       required String path,
@@ -1516,7 +1615,7 @@ class RestaurantRepository extends ChangeNotifier {
       await writeTemplateDoc(
         path: '/api/menu/categories/${Uri.encodeComponent(category.id)}',
         body: category.toJson(),
-        label: 'la categoría inicial',
+        label: 'la categorÃ­a inicial',
       );
     }
     for (final item in SeedData.genericMenuItems()) {
@@ -1554,7 +1653,7 @@ class RestaurantRepository extends ChangeNotifier {
       );
     }
 
-    // Índice global: se conservan los dispositivos ya registrados para push.
+    // Ãndice global: se conservan los dispositivos ya registrados para push.
     final existingAllUser = await transport.send(
       'GET',
       '/api/all-users/$normalizedEmail',
@@ -1621,7 +1720,7 @@ class RestaurantRepository extends ChangeNotifier {
         id: chosenId,
         label: name,
         description: 'Instancia creada desde la APK.',
-        emoji: '🍽️',
+        emoji: 'ðŸ½ï¸',
       ),
     );
 
@@ -1629,7 +1728,7 @@ class RestaurantRepository extends ChangeNotifier {
     _needsFirebaseReLogin = false;
     if (tenantId != chosenId) await switchTenant(chosenId);
 
-    // La configuración recién escrita es la fuente de verdad: la aplica antes
+    // La configuraciÃ³n reciÃ©n escrita es la fuente de verdad: la aplica antes
     // de abrir el POS para que las mesas se creen libres y exactamente en la
     // cantidad indicada al dar de alta el restaurante.
     _settings = settings;
@@ -1668,7 +1767,7 @@ class RestaurantRepository extends ChangeNotifier {
 
       // `all_user.memberships[].name` es el nombre de la PERSONA, no del
       // restaurante. El nombre visible vive en `tenants/{id}`; se consulta en
-      // paralelo (lectura pública) y se guarda aparte para el selector.
+      // paralelo (lectura pÃºblica) y se guarda aparte para el selector.
       final parsed = <Map<String, String>>[];
       final ids = <String>{};
       for (final m in raw) {
@@ -1700,7 +1799,7 @@ class RestaurantRepository extends ChangeNotifier {
                 (tenant['name'] ?? tenant['label'])?.toString().trim() ?? '';
             if (label.isNotEmpty) remoteNames[id] = label;
           } catch (_) {
-            // Sin red o tenant no descubierto: cae a la caché local.
+            // Sin red o tenant no descubierto: cae a la cachÃ© local.
           }
         }),
       );
@@ -1724,7 +1823,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   /// Resuelve el perfil con la Cloud Function `getMyTenantProfile`, que consulta
-  /// `all_user` con Admin SDK. Así un usuario con membership antigua de ID local
+  /// `all_user` con Admin SDK. AsÃ­ un usuario con membership antigua de ID local
   /// puede entrar al tenant correcto sin relajar las reglas de Firestore.
   Future<AppUser?> _resolveCallableProfile({required String email}) async {
     final result = await _functionsClient.call('getMyTenantProfile', {
@@ -1745,7 +1844,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   /// Lee `tenants/{tenantId}/users/{uid}` con el token del usuario (regla
-  /// `request.auth.uid == userId`). `null` si no existe o el rol no es válido.
+  /// `request.auth.uid == userId`). `null` si no existe o el rol no es vÃ¡lido.
   Future<AppUser?> _resolveFirebaseProfile({required String email}) async {
     final uid = await _authService.currentUid();
     if (uid == null || uid.isEmpty) return null;
@@ -1776,7 +1875,7 @@ class RestaurantRepository extends ChangeNotifier {
     return null;
   }
 
-  /// Quita el token de este dispositivo del índice global al cerrar sesión.
+  /// Quita el token de este dispositivo del Ã­ndice global al cerrar sesiÃ³n.
   /// Se llama antes de borrar el idToken para que la escritura siga autorizada.
   Future<void> _unregisterPushToken(String email) async {
     if (!useDirectFirestore || !_webSyncEnabled || !isOnline) return;
@@ -1819,7 +1918,7 @@ class RestaurantRepository extends ChangeNotifier {
     await _prefs.remove(_kSession);
     _firebaseSignedIn = false;
     _needsFirebaseReLogin = false;
-    // La UI debe volver al login aunque el almacén seguro tarde en responder.
+    // La UI debe volver al login aunque el almacÃ©n seguro tarde en responder.
     notifyListeners();
     await _authService.logout();
   }
@@ -1835,7 +1934,7 @@ class RestaurantRepository extends ChangeNotifier {
       throw ArgumentError('Escribe el nombre del usuario.');
     }
     if (!trimmedEmail.contains('@') || !trimmedEmail.contains('.')) {
-      throw ArgumentError('Escribe un correo válido.');
+      throw ArgumentError('Escribe un correo vÃ¡lido.');
     }
     if (isEmailTaken(trimmedEmail)) {
       throw ArgumentError('Ya existe un usuario con ese correo.');
@@ -1858,14 +1957,14 @@ class RestaurantRepository extends ChangeNotifier {
       if (created == null) {
         await _enqueueUserCreate(user);
         throw StateError(
-          'No se pudo crear la cuenta Firebase. Se reintentará al reconectar.',
+          'No se pudo crear la cuenta Firebase. Se reintentarÃ¡ al reconectar.',
         );
       }
       user = await _replaceLocalUserId(localId, created);
       return user;
     }
     // Sin red pero con Firebase configurado: el alta queda en cola y se crea
-    // la cuenta real al reconectar (mismo patrón que el resto de colas).
+    // la cuenta real al reconectar (mismo patrÃ³n que el resto de colas).
     if (_webSyncEnabled && _authService.hasApiKey) {
       await _enqueueUserCreate(user);
     }
@@ -1929,7 +2028,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   /// Regulariza las altas creadas sin red: la callable crea la cuenta y el
-  /// perfil con UID real, y se sustituye el ID local en la caché del POS.
+  /// perfil con UID real, y se sustituye el ID local en la cachÃ© del POS.
   Future<void> _flushPendingUserCreates() async {
     if (!_webSyncEnabled || !isOnline || _flushingUserCreates) return;
     if (_pendingUserCreates.isEmpty || !_authService.hasApiKey) return;
@@ -1974,7 +2073,7 @@ class RestaurantRepository extends ChangeNotifier {
     final nextEmail = email?.trim().toLowerCase();
     if (nextEmail != null &&
         (!nextEmail.contains('@') || !nextEmail.contains('.'))) {
-      throw ArgumentError('Escribe un correo válido.');
+      throw ArgumentError('Escribe un correo vÃ¡lido.');
     }
     if (nextEmail != null && isEmailTaken(nextEmail, excludeId: id)) {
       throw ArgumentError('Ya existe un usuario con ese correo.');
@@ -2046,10 +2145,10 @@ class RestaurantRepository extends ChangeNotifier {
     if (!hadPending) await _pushUserToServer(user, delete: true);
   }
 
-  /// Publica el alta, edición o baja de una cuenta en `tenants/{tenant}/users`
-  /// a través de la web. El cambio ya quedó guardado en el dispositivo: sin
-  /// sesión Firebase o sin conexión se conserva localmente y se reenvía en la
-  /// siguiente operación.
+  /// Publica el alta, ediciÃ³n o baja de una cuenta en `tenants/{tenant}/users`
+  /// a travÃ©s de la web. El cambio ya quedÃ³ guardado en el dispositivo: sin
+  /// sesiÃ³n Firebase o sin conexiÃ³n se conserva localmente y se reenvÃ­a en la
+  /// siguiente operaciÃ³n.
   Future<void> _pushUserToServer(AppUser user, {required bool delete}) async {
     if (!_webSyncEnabled || !isOnline) return;
     if (!useDirectFirestore && _serverUrl.isEmpty) return;
@@ -2061,20 +2160,20 @@ class RestaurantRepository extends ChangeNotifier {
             body: user.toJson(),
             query: {'id': user.id},
           );
-    // Solo 401 (sesión) pide re-login; 403 es falta de permiso (no-admin).
+    // Solo 401 (sesiÃ³n) pide re-login; 403 es falta de permiso (no-admin).
     if (response.statusCode == 401) {
       _markNeedsFirebaseReLogin();
     }
     // `all_user` lo actualiza la Cloud Function syncAllUserOnUserWrite con
-    // Admin SDK: las reglas prohíben a la APK escribir/borrar ese índice.
+    // Admin SDK: las reglas prohÃ­ben a la APK escribir/borrar ese Ã­ndice.
   }
 
-  /// Trae las cuentas desde Firestore (directo o vía la web) y las fusiona con
+  /// Trae las cuentas desde Firestore (directo o vÃ­a la web) y las fusiona con
   /// las del dispositivo usando `uid`/email como clave estable.
   ///
   /// `tenants/{tenantId}/users` solo puede listarlo un administrador del
   /// tenant (reglas de Firestore + rol en la web): para cualquier otro rol se
-  /// omite silenciosamente, nunca se interpreta un 403 como sesión vencida.
+  /// omite silenciosamente, nunca se interpreta un 403 como sesiÃ³n vencida.
   Future<int> pullServerUsers() async {
     if (!_webSyncEnabled || !isOnline) return 0;
     if (!useDirectFirestore && _serverUrl.isEmpty) return 0;
@@ -2089,7 +2188,7 @@ class RestaurantRepository extends ChangeNotifier {
       final id = (entry['uid'] ?? entry['id'])?.toString() ?? '';
       final email = entry['email']?.toString() ?? '';
       if (id.isEmpty && email.isEmpty) continue;
-      // Rol inválido/ausente → se ignora; nunca se promueve a admin.
+      // Rol invÃ¡lido/ausente â†’ se ignora; nunca se promueve a admin.
       final role = parseUserRole(entry['role']?.toString());
       if (role == null) continue;
       final incoming = AppUser(
@@ -2117,6 +2216,25 @@ class RestaurantRepository extends ChangeNotifier {
       }
     }
     if (changed > 0) {
+      final current = _currentUser;
+      if (current != null) {
+        final match = _users.where(
+          (user) =>
+              user.id == current.id ||
+              (current.email.isNotEmpty &&
+                  user.email.toLowerCase() == current.email.toLowerCase()),
+        );
+        if (match.isNotEmpty) {
+          final fresh = match.first;
+          if (fresh.id != current.id ||
+              fresh.name != current.name ||
+              fresh.email != current.email ||
+              fresh.role != current.role) {
+            _currentUser = fresh;
+            await _prefs.setString(_kSession, jsonEncode(fresh.toJson()));
+          }
+        }
+      }
       await _persistUsers();
       notifyListeners();
     }
@@ -2124,7 +2242,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
-  // Conectividad y sincronización
+  // Conectividad y sincronizaciÃ³n
   // ---------------------------------------------------------------------------
 
   bool get isOnline => _connectivity.online.value;
@@ -2134,11 +2252,17 @@ class RestaurantRepository extends ChangeNotifier {
   List<Order> get pendingSyncOrders =>
       _orders.where((order) => !order.synced).toList();
 
+  bool get isSubscriptionBlocked => _subscriptionBlocked;
+  String get subscriptionBlockMessage => _subscriptionBlockMessage;
+  Map<String, dynamic>? get tenantSubscriptionRaw => _tenantSubscriptionRaw;
+  DateTime? get subscriptionCheckedAt => _subscriptionCheckedAt;
+
   void _onConnectivityChanged() {
     notifyListeners();
-    // syncPendingOrders también vacía la cola de configuración; al reconectar
+    // syncPendingOrders tambiÃ©n vacÃ­a la cola de configuraciÃ³n; al reconectar
     // se llama siempre para que ese flush no dependa de haber pedidos nuevos.
     if (isOnline) unawaited(syncPendingOrders());
+    if (isOnline) unawaited(refreshSubscriptionStatus());
     if (isOnline && _webSyncEnabled) {
       unawaited(_flushPendingOrderUpdates());
       unawaited(_flushPendingTableUpdates());
@@ -2158,7 +2282,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   /// Recarga todo desde la web: pedidos, clientes, visitas, inventario,
-  /// estados del menú y turnos de caja. La usa el gesto de «actualizar».
+  /// estados del menÃº y turnos de caja. La usa el gesto de Â«actualizarÂ».
   Future<void> refreshAll() async {
     await syncPendingOrders();
     await _flushPendingOrderUpdates();
@@ -2176,6 +2300,65 @@ class RestaurantRepository extends ChangeNotifier {
     await _syncRestaurantConfig();
     await pullServerUsers();
     await _flushPendingUserCreates();
+    await refreshSubscriptionStatus();
+  }
+
+  Future<void> refreshSubscriptionStatus() async {
+    try {
+      final projectId = FirestoreTransport.defaultProjectId;
+      final apiKey = AuthService.firebaseApiKey;
+      final keyQuery = apiKey.isNotEmpty ? '?key=$apiKey' : '';
+      final base = 'https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents';
+      final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+      try {
+        final req = await client.getUrl(Uri.parse('$base/tenants/$tenantId$keyQuery'));
+        req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+        final res = await req.close().timeout(const Duration(seconds: 10));
+        if (res.statusCode < 200 || res.statusCode >= 300) return;
+        final body = await utf8.decoder.bind(res).join();
+        final decoded = jsonDecode(body);
+        if (decoded is! Map) return;
+        final fields = decoded['fields'];
+        if (fields is! Map) return;
+        Map<String, dynamic> decodeFields(Map raw) {
+          final out = <String, dynamic>{};
+          for (final e in raw.entries) {
+            dynamic dv(dynamic v) {
+              if (v is! Map) return null;
+              if (v.containsKey('stringValue')) return v['stringValue']?.toString();
+              if (v.containsKey('integerValue')) return int.tryParse('${v['integerValue']}');
+              if (v.containsKey('doubleValue')) return (v['doubleValue'] as num?)?.toDouble();
+              if (v.containsKey('booleanValue')) return v['booleanValue'] == true;
+              if (v.containsKey('nullValue')) return null;
+              if (v.containsKey('timestampValue')) return v['timestampValue']?.toString();
+              if (v.containsKey('mapValue')) { final f=(v['mapValue'] as Map?)?['fields']; return f is Map ? decodeFields(f) : <String,dynamic>{}; }
+              return null;
+            }
+            out['${e.key}'] = dv(e.value);
+          }
+          return out;
+        }
+        final root = decodeFields(Map<String,dynamic>.from(fields));
+        final sub = root['subscription'];
+        final subMap = sub is Map ? Map<String,dynamic>.from(sub) : <String,dynamic>{};
+        DateTime? p(v){ if(v is String && v.isNotEmpty) return DateTime.tryParse(v); return null; }
+        final status = (subMap['status'] ?? '').toString();
+        final now = DateTime.now();
+        bool blocked = false;
+        String msg = 'Tu membresía ha vencido/bloqueada. Actívala para seguir disfrutando del servicio.';
+        if (status == 'blocked') { blocked = true; msg = 'Tu membresía está bloqueada. Actívala para seguir disfrutando del servicio.'; }
+        else if (status == 'grace') { final g = p(subMap['graceEndsAt']); if (g!=null && now.isAfter(g)) { blocked=true; msg='Tu período de gracia venció. Activa tu suscripción para seguir usando el servicio.'; } }
+        else if (status == 'trialing') { final t = p(subMap['trialEndsAt']); if (t!=null && now.isAfter(t)) { blocked=true; msg='Tu período de prueba venció. Activa tu suscripción para seguir usando el servicio.'; } }
+        else if (status == 'active') { final a = p(subMap['activeUntil']); if (a!=null && now.isAfter(a)) { blocked=true; msg='Tu suscripción venció. Actívala para seguir usando el servicio.'; } }
+        _tenantSubscriptionRaw = subMap.isEmpty ? null : subMap;
+        _subscriptionBlocked = blocked;
+        _subscriptionBlockMessage = blocked ? msg : '';
+        _subscriptionCheckedAt = DateTime.now();
+        notifyListeners();
+      } finally {
+        client.close(force: true);
+      }
+    } catch (_) {}
   }
 
   Future<void> setOnlineForDemo(bool value) async {
@@ -2186,7 +2369,7 @@ class RestaurantRepository extends ChangeNotifier {
 
   Future<void> syncPendingOrders() {
     if (!isOnline) return Future<void>.value();
-    // Si ya hay una sincronización en curso, devolvemos esa misma operación
+    // Si ya hay una sincronizaciÃ³n en curso, devolvemos esa misma operaciÃ³n
     // para que quien espere (UI o test) se resuelva al terminar de verdad.
     final inFlight = _syncFuture;
     if (inFlight != null) return inFlight;
@@ -2225,7 +2408,7 @@ class RestaurantRepository extends ChangeNotifier {
       final now = DateTime.now();
       final acknowledged = <String>{};
       // Repetir hasta vaciar la cola: puede llegar un pedido nuevo mientras
-      // esta sincronización está en curso (otra tablet o la propia UI).
+      // esta sincronizaciÃ³n estÃ¡ en curso (otra tablet o la propia UI).
       while (isOnline) {
         final pending = pendingSyncOrders
             .where((order) => !acknowledged.contains(order.id))
@@ -2235,13 +2418,13 @@ class RestaurantRepository extends ChangeNotifier {
         for (final order in pending) {
           // Regla Firestore `isValidOrder`: la orden debe NACER en `pending`.
           // Un pedido offline avanzado antes de sincronizar se crea en `pending`
-          // y después se hace PATCH con el estado real (staff `preservesIdentity`).
+          // y despuÃ©s se hace PATCH con el estado real (staff `preservesIdentity`).
           final wasAdvanced =
               order.status != OrderStatus.pending ||
               order.paymentStatus != PaymentStatus.pending;
           final payload = order.toJson();
           payload['source'] = 'app';
-          // La APK ya descontó el inventario en `pending`: Firestore debe nacer
+          // La APK ya descontÃ³ el inventario en `pending`: Firestore debe nacer
           // con el flag en true para que el PATCH posterior no vuelva a descontar.
           payload['inventoryDeducted'] = order.inventoryDeducted;
           payload['status'] = OrderStatus.pending.name;
@@ -2285,8 +2468,8 @@ class RestaurantRepository extends ChangeNotifier {
                         _audit(
                           'Pedido sincronizado',
                           detail: useDirectFirestore
-                              ? 'Enviado a Firestore al restablecerse la conexión'
-                              : 'Enviado al servidor al restablecerse la conexión',
+                              ? 'Enviado a Firestore al restablecerse la conexiÃ³n'
+                              : 'Enviado al servidor al restablecerse la conexiÃ³n',
                         ),
                       ],
                     )
@@ -2298,8 +2481,8 @@ class RestaurantRepository extends ChangeNotifier {
       _lastSync = DateTime.now();
       await _prefs.setString(_kLastSync, _lastSync!.toIso8601String());
 
-      // «Sincronizar ahora» también vacía la cola de apariencia/configuración
-      // y la de pérdidas (incluida la foto pendiente de subir).
+      // Â«Sincronizar ahoraÂ» tambiÃ©n vacÃ­a la cola de apariencia/configuraciÃ³n
+      // y la de pÃ©rdidas (incluida la foto pendiente de subir).
       if (_webSyncEnabled) {
         await _flushPendingOrderUpdates();
         await _flushPendingRestaurantConfig();
@@ -2312,10 +2495,10 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
-  // Sincronización con la web pública
+  // SincronizaciÃ³n con la web pÃºblica
   // ---------------------------------------------------------------------------
 
-  /// Punto único de acceso al backend. En QA usa la web pública; en producción
+  /// Punto Ãºnico de acceso al backend. En QA usa la web pÃºblica; en producciÃ³n
   /// usa Firestore REST directamente con el idToken del usuario.
   Future<ApiResponse> _request(
     String method,
@@ -2347,7 +2530,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   /// Aplica primero el inventario y luego los estados publicados por la web.
-  /// Así el estado remoto ya refleja el stock vigente y no se recalcula dos
+  /// AsÃ­ el estado remoto ya refleja el stock vigente y no se recalcula dos
   /// veces desde el dispositivo.
   Future<void> _pullWebCatalogState() async {
     if (!_webSyncEnabled || !isOnline) return;
@@ -2397,7 +2580,7 @@ class RestaurantRepository extends ChangeNotifier {
     unawaited(_syncRestaurantConfig());
   }
 
-  /// Prueba la conexión con la API de la web pública.
+  /// Prueba la conexiÃ³n con la API de la web pÃºblica.
   Future<bool> testServerConnection() async {
     if (!useDirectFirestore && _serverUrl.isEmpty) return false;
     final response = await _request('GET', '/api/health', authorized: false);
@@ -2407,8 +2590,8 @@ class RestaurantRepository extends ChangeNotifier {
   Map<String, dynamic> _importedOrderAudit(String? createdAt) => {
     'action': 'Pedido importado desde la web',
     'timestamp': createdAt ?? DateTime.now().toIso8601String(),
-    'actorName': 'Web pública',
-    'detail': 'Pedido creado desde el catálogo en línea',
+    'actorName': 'Web pÃºblica',
+    'detail': 'Pedido creado desde el catÃ¡logo en lÃ­nea',
   };
 
   void _addRemoteAudit(
@@ -2436,9 +2619,9 @@ class RestaurantRepository extends ChangeNotifier {
   /// Importa los pedidos de Firestore y adopt sus datos cuando existen.
   ///
   /// Firestore es la fuente de verdad: si el documento remoto trae un campo,
-  /// gana sobre la caché local (incluido el estado y el cobro). La copia local
+  /// gana sobre la cachÃ© local (incluido el estado y el cobro). La copia local
   /// solo se conserva para los campos que el remoto no trae y para los pedidos
-  /// que aún no se han podido subir (sin sincronizar o con cambio pendiente).
+  /// que aÃºn no se han podido subir (sin sincronizar o con cambio pendiente).
   Future<int> pullServerOrders() async {
     if (_pullingServerOrders) return 0;
     if (!useDirectFirestore && _serverUrl.isEmpty) return 0;
@@ -2482,7 +2665,7 @@ class RestaurantRepository extends ChangeNotifier {
 
         if (!existingIds.contains(id)) {
           existingIds.add(id);
-          // La web es la dueña del stock de sus pedidos. Si llega un pedido
+          // La web es la dueÃ±a del stock de sus pedidos. Si llega un pedido
           // heredado en estado superior sin flag, le pedimos que descuente
           // con un PATCH en vez de descontar dos veces desde la app.
           if (rawMap['source'] == 'web' &&
@@ -2498,18 +2681,18 @@ class RestaurantRepository extends ChangeNotifier {
         final index = _orders.indexWhere((o) => o.id == id);
         if (index < 0) continue;
         final local = _orders[index];
-        // Un pedido que nació offline o un cambio de estado que todavía no
-        // subió tiene prioridad: no podemos dejar que el pull lo revierta.
+        // Un pedido que naciÃ³ offline o un cambio de estado que todavÃ­a no
+        // subiÃ³ tiene prioridad: no podemos dejar que el pull lo revierta.
         if (!local.synced || _pendingOrderUpdates.contains(id)) continue;
 
-        // Solo los campos presentes en Firestore sobrescriben la caché; los
-        // ausentes se quedan con el valor local. Así un documento parcial no
-        // borra datos que la app ya tenía.
+        // Solo los campos presentes en Firestore sobrescriben la cachÃ©; los
+        // ausentes se quedan con el valor local. AsÃ­ un documento parcial no
+        // borra datos que la app ya tenÃ­a.
         final mergedJson = <String, dynamic>{...local.toJson(), ...rawMap};
         if (!hasSource) mergedJson['source'] = local.source;
         // Nunca sustituimos el historial local por el remoto: Firestore suele
-        // conservar solo «Pedido creado» y las entradas nuevas se perderían al
-        // siguiente pull (era el efecto de «la auditoría se deshace sola»).
+        // conservar solo Â«Pedido creadoÂ» y las entradas nuevas se perderÃ­an al
+        // siguiente pull (era el efecto de Â«la auditorÃ­a se deshace solaÂ»).
         mergedJson['auditLog'] = mergeOrderAudits(
           local.auditLog,
           remote.auditLog,
@@ -2519,9 +2702,9 @@ class RestaurantRepository extends ChangeNotifier {
             jsonEncode(merged.toJson()) != jsonEncode(local.toJson());
         if (!changed) continue;
 
-        // Un documento remoto más viejo que la última escritura local no debe
-        // revertir el estado/cobro recién aplicado. Aun así se conservan las
-        // entradas de auditoría que el remoto sí traiga.
+        // Un documento remoto mÃ¡s viejo que la Ãºltima escritura local no debe
+        // revertir el estado/cobro reciÃ©n aplicado. Aun asÃ­ se conservan las
+        // entradas de auditorÃ­a que el remoto sÃ­ traiga.
         final remoteIsStale =
             merged.updatedAt.isBefore(local.updatedAt) &&
             local.auditLog.any(
@@ -2539,7 +2722,7 @@ class RestaurantRepository extends ChangeNotifier {
             effective.paymentStatus == PaymentStatus.paid) {
           paidToNotify.add(effective);
         }
-        // Otro perfil también puede cambiar quién cobró después del pago.
+        // Otro perfil tambiÃ©n puede cambiar quiÃ©n cobrÃ³ despuÃ©s del pago.
         final payerChanged =
             (effective.paidAt != null && local.paidAt != effective.paidAt) ||
             (effective.paidBy != null && local.paidBy != effective.paidBy) ||
@@ -2553,9 +2736,9 @@ class RestaurantRepository extends ChangeNotifier {
             action: 'Estado actualizado desde la web',
             timestamp: effective.updatedAt,
             actorName: effective.source == 'web'
-                ? 'Web pública'
+                ? 'Web pÃºblica'
                 : effective.updatedByName,
-            detail: '${local.status.label} → ${effective.status.label}',
+            detail: '${local.status.label} â†’ ${effective.status.label}',
           );
         }
         if (local.paymentStatus != effective.paymentStatus) {
@@ -2564,10 +2747,10 @@ class RestaurantRepository extends ChangeNotifier {
             action: 'Pago actualizado desde la web',
             timestamp: effective.updatedAt,
             actorName: effective.source == 'web'
-                ? 'Web pública'
+                ? 'Web pÃºblica'
                 : effective.updatedByName,
             detail:
-                '${local.paymentStatus.label} → ${effective.paymentStatus.label}',
+                '${local.paymentStatus.label} â†’ ${effective.paymentStatus.label}',
           );
         }
         if (payerChanged && effective.paidByName != null) {
@@ -2576,7 +2759,7 @@ class RestaurantRepository extends ChangeNotifier {
             action: 'Cobrador actualizado desde la web',
             timestamp: effective.updatedAt,
             actorName: effective.source == 'web'
-                ? 'Web pública'
+                ? 'Web pÃºblica'
                 : effective.updatedByName,
             detail: effective.paidByName!,
           );
@@ -2616,10 +2799,10 @@ class RestaurantRepository extends ChangeNotifier {
       await _persistOrders();
       await _persistCustomers();
 
-      // Avisos locales de respaldo cuando FCM no está disponible (modo web/QA).
+      // Avisos locales de respaldo cuando FCM no estÃ¡ disponible (modo web/QA).
       if (notifyChanges) {
         for (final order in imported) {
-          // Quien creó el pedido no recibe el aviso (ya lo ve en su pantalla).
+          // Quien creÃ³ el pedido no recibe el aviso (ya lo ve en su pantalla).
           if (_isCurrentUser(order.createdBy)) continue;
           unawaited(
             NotificationService.instance.showLocal(
@@ -2627,7 +2810,7 @@ class RestaurantRepository extends ChangeNotifier {
               tenantId: tenantId,
               title: 'Pedido nuevo ${order.code}',
               body:
-                  '${order.customerName} · \$${order.total.toStringAsFixed(0)}',
+                  '${order.customerName} Â· \$${order.total.toStringAsFixed(0)}',
               orderId: order.id,
             ),
           );
@@ -2639,13 +2822,13 @@ class RestaurantRepository extends ChangeNotifier {
               type: AppNotificationType.orderReady,
               tenantId: tenantId,
               title: 'Pedido listo ${order.code}',
-              body: '${order.customerName} · ${order.type.label}',
+              body: '${order.customerName} Â· ${order.type.label}',
               orderId: order.id,
             ),
           );
         }
         for (final order in paidToNotify) {
-          // Quien cobró no recibe su propio aviso: ya lo ve en su pantalla.
+          // Quien cobrÃ³ no recibe su propio aviso: ya lo ve en su pantalla.
           if (_isCurrentUser(order.paidBy ??
               order.updatedBy ??
               order.createdBy)) {
@@ -2656,7 +2839,7 @@ class RestaurantRepository extends ChangeNotifier {
               type: AppNotificationType.paidOrder,
               tenantId: tenantId,
               title: 'Pedido cobrado ${order.code}',
-              body: '${order.customerName} · \$${order.total.toStringAsFixed(0)}',
+              body: '${order.customerName} Â· \$${order.total.toStringAsFixed(0)}',
               orderId: order.id,
             ),
           );
@@ -2685,14 +2868,14 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   /// Publica el estado/pago en Firestore. Devuelve `true` solo cuando el
-  /// servidor confirmó el cambio, para poder soltar la cola local de varios
-  /// dispositivos sin perder una edición offline.
+  /// servidor confirmÃ³ el cambio, para poder soltar la cola local de varios
+  /// dispositivos sin perder una ediciÃ³n offline.
   Future<bool> _pushOrderUpdateToServer(Order order) async {
     if (!useDirectFirestore && _serverUrl.isEmpty) return false;
     final payload = <String, dynamic>{
       'status': order.status.name,
       'paymentStatus': order.paymentStatus.name,
-      // En Firestore directo la APK es dueña del descuento; en modo web la web
+      // En Firestore directo la APK es dueÃ±a del descuento; en modo web la web
       // decide con su valor persistido y devuelve el flag en la respuesta.
       if (useDirectFirestore) 'inventoryDeducted': order.inventoryDeducted,
       if (order.paymentStatus == PaymentStatus.paid) ...{
@@ -2701,15 +2884,15 @@ class RestaurantRepository extends ChangeNotifier {
         'paidByName': order.paidByName ?? order.updatedByName,
       },
       // El autor viaja con el cambio: Functions excluye sus dispositivos del
-      // push para que no reciba su propia notificación.
+      // push para que no reciba su propia notificaciÃ³n.
       'lastChangedBy': order.updatedBy,
       'updatedBy': order.updatedBy,
       'updatedByName': order.updatedByName,
-      // Pagos divididos y fecha de actualización (conservan datos en merge
+      // Pagos divididos y fecha de actualizaciÃ³n (conservan datos en merge
       // parcial; `preservesIdentity` no toca code/customerName/createdAt).
       if (useDirectFirestore) ...{
-        // En Firestore directo la APK también es dueña de los datos editables
-        // del pedido; si no los enviamos, el siguiente pull los revertiría.
+        // En Firestore directo la APK tambiÃ©n es dueÃ±a de los datos editables
+        // del pedido; si no los enviamos, el siguiente pull los revertirÃ­a.
         'items': order.items.map((item) => item.toJson()).toList(),
         'subtotal': order.subtotal,
         'tax': order.tax,
@@ -2723,8 +2906,8 @@ class RestaurantRepository extends ChangeNotifier {
         if (order.payments.isNotEmpty)
           'payments': order.payments.map((p) => p.toJson()).toList(),
         'updatedAt': order.updatedAt.toIso8601String(),
-        // La auditoría viaja con el cambio para que otros dispositivos no
-        // reconstruyan el historial solo con el evento de creación.
+        // La auditorÃ­a viaja con el cambio para que otros dispositivos no
+        // reconstruyan el historial solo con el evento de creaciÃ³n.
         'auditLog': order.auditLog.map((entry) => entry.toJson()).toList(),
       },
     };
@@ -2751,7 +2934,7 @@ class RestaurantRepository extends ChangeNotifier {
           }
         }
       } catch (_) {
-        // Una respuesta inesperada no interrumpe la sincronización.
+        // Una respuesta inesperada no interrumpe la sincronizaciÃ³n.
       }
     }
     return response.ok;
@@ -2761,9 +2944,9 @@ class RestaurantRepository extends ChangeNotifier {
   /// queda en la cola y el pull de Firestore no sobrescribe ese pedido.
   Future<void> _publishOrderChange(Order order) async {
     if (!useDirectFirestore && order.source != 'web') return;
-    // Un pedido todavía en la cola se sube con POST en `_runSync`, que ya
-    // aplica el estado real con PATCH después del alta. Publicar antes crearía
-    // un documento parcial y el POST posterior chocaría con él.
+    // Un pedido todavÃ­a en la cola se sube con POST en `_runSync`, que ya
+    // aplica el estado real con PATCH despuÃ©s del alta. Publicar antes crearÃ­a
+    // un documento parcial y el POST posterior chocarÃ­a con Ã©l.
     if (!order.synced) return;
     _pendingOrderUpdates.add(order.id);
     await _persistPendingOrderUpdates();
@@ -2850,11 +3033,11 @@ class RestaurantRepository extends ChangeNotifier {
     }
   }
 
-  /// Descarga las visitas registradas por la web pública.
+  /// Descarga las visitas registradas por la web pÃºblica.
   ///
   /// El feed es la fuente de verdad: se reemplaza la copia local para eliminar
-  /// duplicados históricos y se deduplica por cliente/día. Los datos quedan en
-  /// SharedPreferences para que el panel CRM funcione también sin conexión.
+  /// duplicados histÃ³ricos y se deduplica por cliente/dÃ­a. Los datos quedan en
+  /// SharedPreferences para que el panel CRM funcione tambiÃ©n sin conexiÃ³n.
   Future<int> pullServerVisits() async {
     if (!useDirectFirestore && _serverUrl.isEmpty) return 0;
     try {
@@ -2888,7 +3071,7 @@ class RestaurantRepository extends ChangeNotifier {
     }
   }
 
-  /// Devuelve el estado efectivo confirmado por la web, o `null` si falló.
+  /// Devuelve el estado efectivo confirmado por la web, o `null` si fallÃ³.
   ///
   /// La web puede corregir un `available` a `unavailable` cuando el stock no
   /// permite preparar el plato; usar esa respuesta evita reencolar el mismo
@@ -2933,7 +3116,7 @@ class RestaurantRepository extends ChangeNotifier {
     }
   }
 
-  /// Publica el campo «Favorito» usado por el carrusel de la web.
+  /// Publica el campo Â«FavoritoÂ» usado por el carrusel de la web.
   Future<bool> _pushMenuItemFeaturedToServer(
     String itemId,
     bool featured,
@@ -2961,12 +3144,12 @@ class RestaurantRepository extends ChangeNotifier {
     }
   }
 
-  /// Envía a la web los cambios de disponibilidad hechos sin conexión.
+  /// EnvÃ­a a la web los cambios de disponibilidad hechos sin conexiÃ³n.
   Future<void> _flushPendingMenuStatuses() async {
     if (!_webSyncEnabled || !isOnline || _flushingMenuStatuses) return;
     if (_pendingMenuStatuses.isEmpty) return;
     // Nunca crear documentos nuevos solo con el estado: un plato local que no
-    // existe en Firestore se queda sin publicar hasta que su catálogo exista.
+    // existe en Firestore se queda sin publicar hasta que su catÃ¡logo exista.
     if (!_serverMenuCatalogLoaded) return;
     _flushingMenuStatuses = true;
     try {
@@ -2993,7 +3176,7 @@ class RestaurantRepository extends ChangeNotifier {
           reason,
         );
         if (effective == null) continue;
-        // Solo limpiar si la cola sigue siendo la misma que se envió; un cambio
+        // Solo limpiar si la cola sigue siendo la misma que se enviÃ³; un cambio
         // local posterior debe conservarse para el siguiente intento.
         if (_pendingMenuStatuses[entry.key] != entry.value) continue;
         _pendingMenuStatuses.remove(entry.key);
@@ -3026,11 +3209,11 @@ class RestaurantRepository extends ChangeNotifier {
     }
   }
 
-  /// Reemplaza el catálogo local por el publicado en Firestore.
+  /// Reemplaza el catÃ¡logo local por el publicado en Firestore.
   ///
-  /// `/api/menu` devuelve el menú normalizado en modo web y los documentos
+  /// `/api/menu` devuelve el menÃº normalizado en modo web y los documentos
   /// `menuItems` en modo directo; ambos tienen los campos de `MenuItem`. Los
-  /// toggles pendientes se conservan para no perder cambios sin conexión.
+  /// toggles pendientes se conservan para no perder cambios sin conexiÃ³n.
   Future<int> pullServerMenuCatalog() async {
     if (!_webSyncEnabled || !isOnline) return 0;
     if (!useDirectFirestore && _serverUrl.isEmpty) return 0;
@@ -3059,7 +3242,7 @@ class RestaurantRepository extends ChangeNotifier {
       final id = raw['id'] as String?;
       if (id == null || id.isEmpty) continue;
       // Tombstone local: un plato borrado desde la APK nunca se reincorpora
-      // aunque el catálogo remoto todavía lo publique.
+      // aunque el catÃ¡logo remoto todavÃ­a lo publique.
       if (_deletedMenuItemIds.contains(id)) continue;
       final localIndex = _items.indexWhere((item) => item.id == id);
       final local = localIndex >= 0 ? _items[localIndex] : null;
@@ -3069,7 +3252,7 @@ class RestaurantRepository extends ChangeNotifier {
             raw['manualStatus'] == 'unavailable';
       var item = MenuItem.fromJson(json);
       if (local != null && _dirtyMenuItemIds.contains(id)) {
-        // Edición local pendiente de subir: no la pisamos con el servidor.
+        // EdiciÃ³n local pendiente de subir: no la pisamos con el servidor.
         next.add(local);
         continue;
       }
@@ -3098,7 +3281,7 @@ class RestaurantRepository extends ChangeNotifier {
     return next.length;
   }
 
-  /// Carga las categorías reales cuando la APK habla directamente con
+  /// Carga las categorÃ­as reales cuando la APK habla directamente con
   /// Firestore. En modo web `/api/menu` ya las trae consigo.
   Future<int> pullServerCategories() async {
     if (!useDirectFirestore || !_webSyncEnabled || !isOnline) return 0;
@@ -3128,10 +3311,10 @@ class RestaurantRepository extends ChangeNotifier {
     return next.length;
   }
 
-  /// Reconcilia la disponibilidad local con el catálogo publicado por la web.
+  /// Reconcilia la disponibilidad local con el catÃ¡logo publicado por la web.
   ///
-  /// Los cambios pendientes de envío tienen prioridad para no sobrescribir un
-  /// toggle offline que todavía no llegó a Firestore.
+  /// Los cambios pendientes de envÃ­o tienen prioridad para no sobrescribir un
+  /// toggle offline que todavÃ­a no llegÃ³ a Firestore.
   Future<int> pullServerMenuStatus() async {
     if (!_webSyncEnabled || _pullingServerMenuStatuses) return 0;
     if (!useDirectFirestore && _serverUrl.isEmpty) return 0;
@@ -3165,7 +3348,7 @@ class RestaurantRepository extends ChangeNotifier {
         changes++;
       }
       // El estado remoto ya incluye los ajustes por stock (web/Functions).
-      // Recalcularlo aquí sobrescribiría la corrección del servidor y volvería
+      // Recalcularlo aquÃ­ sobrescribirÃ­a la correcciÃ³n del servidor y volverÃ­a
       // a encolar el mismo cambio en cada sondeo.
       if (changes > 0) {
         await _persistItems();
@@ -3180,7 +3363,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
-  // Sincronización de inventario con la web / Firestore
+  // SincronizaciÃ³n de inventario con la web / Firestore
   // ---------------------------------------------------------------------------
 
   void _queueIngredientPatch(Ingredient ingredient) {
@@ -3241,10 +3424,10 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
-  // Pérdidas / caducidades de ingredientes (admin y cocinero)
+  // PÃ©rdidas / caducidades de ingredientes (admin y cocinero)
   // ---------------------------------------------------------------------------
 
-  /// Historial local, ordenado del más reciente al más antiguo.
+  /// Historial local, ordenado del mÃ¡s reciente al mÃ¡s antiguo.
   List<InventoryLoss> get inventoryLosses =>
       List.unmodifiable(_inventoryLosses);
 
@@ -3254,12 +3437,12 @@ class RestaurantRepository extends ChangeNotifier {
   bool get hasPendingInventoryLosses =>
       _inventoryLosses.any((loss) => !loss.synced);
 
-  /// Permite al historial forzar el envío de la cola sin esperar al sondeo.
+  /// Permite al historial forzar el envÃ­o de la cola sin esperar al sondeo.
   Future<void> flushInventoryLosses() => _flushInventoryLosses();
 
-  /// Registra la pérdida en el dispositivo, descuenta el stock local y encola
-  /// el PATCH de inventario. El POST a la web es solo la auditoría: el stock
-  /// ya se envió con [_queueIngredientPatch], así no se descuenta dos veces.
+  /// Registra la pÃ©rdida en el dispositivo, descuenta el stock local y encola
+  /// el PATCH de inventario. El POST a la web es solo la auditorÃ­a: el stock
+  /// ya se enviÃ³ con [_queueIngredientPatch], asÃ­ no se descuenta dos veces.
   Future<InventoryLoss> registerInventoryLoss({
     required LossReason reason,
     required List<LossLine> lines,
@@ -3269,7 +3452,7 @@ class RestaurantRepository extends ChangeNotifier {
     final userRole = role;
     if (userRole == null || !userRole.canRegisterInventoryLoss) {
       throw StateError(
-        'Solo administradores y cocineros pueden registrar pérdidas.',
+        'Solo administradores y cocineros pueden registrar pÃ©rdidas.',
       );
     }
     if (lines.isEmpty) {
@@ -3277,7 +3460,7 @@ class RestaurantRepository extends ChangeNotifier {
     }
     for (final line in lines) {
       if (line.ingredientId.isEmpty || line.name.trim().isEmpty) {
-        throw ArgumentError('Cada línea necesita un ingrediente.');
+        throw ArgumentError('Cada lÃ­nea necesita un ingrediente.');
       }
       if (!line.quantity.isFinite || line.quantity <= 0) {
         throw ArgumentError('La cantidad debe ser mayor a cero.');
@@ -3304,7 +3487,7 @@ class RestaurantRepository extends ChangeNotifier {
       createdByRole: userRole.name,
       auditLog: [
         LossAuditEntry(
-          action: 'Pérdida registrada',
+          action: 'PÃ©rdida registrada',
           timestamp: now,
           actorId: _currentUser?.id ?? '',
           actorName: _currentUser?.name ?? '',
@@ -3314,7 +3497,7 @@ class RestaurantRepository extends ChangeNotifier {
     );
 
     _inventoryLosses.insert(0, loss);
-    // Deducción offline: nunca por debajo de cero y con la misma cola que ya
+    // DeducciÃ³n offline: nunca por debajo de cero y con la misma cola que ya
     // usa el inventario, para que la web reciba el stock definitivo.
     for (final line in loss.lines) {
       final ingredient = ingredientById(line.ingredientId);
@@ -3342,7 +3525,7 @@ class RestaurantRepository extends ChangeNotifier {
     return response.statusCode;
   }
 
-  /// Sube la foto (si está pendiente) y envía la auditoría. Un error de red o
+  /// Sube la foto (si estÃ¡ pendiente) y envÃ­a la auditorÃ­a. Un error de red o
   /// de Storage conserva el registro en la cola para el siguiente intento.
   Future<void> _flushInventoryLosses() async {
     if (_flushingInventoryLosses || !_webSyncEnabled || !isOnline) return;
@@ -3378,14 +3561,14 @@ class RestaurantRepository extends ChangeNotifier {
               maxBytes: 6 * 1024 * 1024,
             );
           } catch (_) {
-            // Sin foto subida no se envía la pérdida: se reintenta en conjunto.
+            // Sin foto subida no se envÃ­a la pÃ©rdida: se reintenta en conjunto.
             continue;
           }
         }
 
         final payload = loss.copyWith(photoUrl: photoUrl);
         final status = await _pushInventoryLossToServer(payload);
-        // Un 403 no marca re-login: es falta de permiso, no sesión.
+        // Un 403 no marca re-login: es falta de permiso, no sesiÃ³n.
         if (status == 401) {
           _markNeedsFirebaseReLogin();
           return;
@@ -3414,8 +3597,8 @@ class RestaurantRepository extends ChangeNotifier {
     }
   }
 
-  /// Reconcilia el historial con Firestore. Las pérdidas locales pendientes
-  /// ganan para no perder auditoría hecha sin conexión.
+  /// Reconcilia el historial con Firestore. Las pÃ©rdidas locales pendientes
+  /// ganan para no perder auditorÃ­a hecha sin conexiÃ³n.
   Future<bool> pullInventoryLosses() async {
     if (_pullingInventoryLosses || !_webSyncEnabled || !isOnline) {
       return false;
@@ -3461,8 +3644,8 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   /// Porciones preparables con el stock local; null si no hay receta o si
-  /// faltan datos de inventario. Es la única fuente de verdad para decidir si
-  /// un plato está agotado por ingredientes (etiqueta y estado)
+  /// faltan datos de inventario. Es la Ãºnica fuente de verdad para decidir si
+  /// un plato estÃ¡ agotado por ingredientes (etiqueta y estado)
   int? _preparableServings(MenuItem item) {
     if (item.recipe.isEmpty) return null;
     int? max;
@@ -3479,9 +3662,9 @@ class RestaurantRepository extends ChangeNotifier {
 
   /// Estado derivado del stock local, respetando los bloqueos manuales.
   ///
-  /// Los cambios automáticos se encolan hacia la web con
+  /// Los cambios automÃ¡ticos se encolan hacia la web con
   /// `reason: 'ingredients'` para que Firestore termine con el mismo estado;
-  /// un toggle manual pendiente nunca se sobrescribe aquí.
+  /// un toggle manual pendiente nunca se sobrescribe aquÃ­.
   int _recomputeMenuStatuses() {
     var changes = 0;
     var queued = 0;
@@ -3516,7 +3699,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   /// Descarga el inventario compartido. Los cambios locales pendientes tienen
-  /// prioridad para no perder ajustes hechos sin conexión.
+  /// prioridad para no perder ajustes hechos sin conexiÃ³n.
   Future<int> pullServerIngredients() async {
     if (!_webSyncEnabled || _pullingServerIngredients) return 0;
     if (!useDirectFirestore && _serverUrl.isEmpty) return 0;
@@ -3584,7 +3767,7 @@ class RestaurantRepository extends ChangeNotifier {
       if (changes > 0 || statusChanges > 0) notifyListeners();
       if (notifyChanges) {
         // El agotamiento manda: no duplicamos el aviso de stock bajo del mismo
-        // cambio. Un cruce posterior de stock bajo sí se avisa por separado.
+        // cambio. Un cruce posterior de stock bajo sÃ­ se avisa por separado.
         for (final ingredient in merged.where((item) => item.stock <= 0)) {
           if (wasOut.contains(ingredient.id)) continue;
           if (_isCurrentUser(remoteActors[ingredient.id]) ||
@@ -3596,7 +3779,7 @@ class RestaurantRepository extends ChangeNotifier {
               type: AppNotificationType.outOfStock,
               tenantId: tenantId,
               title: 'Sin stock: ${ingredient.name}',
-              body: 'Agotado · mínimo ${ingredient.minStockLabel}',
+              body: 'Agotado Â· mÃ­nimo ${ingredient.minStockLabel}',
               orderId: ingredient.id,
             ),
           );
@@ -3615,7 +3798,7 @@ class RestaurantRepository extends ChangeNotifier {
               tenantId: tenantId,
               title: 'Stock bajo: ${ingredient.name}',
               body:
-                  'Quedan ${ingredient.stockLabel} · mínimo '
+                  'Quedan ${ingredient.stockLabel} Â· mÃ­nimo '
                   '${ingredient.minStockLabel}',
               orderId: ingredient.id,
             ),
@@ -3719,7 +3902,7 @@ class RestaurantRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Ingredientes que consume un pedido completo (receta × cantidad).
+  /// Ingredientes que consume un pedido completo (receta Ã— cantidad).
   Map<String, double> consumptionForOrder(Order order) {
     final result = <String, double>{};
     for (final orderItem in order.items) {
@@ -3746,7 +3929,7 @@ class RestaurantRepository extends ChangeNotifier {
     return result;
   }
 
-  /// Cuántas porciones adicionales de [menuItemId] se pueden preparar
+  /// CuÃ¡ntas porciones adicionales de [menuItemId] se pueden preparar
   /// considerando el stock actual y lo ya reservado en [cart].
   int availableAdditionalServings(String menuItemId, List<CartLine> cart) {
     final menuItem = menuItemById(menuItemId);
@@ -3782,9 +3965,9 @@ class RestaurantRepository extends ChangeNotifier {
     }
   }
 
-  /// Los pedidos locales descuentan al crearse en Pendiente (createOrder), así
+  /// Los pedidos locales descuentan al crearse en Pendiente (createOrder), asÃ­
   /// que las transiciones a Pendiente no vuelven a descontar. Cancelado nunca
-  /// descuenta y los estados superiores sí cuando el pedido aún no descontó.
+  /// descuenta y los estados superiores sÃ­ cuando el pedido aÃºn no descontÃ³.
   bool _isDeductibleStatus(OrderStatus status) =>
       status != OrderStatus.pending && status != OrderStatus.cancelled;
 
@@ -3814,7 +3997,7 @@ class RestaurantRepository extends ChangeNotifier {
       );
 
   /// Repara pedidos de la APK que quedaron sin descuento por el bug anterior:
-  /// si tienen consumo y no están marcados como descontados, y no hay auditoría
+  /// si tienen consumo y no estÃ¡n marcados como descontados, y no hay auditorÃ­a
   /// de descuento previo, se descuenta una sola vez.
   Future<void> _repairMissingInventoryDiscount(Order order) async {
     if (order.inventoryDeducted) return;
@@ -3830,7 +4013,7 @@ class RestaurantRepository extends ChangeNotifier {
         ..._orders[index].auditLog,
         _audit(
           'Inventario descontado',
-          detail: 'Reparación de descuento pendiente',
+          detail: 'ReparaciÃ³n de descuento pendiente',
         ),
       ],
     );
@@ -3860,7 +4043,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
-  // Menú
+  // MenÃº
   // ---------------------------------------------------------------------------
 
   List<Category> get categories =>
@@ -3868,14 +4051,14 @@ class RestaurantRepository extends ChangeNotifier {
 
   List<MenuItem> get menuItems => List.unmodifiable(_items);
 
-  /// Cambios de disponibilidad esperando a llegar a Firestore (diagnóstico/QA).
+  /// Cambios de disponibilidad esperando a llegar a Firestore (diagnÃ³stico/QA).
   Map<String, Map<String, dynamic>> get pendingMenuStatuses =>
       Map.unmodifiable(_pendingMenuStatuses);
 
   bool isMenuItemOutOfStockByIngredients(MenuItem item) =>
       _preparableServings(item) == 0;
 
-  /// Ingredientes de [item] que no alcanzan para una porción. Es la explicación
+  /// Ingredientes de [item] que no alcanzan para una porciÃ³n. Es la explicaciÃ³n
   /// de `isMenuItemOutOfStockByIngredients` y usa el mismo criterio que
   /// `_preparableServings`: stock menor que la cantidad de la receta.
   List<IngredientShortage> outOfStockIngredientsFor(MenuItem item) {
@@ -3939,7 +4122,7 @@ class RestaurantRepository extends ChangeNotifier {
         await _persistDirtyMenuItemIds();
       }
     } catch (_) {
-      // El cambio queda local; el próximo pull/sync puede reintentar.
+      // El cambio queda local; el prÃ³ximo pull/sync puede reintentar.
     }
   }
 
@@ -3963,7 +4146,7 @@ class RestaurantRepository extends ChangeNotifier {
     required String description,
     required double price,
     required String categoryId,
-    String emoji = '🍽️',
+    String emoji = 'ðŸ½ï¸',
   }) async {
     final category = categoryById(categoryId);
     final item = MenuItem(
@@ -4003,7 +4186,7 @@ class RestaurantRepository extends ChangeNotifier {
     final finalStatus = _items[index].status;
     await _persistItems();
 
-    // La web pública lee Firestore: el toggle debe llegar al catálogo
+    // La web pÃºblica lee Firestore: el toggle debe llegar al catÃ¡logo
     // compartido, con cola local para cambios hechos offline. El bloqueo
     // manual viaja junto al estado para que el trigger de stock lo respete.
     _pendingMenuStatuses[itemId] = {
@@ -4016,7 +4199,7 @@ class RestaurantRepository extends ChangeNotifier {
     if (_webSyncEnabled) unawaited(_flushPendingMenuStatuses());
   }
 
-  /// Marca/desmarca un plato como Favorito y lo encola si no hay conexión.
+  /// Marca/desmarca un plato como Favorito y lo encola si no hay conexiÃ³n.
   Future<void> toggleFavorite(String itemId) async {
     final index = _items.indexWhere((item) => item.id == itemId);
     if (index < 0) return;
@@ -4030,7 +4213,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   /// Borrado persistente: el ID se guarda como tombstone (para que ni el seed
-  /// ni el sondeo del catálogo lo devuelvan) y se encola un DELETE remoto.
+  /// ni el sondeo del catÃ¡logo lo devuelvan) y se encola un DELETE remoto.
   Future<void> deleteMenuItem(String itemId) async {
     _items.removeWhere((item) => item.id == itemId);
     _dirtyMenuItemIds.remove(itemId);
@@ -4049,8 +4232,8 @@ class RestaurantRepository extends ChangeNotifier {
     await _flushDeletedMenuItems();
   }
 
-  /// Envía los DELETE pendientes al backend. Si falla o no hay conexión, la
-  /// cola sigue guardada y se reintenta al reconectar o en el próximo sondeo.
+  /// EnvÃ­a los DELETE pendientes al backend. Si falla o no hay conexiÃ³n, la
+  /// cola sigue guardada y se reintenta al reconectar o en el prÃ³ximo sondeo.
   Future<void> _flushDeletedMenuItems() async {
     if (_pendingMenuItemDeletes.isEmpty || !_webSyncEnabled || !isOnline) {
       return;
@@ -4062,12 +4245,12 @@ class RestaurantRepository extends ChangeNotifier {
           'DELETE',
           '/api/menu/${Uri.encodeComponent(id)}',
         );
-        // 404 también confirma que el plato ya no existe en el servidor.
+        // 404 tambiÃ©n confirma que el plato ya no existe en el servidor.
         if (response.ok || response.statusCode == 404) {
           _pendingMenuItemDeletes.remove(id);
         }
       } catch (_) {
-        // El tombstone permanece; se reintenta en la próxima sincronización.
+        // El tombstone permanece; se reintenta en la prÃ³xima sincronizaciÃ³n.
       }
     }
     await _persistPendingMenuItemDeletes();
@@ -4129,13 +4312,13 @@ class RestaurantRepository extends ChangeNotifier {
       }
       final digits = trimmedPhone.replaceAll(RegExp(r'\D'), '');
       if (digits.length < 7) {
-        throw ArgumentError('Escribe un teléfono válido.');
+        throw ArgumentError('Escribe un telÃ©fono vÃ¡lido.');
       }
     }
     if (type == OrderType.delivery && trimmedAddress.length < 5) {
-      throw ArgumentError('Escribe la dirección de entrega.');
+      throw ArgumentError('Escribe la direcciÃ³n de entrega.');
     }
-    // Límites idénticos a `isValidOrder` en firestore.rules (si la APK
+    // LÃ­mites idÃ©nticos a `isValidOrder` en firestore.rules (si la APK
     // publica directo a Firestore, el servidor rechaza lo que supere).
     if (trimmedName.length > 80) {
       throw ArgumentError(
@@ -4143,16 +4326,16 @@ class RestaurantRepository extends ChangeNotifier {
       );
     }
     if (trimmedPhone.length > 20) {
-      throw ArgumentError('El teléfono no puede pasar de 20 caracteres.');
+      throw ArgumentError('El telÃ©fono no puede pasar de 20 caracteres.');
     }
     if (trimmedAddress.length > 160) {
-      throw ArgumentError('La dirección no puede pasar de 160 caracteres.');
+      throw ArgumentError('La direcciÃ³n no puede pasar de 160 caracteres.');
     }
     if (notes.trim().length > 300) {
       throw ArgumentError('Las notas no pueden pasar de 300 caracteres.');
     }
     if (lines.length > 50) {
-      throw ArgumentError('El pedido no puede tener más de 50 productos.');
+      throw ArgumentError('El pedido no puede tener mÃ¡s de 50 productos.');
     }
     _validateCartStock(lines);
     final resolvedName = trimmedName.isNotEmpty
@@ -4208,13 +4391,13 @@ class RestaurantRepository extends ChangeNotifier {
           actorId: _currentUser?.id,
           actorName: actorName ?? (isOnline ? 'Sistema' : 'Sistema (offline)'),
           detail:
-              '${type.label}${type == OrderType.table && tableNumber != null ? ' · Mesa $tableNumber' : ''} · ${orderItems.fold<int>(0, (s, i) => s + i.quantity)} uds · ${formatCop(subtotal)}',
+              '${type.label}${type == OrderType.table && tableNumber != null ? ' Â· Mesa $tableNumber' : ''} Â· ${orderItems.fold<int>(0, (s, i) => s + i.quantity)} uds Â· ${formatCop(subtotal)}',
         ),
       ],
     );
     _orders.insert(0, order);
 
-    // El pedido se toma en Pendiente desde la APK, así que ahí se consumen los
+    // El pedido se toma en Pendiente desde la APK, asÃ­ que ahÃ­ se consumen los
     // ingredientes exactamente una vez (flag inventoryDeducted). Los pedidos de la
     // web los descuenta la web cuando pasan a Confirmado.
     var savedOrder = _orders[0];
@@ -4270,7 +4453,7 @@ class RestaurantRepository extends ChangeNotifier {
       status == OrderStatus.cancelled
           ? 'Pedido cancelado'
           : 'Estado actualizado',
-      detail: '${order.status.label} → ${status.label}',
+      detail: '${order.status.label} â†’ ${status.label}',
     );
     _orders[index] = order.copyWith(
       status: status,
@@ -4279,7 +4462,7 @@ class RestaurantRepository extends ChangeNotifier {
       updatedByName: _currentUser?.name,
       auditLog: [...order.auditLog, entry],
     );
-    // En modo web-API, la web descuenta/repondrá al recibir el PATCH. En
+    // En modo web-API, la web descuenta/repondrÃ¡ al recibir el PATCH. En
     // Firestore directo la APK es responsable (no hay web intermedia).
     if (order.source != 'web' || useDirectFirestore) {
       if (_isDeductibleStatus(status) && !order.inventoryDeducted) {
@@ -4315,7 +4498,7 @@ class RestaurantRepository extends ChangeNotifier {
           inventoryDeducted: false,
           auditLog: [
             ..._orders[index].auditLog,
-            _audit('Inventario repuesto', detail: 'Reposición por cancelación'),
+            _audit('Inventario repuesto', detail: 'ReposiciÃ³n por cancelaciÃ³n'),
           ],
         );
       }
@@ -4389,14 +4572,14 @@ class RestaurantRepository extends ChangeNotifier {
     audit.add(
       _audit(
         'Pago registrado',
-        detail: '$paymentDetail · Total ${formatCop(order.total)}',
+        detail: '$paymentDetail Â· Total ${formatCop(order.total)}',
       ),
     );
     if (order.status.isActive) {
       audit.add(
         _audit(
           'Estado actualizado',
-          detail: '${order.status.label} → Entregado',
+          detail: '${order.status.label} â†’ Entregado',
         ),
       );
     }
@@ -4439,7 +4622,7 @@ class RestaurantRepository extends ChangeNotifier {
     if (_orders[index].source == 'web') await pullServerIngredients();
   }
 
-  /// Busca pedidos en preparación para una mesa específica.
+  /// Busca pedidos en preparaciÃ³n para una mesa especÃ­fica.
   List<Order> preparingOrdersForTable(int tableNumber) {
     return _orders
         .where(
@@ -4542,13 +4725,13 @@ class RestaurantRepository extends ChangeNotifier {
       }
       final digits = trimmedPhone.replaceAll(RegExp(r'\D'), '');
       if (digits.length < 7) {
-        throw ArgumentError('Escribe un teléfono válido.');
+        throw ArgumentError('Escribe un telÃ©fono vÃ¡lido.');
       }
     }
     if (type == OrderType.delivery && trimmedAddress.length < 5) {
-      throw ArgumentError('Escribe la dirección de entrega.');
+      throw ArgumentError('Escribe la direcciÃ³n de entrega.');
     }
-    // Límites idénticos a `isValidOrder` en firestore.rules (si la APK
+    // LÃ­mites idÃ©nticos a `isValidOrder` en firestore.rules (si la APK
     // publica directo a Firestore, el servidor rechaza lo que supere).
     if (trimmedName.length > 80) {
       throw ArgumentError(
@@ -4556,16 +4739,16 @@ class RestaurantRepository extends ChangeNotifier {
       );
     }
     if (trimmedPhone.length > 20) {
-      throw ArgumentError('El teléfono no puede pasar de 20 caracteres.');
+      throw ArgumentError('El telÃ©fono no puede pasar de 20 caracteres.');
     }
     if (trimmedAddress.length > 160) {
-      throw ArgumentError('La dirección no puede pasar de 160 caracteres.');
+      throw ArgumentError('La direcciÃ³n no puede pasar de 160 caracteres.');
     }
     if (notes.trim().length > 300) {
       throw ArgumentError('Las notas no pueden pasar de 300 caracteres.');
     }
     if (lines.length > 50) {
-      throw ArgumentError('El pedido no puede tener más de 50 productos.');
+      throw ArgumentError('El pedido no puede tener mÃ¡s de 50 productos.');
     }
     final wasDeducted = existing.inventoryDeducted;
     if (wasDeducted) {
@@ -4624,7 +4807,7 @@ class RestaurantRepository extends ChangeNotifier {
       audit.add(
         _audit(
           'Inventario repuesto',
-          detail: 'Reposición antes de editar pedido',
+          detail: 'ReposiciÃ³n antes de editar pedido',
         ),
       );
     }
@@ -4633,7 +4816,7 @@ class RestaurantRepository extends ChangeNotifier {
       _audit(
         'Pedido editado',
         detail:
-            '${orderItems.fold<int>(0, (s, i) => s + i.quantity)} uds · ${formatCop(subtotal)}',
+            '${orderItems.fold<int>(0, (s, i) => s + i.quantity)} uds Â· ${formatCop(subtotal)}',
       ),
     );
 
@@ -4652,7 +4835,7 @@ class RestaurantRepository extends ChangeNotifier {
       notes: notes.trim(),
       updatedAt: now,
       // Editar no cambia si el documento existe en Firestore: conservar el
-      // estado evita sacar de la cola un pedido que aún no se ha subido.
+      // estado evita sacar de la cola un pedido que aÃºn no se ha subido.
       synced: existing.synced,
       inventoryDeducted: existing.source == 'web'
           ? wasDeducted
@@ -4705,7 +4888,7 @@ class RestaurantRepository extends ChangeNotifier {
     return updated;
   }
 
-  /// Agrega items a un pedido existente en preparación.
+  /// Agrega items a un pedido existente en preparaciÃ³n.
   Future<void> addItemsToOrder(String orderId, List<CartLine> lines) async {
     final index = _orders.indexWhere((o) => o.id == orderId);
     if (index < 0) return;
@@ -4745,7 +4928,7 @@ class RestaurantRepository extends ChangeNotifier {
       final existing = newItems.indexWhere(
         (i) => i.menuItemId == line.menuItemId,
       );
-      addedNames.add('${line.quantity}× ${line.name}');
+      addedNames.add('${line.quantity}Ã— ${line.name}');
       if (existing >= 0) {
         newItems[existing] = OrderItem(
           menuItemId: newItems[existing].menuItemId,
@@ -4778,7 +4961,7 @@ class RestaurantRepository extends ChangeNotifier {
     var inventoryDeducted = order.inventoryDeducted;
     if (order.inventoryDeducted &&
         (order.source != 'web' || useDirectFirestore)) {
-      // Descontar solo los ingredientes de las líneas agregadas. En web-API los
+      // Descontar solo los ingredientes de las lÃ­neas agregadas. En web-API los
       // pedidos web los descuenta la web; en Firestore directo la APK.
       final deltaOrder = Order(
         id: order.id,
@@ -4880,12 +5063,12 @@ class RestaurantRepository extends ChangeNotifier {
   List<RestaurantTable> get tables =>
       [..._tables]..sort((a, b) => a.number.compareTo(b.number));
 
-  /// Ajusta las mesas al número configurado (`settings.tableCount`).
-  /// - Conserva las existentes por número (y su estado/pedido actual).
+  /// Ajusta las mesas al nÃºmero configurado (`settings.tableCount`).
+  /// - Conserva las existentes por nÃºmero (y su estado/pedido actual).
   /// - Crea las que falten como `libres`.
-  /// - Si hay más mesas de las configuradas, elimina solo las sobrantes libres
+  /// - Si hay mÃ¡s mesas de las configuradas, elimina solo las sobrantes libres
   ///   (nunca borra mesas ocupadas/con pedido).
-  /// - `0` significa «no gestionar mesas»: deja las existentes intactas para
+  /// - `0` significa Â«no gestionar mesasÂ»: deja las existentes intactas para
   ///   no borrar datos demo o de instalaciones anteriores.
   Future<void> _applyTableCount() async {
     final count = _settings.tableCount;
@@ -4920,7 +5103,7 @@ class RestaurantRepository extends ChangeNotifier {
     final changed = next.length != previous.length || created.isNotEmpty;
     _tables = next;
     if (changed) await _persistTables();
-    // Una mesa nueva (al ampliar `tableCount`) también debe existir en
+    // Una mesa nueva (al ampliar `tableCount`) tambiÃ©n debe existir en
     // Firestore: el cambio de estado no llega hasta que alguien la usa.
     for (final table in created) {
       await _queueTableChange(table);
@@ -4986,7 +5169,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   /// ID estable del documento en Firestore. No depende del ID local heredado,
-  /// así todas las tablets escriben `tenants/{id}/tables/table-N`.
+  /// asÃ­ todas las tablets escriben `tenants/{id}/tables/table-N`.
   String _tableDocId(RestaurantTable table) => 'table-${table.number}';
 
   Future<void> _persistPendingTableUpdates() async {
@@ -5022,7 +5205,7 @@ class RestaurantRepository extends ChangeNotifier {
     }
   }
 
-  /// Reintenta las mesas cuyo último cambio no llegó a Firestore.
+  /// Reintenta las mesas cuyo Ãºltimo cambio no llegÃ³ a Firestore.
   Future<void> _flushPendingTableUpdates() async {
     if (_flushingPendingTableUpdates) return;
     if (!useDirectFirestore || !_webSyncEnabled || !isOnline) return;
@@ -5044,7 +5227,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   /// Baja el estado de las mesas desde Firestore. Gana el remoto salvo que
-  /// esta tablet tenga un cambio local todavía no confirmado para esa mesa.
+  /// esta tablet tenga un cambio local todavÃ­a no confirmado para esa mesa.
   Future<int> pullServerTables() async {
     if (_pullingServerTables) return 0;
     if (!useDirectFirestore || !_webSyncEnabled || !isOnline) return 0;
@@ -5099,7 +5282,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
-  // Configuración
+  // ConfiguraciÃ³n
   // ---------------------------------------------------------------------------
 
   RestaurantSettings get settings => _settings;
@@ -5125,7 +5308,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
-  // Apariencia de la web pública
+  // Apariencia de la web pÃºblica
   // ---------------------------------------------------------------------------
 
   RestaurantAppearance get restaurantAppearance => _restaurantAppearance;
@@ -5157,7 +5340,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   /// Silencia todos los avisos o solo los tipos indicados. Se guarda en el
-  /// dispositivo (no por tenant) y se aplica también en el isolate de FCM.
+  /// dispositivo (no por tenant) y se aplica tambiÃ©n en el isolate de FCM.
   Future<void> updateNotificationPreferences(
     NotificationPreferences preferences,
   ) async {
@@ -5166,7 +5349,7 @@ class RestaurantRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Abre el destino asociado a una notificación tocada. Si el aviso pertenece
+  /// Abre el destino asociado a una notificaciÃ³n tocada. Si el aviso pertenece
   /// a otra instancia, cambia de tenant antes de navegar.
   Future<void> handleNotificationTap(Map<String, dynamic> data) async {
     final tenantId = data['tenantId']?.toString().trim() ?? '';
@@ -5190,8 +5373,8 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   /// Registra el dispositivo en `all_user/{email}` para notificaciones push.
-  /// Mantiene `deviceId` (último) y `deviceIds` (historial) sin borrar los que
-  /// ya había, y respeta las memberships existentes.
+  /// Mantiene `deviceId` (Ãºltimo) y `deviceIds` (historial) sin borrar los que
+  /// ya habÃ­a, y respeta las memberships existentes.
   Future<void> registerDeviceId({String? email}) async {
     if (!useDirectFirestore || !_webSyncEnabled || !isOnline) return;
     final normalized = (email ?? _currentUser?.email ?? '')
@@ -5219,8 +5402,8 @@ class RestaurantRepository extends ChangeNotifier {
       }
       if (!ids.contains(_deviceId)) ids.add(_deviceId);
 
-      // Token FCM de este dispositivo. Se conservan los de los demás para que
-      // un login en otro teléfono no deje al anterior sin notificaciones.
+      // Token FCM de este dispositivo. Se conservan los de los demÃ¡s para que
+      // un login en otro telÃ©fono no deje al anterior sin notificaciones.
       final tokens = <String, String>{};
       final rawTokens = data['fcmTokens'];
       if (rawTokens is Map) {
@@ -5249,7 +5432,7 @@ class RestaurantRepository extends ChangeNotifier {
     }
   }
 
-  // --- Diagnóstico (sin secretos) -------------------------------------------
+  // --- DiagnÃ³stico (sin secretos) -------------------------------------------
   /// Proyecto Firebase al que apunta el transporte activo.
   String get firebaseProjectId {
     final api = _api;
@@ -5259,22 +5442,22 @@ class RestaurantRepository extends ChangeNotifier {
   /// `firestore` (directo a Firestore REST) o `web` (API Next.js).
   String get apiTransportName => useDirectFirestore ? 'firestore' : 'web';
 
-  /// Clave de API pública compilada (nunca el service account).
+  /// Clave de API pÃºblica compilada (nunca el service account).
   bool get hasFirebaseApiKey => AuthService.firebaseApiKey.isNotEmpty;
 
-  /// Rol actual o `null` si no hay sesión.
+  /// Rol actual o `null` si no hay sesiÃ³n.
   UserRole? get currentRole => _currentUser?.role;
 
-  /// Expuesto únicamente para el servicio de subida de imágenes a Storage.
+  /// Expuesto Ãºnicamente para el servicio de subida de imÃ¡genes a Storage.
   AuthService get authServiceForMedia => _authService;
   bool get needsFirebaseReLogin => _needsFirebaseReLogin;
 
-  /// Recuperación de contraseña usando Firebase Auth (correo OOB).
+  /// RecuperaciÃ³n de contraseÃ±a usando Firebase Auth (correo OOB).
   Future<void> sendPasswordReset(String email) =>
       _authService.sendPasswordReset(email);
 
   /// Guarda la apariencia en el dispositivo, la encola y la publica de inmediato
-  /// si hay conexión y un idToken de Firebase vigente.
+  /// si hay conexiÃ³n y un idToken de Firebase vigente.
   Future<void> updateRestaurantAppearance(
     RestaurantAppearance appearance,
   ) async {
@@ -5289,7 +5472,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   /// Solo reconcilia con la web. El flush de la cola lo hace syncPendingOrders
-  /// (incluido el botón «Sincronizar ahora») o el sondeo, para no enviar dos
+  /// (incluido el botÃ³n Â«Sincronizar ahoraÂ») o el sondeo, para no enviar dos
   /// veces el mismo PATCH al reconectar.
   Future<void> _syncRestaurantConfig() async {
     await pullServerRestaurantConfig();
@@ -5301,8 +5484,8 @@ class RestaurantRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Envía el cuerpo exacto del contrato a la web con el idToken Bearer.
-  /// Devuelve el código HTTP, o 0 si no se pudo obtener token/conectar.
+  /// EnvÃ­a el cuerpo exacto del contrato a la web con el idToken Bearer.
+  /// Devuelve el cÃ³digo HTTP, o 0 si no se pudo obtener token/conectar.
   Future<int> _pushRestaurantConfigToServer(
     RestaurantAppearance appearance,
     Map<String, dynamic>? settingsPatch,
@@ -5316,9 +5499,9 @@ class RestaurantRepository extends ChangeNotifier {
     return response.statusCode;
   }
 
-  /// Vacía la cola offline de configuración cuando la web confirma el cambio.
-  /// En 401 (sesión) conserva la cola y pide re-login Firebase; en 403
-  /// (falta de permiso) conserva la cola sin marcar sesión vencida.
+  /// VacÃ­a la cola offline de configuraciÃ³n cuando la web confirma el cambio.
+  /// En 401 (sesiÃ³n) conserva la cola y pide re-login Firebase; en 403
+  /// (falta de permiso) conserva la cola sin marcar sesiÃ³n vencida.
   Future<void> _flushPendingRestaurantConfig() async {
     if (_flushingRestaurantConfig ||
         !_webSyncEnabled ||
@@ -5334,13 +5517,13 @@ class RestaurantRepository extends ChangeNotifier {
         snapshot ?? _restaurantAppearance,
         settingsSnapshot,
       );
-      // 403 no dispara re-login; solo una sesión vencida (401).
+      // 403 no dispara re-login; solo una sesiÃ³n vencida (401).
       if (status == 401) {
         _markNeedsFirebaseReLogin();
         return;
       }
       if (status < 200 || status >= 300) return;
-      // Un cambio local posterior debe conservarse para el próximo intento.
+      // Un cambio local posterior debe conservarse para el prÃ³ximo intento.
       if (_pendingRestaurantConfig != snapshot) return;
       if (_pendingConfigPatch != settingsSnapshot) return;
       _pendingRestaurantConfig = null;
@@ -5355,7 +5538,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   /// Reconcilia la apariencia con la web. Los cambios pendientes ganan para no
-  /// sobrescribir una edición hecha sin conexión.
+  /// sobrescribir una ediciÃ³n hecha sin conexiÃ³n.
   Future<bool> pullServerRestaurantConfig() async {
     if (_pullingRestaurantConfig) return false;
     if (!useDirectFirestore && _serverUrl.isEmpty) return false;
@@ -5401,7 +5584,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
-  // Métricas para dashboards y reportes
+  // MÃ©tricas para dashboards y reportes
   // ---------------------------------------------------------------------------
 
   List<Order> get todayOrders => _orders
@@ -5489,7 +5672,7 @@ class RestaurantRepository extends ChangeNotifier {
   };
 
   /// Totales de ventas cobradas en [start]..[end], agrupados por [bucket].
-  /// Usa `paidAt` (con fallback) en vez de la fecha de creación del pedido.
+  /// Usa `paidAt` (con fallback) en vez de la fecha de creaciÃ³n del pedido.
   List<DailySales> salesInRange({
     required DateTime start,
     required DateTime end,
@@ -5703,7 +5886,7 @@ class RestaurantRepository extends ChangeNotifier {
       for (final entry in snapshot.entries) {
         // La web espera `{shift: ...}` y crea el turno nuevo por su cuenta.
         // En Firestore directo el cuerpo son los campos del documento y la APK
-        // publica ella misma el turno abierto que ya creó localmente.
+        // publica ella misma el turno abierto que ya creÃ³ localmente.
         final payload = useDirectFirestore
             ? entry.value
             : <String, dynamic>{'shift': entry.value};
@@ -5736,8 +5919,8 @@ class RestaurantRepository extends ChangeNotifier {
               }
             }
           } catch (_) {
-            // El cierre ya se aplicó; no hace falta la respuesta para darlo por
-            // enviado si el servidor devolvió 2xx.
+            // El cierre ya se aplicÃ³; no hace falta la respuesta para darlo por
+            // enviado si el servidor devolviÃ³ 2xx.
           }
         }
         if (mapEquals(_pendingCashShiftClosures[entry.key], entry.value)) {
@@ -5748,14 +5931,14 @@ class RestaurantRepository extends ChangeNotifier {
       await _persistActiveShift();
       notifyListeners();
     } catch (_) {
-      // Queda en la cola para el próximo evento de conectividad.
+      // Queda en la cola para el prÃ³ximo evento de conectividad.
     } finally {
       _flushingCashShifts = false;
     }
   }
 
   /// Baja el turno abierto y el historial publicados por la web. Los cierres
-  /// pendientes ganan para no sobrescribir un cierre hecho sin conexión.
+  /// pendientes ganan para no sobrescribir un cierre hecho sin conexiÃ³n.
   Future<void> pullCashShifts() async {
     if (!_webSyncEnabled || !isOnline || _pullingCashShifts) return;
     if (!useDirectFirestore && _serverUrl.isEmpty) return;
@@ -5785,7 +5968,7 @@ class RestaurantRepository extends ChangeNotifier {
       final remoteShifts = decoded['shifts'];
       if (remoteShifts is List<dynamic>) {
         // Versiones anteriores guardaban el turno abierto en este historial;
-        // lo descartamos también en local para que el arreglo se aplique sin
+        // lo descartamos tambiÃ©n en local para que el arreglo se aplique sin
         // borrar datos del dispositivo.
         final byId = {
           for (final shift in _closedShifts)
@@ -5794,7 +5977,7 @@ class RestaurantRepository extends ChangeNotifier {
         for (final raw in remoteShifts.whereType<Map<String, dynamic>>()) {
           final parsed = CashShift.fromJson(raw);
           // El turno abierto es el activo, no un cierre; mostrarlo en
-          // «Turnos cerrados» confundiría el historial y el detalle.
+          // Â«Turnos cerradosÂ» confundirÃ­a el historial y el detalle.
           if (parsed.id.isEmpty ||
               parsed.status != 'closed' ||
               parsed.id == remoteCurrentId ||
@@ -5838,7 +6021,7 @@ class RestaurantRepository extends ChangeNotifier {
               tenantId: tenantId,
               title: 'Turno cerrado',
               body:
-                  'Cierre \$${parsed.total.toStringAsFixed(0)} · '
+                  'Cierre \$${parsed.total.toStringAsFixed(0)} Â· '
                   '${parsed.orderCount} pedido(s)',
               orderId: parsed.id,
             ),
@@ -5846,7 +6029,7 @@ class RestaurantRepository extends ChangeNotifier {
         }
       }
     } catch (_) {
-      // El estado local sigue siendo válido; se reintenta en el próximo pull.
+      // El estado local sigue siendo vÃ¡lido; se reintenta en el prÃ³ximo pull.
     } finally {
       _pullingCashShifts = false;
     }
@@ -5945,12 +6128,12 @@ class RestaurantRepository extends ChangeNotifier {
   String _slugify(String value) {
     final normalized = value
         .toLowerCase()
-        .replaceAll(RegExp('[áàäâ]'), 'a')
-        .replaceAll(RegExp('[éèëê]'), 'e')
-        .replaceAll(RegExp('[íìïî]'), 'i')
-        .replaceAll(RegExp('[óòöô]'), 'o')
-        .replaceAll(RegExp('[úùüû]'), 'u')
-        .replaceAll('ñ', 'n')
+        .replaceAll(RegExp('[Ã¡Ã Ã¤Ã¢]'), 'a')
+        .replaceAll(RegExp('[Ã©Ã¨Ã«Ãª]'), 'e')
+        .replaceAll(RegExp('[Ã­Ã¬Ã¯Ã®]'), 'i')
+        .replaceAll(RegExp('[Ã³Ã²Ã¶Ã´]'), 'o')
+        .replaceAll(RegExp('[ÃºÃ¹Ã¼Ã»]'), 'u')
+        .replaceAll('Ã±', 'n')
         .replaceAll(RegExp('[^a-z0-9]+'), '-')
         .replaceAll(RegExp('(^-|-\$)'), '');
     return normalized.isEmpty ? 'plato' : normalized;
@@ -6033,6 +6216,32 @@ class RestaurantRepository extends ChangeNotifier {
       _kCustomers,
       jsonEncode(_customers.map((c) => c.toJson()).toList()),
     );
+  }
+
+  Future<bool> _upsertCachedUser(AppUser user) async {
+    final email = user.email.toLowerCase();
+    final index = _users.indexWhere(
+      (u) =>
+          u.id == user.id ||
+          (email.isNotEmpty && u.email.toLowerCase() == email),
+    );
+    if (index < 0) {
+      _users = [..._users, user];
+      await _persistUsers();
+      return true;
+    }
+    final current = _users[index];
+    if (current.id == user.id &&
+        current.name == user.name &&
+        current.email == user.email &&
+        current.role == user.role) {
+      return false;
+    }
+    final next = [..._users];
+    next[index] = user;
+    _users = next;
+    await _persistUsers();
+    return true;
   }
 
   Future<void> _persistUsers() async {
@@ -6166,7 +6375,7 @@ class RestaurantRepository extends ChangeNotifier {
       _webVisits.where((v) => !v.registered).toList()
         ..sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
 
-  /// Historial agrupado por día, del más reciente al más antiguo.
+  /// Historial agrupado por dÃ­a, del mÃ¡s reciente al mÃ¡s antiguo.
   Map<String, List<WebVisit>> get webVisitsByDay {
     final grouped = <String, List<WebVisit>>{};
     for (final visit in _webVisits) {

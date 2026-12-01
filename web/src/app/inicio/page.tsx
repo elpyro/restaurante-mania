@@ -14,6 +14,7 @@ import {
   Star,
   UtensilsCrossed,
 } from "lucide-react";
+import { BillingBlockedBanner } from "@/components/BillingBlockedBanner";
 import { CartQuantityBadge } from "@/components/CartQuantityBadge";
 import { FavoritesCarousel } from "@/components/FavoritesCarousel";
 import { JsonLd } from "@/components/JsonLd";
@@ -25,16 +26,18 @@ import { restaurantJsonLd, websiteJsonLd } from "@/lib/seo";
 import { whatsappUrl } from "@/lib/site";
 import { getServerTenantId } from "@/lib/tenant-server";
 import { withTenant } from "@/lib/tenants";
+import { getTenantBillingBlock } from "@/lib/billing-server";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const tenantId = await getServerTenantId();
-  const [{ categories, items, source }, favorites, { config }] =
+  const [{ categories, items, source }, favorites, { config }, billing] =
     await Promise.all([
       getPublicMenu(tenantId),
       getFavoriteItems(12, tenantId),
       getRestaurantConfig(tenantId),
+      getTenantBillingBlock(tenantId),
     ]);
   const availableCount = items.length;
   const status = openingStatus(config);
@@ -51,6 +54,10 @@ export default async function HomePage() {
           websiteJsonLd(config, tenantId),
         ]}
       />
+
+      {billing.blocksOperations && (
+        <BillingBlockedBanner tenantName={config.name} whatsapp={config.whatsapp} />
+      )}
 
       <section
         className={clsx(

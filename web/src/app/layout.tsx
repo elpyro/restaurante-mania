@@ -154,7 +154,13 @@ export async function generateMetadata(): Promise<Metadata> {
       googleBot: { index: true, follow: true, "max-image-preview": "large" },
     },
     alternates: { canonical: withTenant("/", tenantId) },
-    icons: { icon: "/favicon.svg", apple: "/favicon.svg" },
+    icons: config.appearance.logoUrl
+      ? {
+          icon: config.appearance.logoUrl,
+          apple: config.appearance.logoUrl,
+          shortcut: config.appearance.logoUrl,
+        }
+      : { icon: "/favicon.svg", apple: "/favicon.svg" },
   };
 }
 

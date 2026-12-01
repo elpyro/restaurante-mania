@@ -56,6 +56,32 @@ service cloud.firestore {
       return isTenantAdmin(tenantId) || isTenantOwner(tenantId);
     }
 
+    function tenantSubscription(tenantId) {
+      return exists(tenantPath(tenantId))
+        && get(tenantPath(tenantId)).data is map
+        && 'subscription' in get(tenantPath(tenantId)).data
+        ? get(tenantPath(tenantId)).data.subscription
+        : null;
+    }
+
+    function isFuture(sub, field) {
+      return (field in sub) && sub[field] != null
+        && ((sub[field] is timestamp && sub[field] > request.time)
+            || (sub[field] is string && sub[field].size() >= 10));
+    }
+
+    function isBillingOperational(tenantId) {
+      let sub = tenantSubscription(tenantId);
+      return sub == null
+        || !(sub is map)
+        || !('status' in sub)
+        || sub.status == 'free'
+        || (sub.status == 'active'
+            && (!('activeUntil' in sub) || sub.activeUntil == null || isFuture(sub, 'activeUntil')))
+        || (sub.status == 'trialing' && isFuture(sub, 'trialEndsAt'))
+        || (sub.status == 'grace' && isFuture(sub, 'graceEndsAt'));
+    }
+
     function isValidOrder() {
       let data = request.resource.data;
       return data is map
@@ -118,6 +144,12 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Planes de suscripción: lectura pública para web/app; escritura solo Admin SDK.
+    match /subscriptionPlans/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     // -------------------------------------------------------------------
     // Instancias
     // -------------------------------------------------------------------
@@ -134,31 +166,31 @@ service cloud.firestore {
       // Catálogo público: la web y los agentes de IA lo leen sin sesión.
       match /categories/{categoryId} {
         allow read: if true;
-        allow write: if canWriteTenant(tenantId);
+        allow write: if canWriteTenant(tenantId) && isBillingOperational(tenantId);
       }
 
       match /menuItems/{itemId} {
         allow read: if true;
-        allow write: if isTenantAdmin(tenantId) || isTenantOwner(tenantId);
+        allow write: if (isTenantAdmin(tenantId) || isTenantOwner(tenantId)) && isBillingOperational(tenantId);
       }
 
       match /ingredients/{ingredientId} {
         allow read: if true;
-        allow create, delete: if isTenantAdmin(tenantId) || isTenantOwner(tenantId);
+        allow create, delete: if (isTenantAdmin(tenantId) || isTenantOwner(tenantId)) && isBillingOperational(tenantId);
         // Cocina también descuenta stock al registrar pérdidas.
-        allow update: if canWriteTenant(tenantId)
-          || hasTenantRole(tenantId, ['cook']);
+        allow update: if (canWriteTenant(tenantId)
+          || hasTenantRole(tenantId, ['cook'])) && isBillingOperational(tenantId);
       }
 
       match /restaurant/{docId} {
         allow read: if true;
-        allow write: if canWriteTenant(tenantId);
+        allow write: if canWriteTenant(tenantId) && isBillingOperational(tenantId);
       }
 
       match /tables/{tableId} {
         allow read: if true;
-        allow write: if hasTenantRole(tenantId, ['admin', 'waiter', 'cashier'])
-          || isTenantOwner(tenantId);
+        allow write: if (hasTenantRole(tenantId, ['admin', 'waiter', 'cashier'])
+          || isTenantOwner(tenantId)) && isBillingOperational(tenantId);
       }
 
       // Perfiles: cada usuario lee el suyo; listar/gestionar es de administrador.
@@ -166,11 +198,11 @@ service cloud.firestore {
         allow get: if isSignedIn()
           && (userId == request.auth.uid || isTenantAdmin(tenantId));
         allow list: if isTenantAdmin(tenantId);
-        allow create: if isTenantAdmin(tenantId)
+        allow create: if (isTenantAdmin(tenantId)
           || (isTenantOwner(tenantId)
               && request.resource.data.uid == request.auth.uid
-              && request.resource.data.role == 'admin');
-        allow update, delete: if isTenantAdmin(tenantId);
+              && request.resource.data.role == 'admin')) && isBillingOperational(tenantId);
+        allow update, delete: if isTenantAdmin(tenantId) && isBillingOperational(tenantId);
       }
 
       match /orders/{orderId} {
@@ -178,20 +210,20 @@ service cloud.firestore {
         // la lectura directa solo la usa personal autenticado del tenant.
         allow get, list: if isTenantStaff(tenantId);
         allow create: if hasTenantRole(tenantId, ['admin', 'cashier', 'waiter'])
-          && isValidOrder();
-        allow update: if isTenantStaff(tenantId) && preservesOrderIdentity();
-        allow delete: if isTenantAdmin(tenantId);
+          && isValidOrder() && isBillingOperational(tenantId);
+        allow update: if isTenantStaff(tenantId) && preservesOrderIdentity() && isBillingOperational(tenantId);
+        allow delete: if isTenantAdmin(tenantId) && isBillingOperational(tenantId);
       }
 
       match /customers/{customerId} {
         allow get, list: if isTenantStaff(tenantId);
-        allow create, update: if isTenantStaff(tenantId);
-        allow delete: if isTenantAdmin(tenantId);
+        allow create, update: if isTenantStaff(tenantId) && isBillingOperational(tenantId);
+        allow delete: if isTenantAdmin(tenantId) && isBillingOperational(tenantId);
       }
 
       match /webVisits/{visitId} {
         allow get, list: if isTenantStaff(tenantId);
-        allow create: if request.resource.data.keys().hasOnly([
+        allow create: if isBillingOperational(tenantId) && request.resource.data.keys().hasOnly([
           'id', 'visitorId', 'occurredAt', 'dayKey', 'registered',
           'customerName', 'customerPhone', 'normalizedPhone',
           'referenceLabel', 'referenceUrl', 'referrer'
@@ -205,20 +237,20 @@ service cloud.firestore {
         && request.resource.data.registered is bool
         && request.resource.data.referenceUrl is string
         && request.resource.data.referenceLabel is string;
-        allow update: if isTenantStaff(tenantId);
-        allow delete: if isTenantAdmin(tenantId);
+        allow update: if isTenantStaff(tenantId) && isBillingOperational(tenantId);
+        allow delete: if isTenantAdmin(tenantId) && isBillingOperational(tenantId);
       }
 
       match /cashShifts/{shiftId} {
         allow get, list: if isTenantStaff(tenantId);
-        allow create, update: if hasTenantRole(tenantId, ['admin', 'cashier']);
-        allow delete: if isTenantAdmin(tenantId);
+        allow create, update: if hasTenantRole(tenantId, ['admin', 'cashier']) && isBillingOperational(tenantId);
+        allow delete: if isTenantAdmin(tenantId) && isBillingOperational(tenantId);
       }
 
       match /inventoryLosses/{lossId} {
         allow get, list: if isTenantAdmin(tenantId);
-        allow create, update: if hasTenantRole(tenantId, ['admin', 'cook']);
-        allow delete: if isTenantAdmin(tenantId);
+        allow create, update: if hasTenantRole(tenantId, ['admin', 'cook']) && isBillingOperational(tenantId);
+        allow delete: if isTenantAdmin(tenantId) && isBillingOperational(tenantId);
       }
 
       // Solo Cloud Functions (Admin SDK) escribe estas colecciones derivadas.

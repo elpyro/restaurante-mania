@@ -16,8 +16,10 @@ import {
   Sparkles,
 } from "lucide-react";
 import { AddToCartButton } from "@/components/AddToCartButton";
+import { BillingBlockedBanner } from "@/components/BillingBlockedBanner";
 import { JsonLd } from "@/components/JsonLd";
 import { MenuItemCard } from "@/components/MenuItemCard";
+import { getTenantBillingBlock } from "@/lib/billing-server";
 import { formatCOP } from "@/lib/format";
 import { getPublicMenu } from "@/lib/menu";
 import { getRestaurantConfig } from "@/lib/restaurant-config";
@@ -69,6 +71,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title: `${item.name} | ${config.name}`,
       description,
       url: withTenant(`/menu/${item.slug}`, tenantId),
+      siteName: config.name,
       images: [
         {
           url: image,
@@ -78,16 +81,22 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         },
       ],
     },
-    twitter: { card: "summary_large_image", title: item.name, description },
+    twitter: {
+      card: "summary_large_image",
+      title: `${item.name} | ${config.name}`,
+      description,
+      images: [image],
+    },
   };
 }
 
 export default async function DishPage({ params }: Props) {
   const slug = decodedSlug((await params).slug);
   const tenantId = await getServerTenantId();
-  const [{ categories, items }, { config }] = await Promise.all([
+  const [{ categories, items }, { config }, billing] = await Promise.all([
     getPublicMenu(tenantId),
     getRestaurantConfig(tenantId),
+    getTenantBillingBlock(tenantId),
   ]);
   const item = items.find((entry) => entry.slug === slug);
   if (!item) notFound();
@@ -103,6 +112,11 @@ export default async function DishPage({ params }: Props) {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
+      {billing.blocksOperations && (
+        <div className="-mt-4 mb-6">
+          <BillingBlockedBanner tenantName={config.name} whatsapp={config.whatsapp} />
+        </div>
+      )}
       <JsonLd
         data={[
           menuItemJsonLd(item, category, config, tenantId),
