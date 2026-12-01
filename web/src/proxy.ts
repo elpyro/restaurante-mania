@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { isOriginAllowed } from "@/lib/security";
 import {
   DEFAULT_TENANT_ID,
   LANDING_HEADER,
@@ -11,6 +12,8 @@ import {
   resolveTenantId,
   withTenant,
 } from "@/lib/tenants";
+
+const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 const RESERVED_MENU_SEGMENTS = new Set([
   "menu",
@@ -136,8 +139,56 @@ function internalMenuTarget(
  * Resuelve el tenant una sola vez por petición. La portada `/` es neutra;
  * `/menu...` se reescribe a las páginas internas conservando la URL visible.
  */
+function withApiCors(request: NextRequest, response: NextResponse): NextResponse {
+  if (!request.nextUrl.pathname.startsWith("/api/")) return response;
+  const origin = request.headers.get("origin");
+  if (origin && isOriginAllowed(request)) {
+    response.headers.set("Access-Control-Allow-Origin", origin);
+    response.headers.set("Vary", "Origin");
+  }
+  return response;
+}
+
+function handleApiCors(request: NextRequest): NextResponse | null {
+  const { pathname } = request.nextUrl;
+  if (!pathname.startsWith("/api/")) return null;
+
+  if (MUTATING.has(request.method) && !isOriginAllowed(request)) {
+    return NextResponse.json(
+      { error: "Origen no permitido." },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  if (request.method === "OPTIONS") {
+    if (!isOriginAllowed(request)) {
+      return NextResponse.json(
+        { error: "Origen no permitido." },
+        { status: 403, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    const origin = request.headers.get("origin") ?? "";
+    return new NextResponse(null, {
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": origin || "*",
+        "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+        "Access-Control-Allow-Headers":
+          "Content-Type, Authorization, X-Tenant-Id, Idempotency-Key",
+        "Access-Control-Max-Age": "86400",
+        Vary: "Origin",
+      },
+    });
+  }
+
+  return null;
+}
+
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  const corsBlock = handleApiCors(request);
+  if (corsBlock) return corsBlock;
 
   if (pathname === "/") {
     const legacyTenant = normalizeTenantId(
@@ -154,14 +205,17 @@ export function proxy(request: NextRequest) {
 
   if (isSpecialPath(pathname)) {
     if (request.headers.get(REWRITTEN_HEADER) === "1") {
-      return NextResponse.next();
+      return withApiCors(request, NextResponse.next());
     }
     const tenantId = resolveRequestTenant(request);
-    return withTenantCookie(
-      NextResponse.next({
-        request: { headers: requestHeadersFor(request, tenantId) },
-      }),
-      tenantId,
+    return withApiCors(
+      request,
+      withTenantCookie(
+        NextResponse.next({
+          request: { headers: requestHeadersFor(request, tenantId) },
+        }),
+        tenantId,
+      ),
     );
   }
 

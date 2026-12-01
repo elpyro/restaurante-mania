@@ -2637,11 +2637,6 @@ class RestaurantRepository extends ChangeNotifier {
     await pullServerMenuStatus();
   }
 
-  bool get _realtimeOrdersTablesActive =>
-      _useRealtimeOrdersTables &&
-      _ordersRealtimeSub != null &&
-      _tablesRealtimeSub != null;
-
   Future<void> _stopRealtimeListeners() async {
     _ordersRealtimeDebounce?.cancel();
     _ordersRealtimeDebounce = null;

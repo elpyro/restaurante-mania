@@ -171,7 +171,7 @@ void main() {
     expect(find.byType(InventoryScreen), findsOneWidget);
   });
 
-  testWidgets('reportes arrancan en el turno y ofrecen rangos largos', (
+  testWidgets('reportes del cajero arrancan en el turno actual', (
     tester,
   ) async {
     await pumpApp(tester);
@@ -185,14 +185,7 @@ void main() {
 
     expect(find.text('Ventas del turno actual'), findsOneWidget);
     expect(find.text('Cerrar caja'), findsOneWidget);
+    expect(find.text('Histórico'), findsNothing);
     expect(find.text('7 días'), findsNothing);
-
-    await tester.tap(find.text('Histórico'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('7 días'), findsOneWidget);
-    expect(find.text('30 días'), findsOneWidget);
-    expect(find.text('90 días'), findsOneWidget);
-    expect(find.text('Personalizado'), findsOneWidget);
   });
 }
