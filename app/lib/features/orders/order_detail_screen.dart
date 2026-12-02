@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/data/repository.dart';
+import '../../core/utils/phone_utils.dart';
 import '../../core/models/ingredient.dart';
 import '../../core/models/order.dart';
 import '../../core/models/restaurant_settings.dart';
@@ -68,9 +70,29 @@ class OrderDetailScreen extends StatelessWidget {
                     _printOrderReceipt(context, order, repository.settings),
               ),
               if ((role.canCreateOrders && repository.canEditOrder(order)) ||
-                  order.status.isActive)
+                  order.status.isActive ||
+                  whatsappNumberForCustomer(
+                        order.customerPhone,
+                        restaurantCountryCode: repository.settings.countryCode,
+                      ) !=
+                      null)
                 PopupMenuButton<String>(
                   onSelected: (value) async {
+                    if (value == 'whatsapp') {
+                      final waPhone = whatsappNumberForCustomer(
+                        order.customerPhone,
+                        restaurantCountryCode: repository.settings.countryCode,
+                      );
+                      if (waPhone == null) return;
+                      final uri = Uri.parse('https://wa.me/$waPhone');
+                      if (await canLaunchUrl(uri)) {
+                        await launchUrl(
+                          uri,
+                          mode: LaunchMode.externalApplication,
+                        );
+                      }
+                      return;
+                    }
                     if (value == 'edit') {
                       await Navigator.of(context).push(
                         MaterialPageRoute<void>(
@@ -108,34 +130,51 @@ class OrderDetailScreen extends StatelessWidget {
                       await repository.cancelOrder(order.id);
                     }
                   },
-                  itemBuilder: (context) => [
-                    if (repository.canEditOrder(order))
-                      const PopupMenuItem<String>(
-                        value: 'edit',
-                        child: Row(
-                          children: [
-                            Icon(Icons.edit_outlined, size: 18),
-                            SizedBox(width: 8),
-                            Text('Editar pedido'),
-                          ],
+                  itemBuilder: (context) {
+                    final waPhone = whatsappNumberForCustomer(
+                      order.customerPhone,
+                      restaurantCountryCode: repository.settings.countryCode,
+                    );
+                    return [
+                      if (waPhone != null)
+                        const PopupMenuItem<String>(
+                          value: 'whatsapp',
+                          child: Row(
+                            children: [
+                              Icon(Icons.chat_outlined, size: 18),
+                              SizedBox(width: 8),
+                              Text('Enviar WhatsApp'),
+                            ],
+                          ),
                         ),
-                      ),
-                    if (order.status.isActive)
-                      const PopupMenuItem<String>(
-                        value: 'cancel',
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.cancel_outlined,
-                              size: 18,
-                              color: AppTheme.danger,
-                            ),
-                            SizedBox(width: 8),
-                            Text('Cancelar pedido'),
-                          ],
+                      if (repository.canEditOrder(order))
+                        const PopupMenuItem<String>(
+                          value: 'edit',
+                          child: Row(
+                            children: [
+                              Icon(Icons.edit_outlined, size: 18),
+                              SizedBox(width: 8),
+                              Text('Editar pedido'),
+                            ],
+                          ),
                         ),
-                      ),
-                  ],
+                      if (order.status.isActive)
+                        const PopupMenuItem<String>(
+                          value: 'cancel',
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.cancel_outlined,
+                                size: 18,
+                                color: AppTheme.danger,
+                              ),
+                              SizedBox(width: 8),
+                              Text('Cancelar pedido'),
+                            ],
+                          ),
+                        ),
+                    ];
+                  },
                 ),
             ],
           ),

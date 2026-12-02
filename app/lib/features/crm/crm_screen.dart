@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/data/repository.dart';
+import '../../core/utils/phone_utils.dart';
 import '../../core/models/customer.dart';
 import '../../core/models/order.dart';
 import '../../core/models/web_visit.dart';
@@ -649,9 +650,15 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
     super.dispose();
   }
 
-  Future<void> _openWhatsApp(String phone) async {
-    final digits = phone.replaceAll(RegExp(r'\D'), '');
-    final waPhone = digits.length == 10 ? '57$digits' : digits;
+  Future<void> _openWhatsApp(
+    String phone, {
+    required String countryCode,
+  }) async {
+    final waPhone = whatsappNumberForCustomer(
+      phone,
+      restaurantCountryCode: countryCode,
+    );
+    if (waPhone == null) return;
     final uri = Uri.parse('https://wa.me/$waPhone');
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -762,7 +769,10 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                   runSpacing: 8,
                   children: [
                     FilledButton.icon(
-                      onPressed: () => _openWhatsApp(customer.phone),
+                      onPressed: () => _openWhatsApp(
+                        customer.phone,
+                        countryCode: repo.settings.countryCode,
+                      ),
                       icon: const Icon(Icons.chat_outlined, size: 18),
                       label: const Text('WhatsApp'),
                       style: FilledButton.styleFrom(

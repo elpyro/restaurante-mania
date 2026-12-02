@@ -309,11 +309,14 @@ class NotificationService {
     return eventId;
   }
 
-  Future<void> _loadRecentEvents() async {
-    if (_recentEventsLoaded) return;
+  Future<void> _loadRecentEvents({bool force = false}) async {
+    if (_recentEventsLoaded && !force) return;
     try {
       final prefs = await SharedPreferences.getInstance();
+      // Recargar evita usar caché vieja entre isolates (FCM background vs UI).
+      await prefs.reload();
       final raw = prefs.getString(recentEventsKey);
+      final loaded = <String, int>{};
       if (raw != null && raw.isNotEmpty) {
         final decoded = jsonDecode(raw);
         if (decoded is Map) {
@@ -322,9 +325,16 @@ class NotificationService {
           for (final entry in decoded.entries) {
             final value = entry.value;
             if (value is int && value >= cutoff) {
-              _recentEvents[entry.key.toString()] = value;
+              loaded[entry.key.toString()] = value;
             }
           }
+        }
+      }
+      // Merge: conserva claims recientes vistos por este isolate o por otro.
+      for (final entry in loaded.entries) {
+        final current = _recentEvents[entry.key];
+        if (current == null || entry.value > current) {
+          _recentEvents[entry.key] = entry.value;
         }
       }
     } catch (_) {
@@ -344,7 +354,8 @@ class NotificationService {
 
   /// Devuelve `true` cuando el evento debe mostrarse y lo marca como visto.
   Future<bool> _claimEvent(String eventId) async {
-    await _loadRecentEvents();
+    // Fuerza recarga para ver claims hechos por otro isolate (background FCM).
+    await _loadRecentEvents(force: true);
     final key = dedupeKey(eventId);
     final now = DateTime.now().millisecondsSinceEpoch;
     final cutoff = now - _dedupeTtl.inMilliseconds;
@@ -358,7 +369,7 @@ class NotificationService {
         _recentEvents.remove(entry.key);
       }
     }
-    unawaited(_saveRecentEvents());
+    await _saveRecentEvents();
     return true;
   }
 
