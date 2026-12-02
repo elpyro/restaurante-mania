@@ -235,11 +235,15 @@ class OrderDetailScreen extends StatelessWidget {
                                 separatorBuilder: (_, _) =>
                                     const SizedBox(width: 6),
                                 itemBuilder: (context, i) {
-                                  final o = group[i];
+                                  final displayGroup =
+                                      group.reversed.toList(growable: false);
+                                  final o = displayGroup[i];
+                                  final chrono =
+                                      group.indexWhere((x) => x.id == o.id) + 1;
                                   final selected = o.id == order.id;
                                   return ChoiceChip(
                                     label: Text(
-                                      '${i + 1}/${group.length} · ${o.status.label}',
+                                      '$chrono/${group.length} · ${o.status.label}',
                                     ),
                                     selected: selected,
                                     showCheckmark: false,

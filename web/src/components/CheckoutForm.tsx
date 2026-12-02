@@ -28,7 +28,10 @@ import {
   type PublicRestaurantConfig,
 } from "@/lib/restaurant-config";
 import type { Order, OrderType, PaymentMethod } from "@/lib/types";
-import { clearTableIntent, getValidTableIntent } from "./TableIntentCapture";
+import {
+  getStoredTableIntent,
+  getValidTableIntent,
+} from "./TableIntentCapture";
 
 const typeOptions: Array<{ value: OrderType; label: string; icon: LucideIcon }> = [
   { value: "delivery", label: "Domicilio", icon: Truck },
@@ -90,6 +93,7 @@ export function CheckoutForm() {
   const [config, setConfig] = useState<PublicRestaurantConfig>(() =>
     toPublicRestaurantConfig(DEFAULT_RESTAURANT_CONFIG),
   );
+  const [configReady, setConfigReady] = useState(false);
   const alertButtonRef = useRef<HTMLButtonElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const formStartedAtRef = useRef<number>(Date.now());
@@ -150,6 +154,7 @@ export function CheckoutForm() {
         setPaymentMethod((current) =>
           next.paymentMethods.includes(current) ? current : firstPayment,
         );
+        setConfigReady(true);
       })
       .catch(() => {
         /* sin configuración: se conservan los valores por defecto */
@@ -161,10 +166,21 @@ export function CheckoutForm() {
 
   useEffect(() => {
     const syncIntent = () => {
+      if (!configReady) {
+        const stored = getStoredTableIntent();
+        const mesa = stored?.mesa ?? null;
+        setTableIntentMesa((current) => (current === mesa ? current : mesa));
+        if (mesa) {
+          tableIntentAppliedRef.current = true;
+          setType("table");
+          setTableNumber(String(mesa));
+        }
+        return;
+      }
       const intent = getValidTableIntent(config.tableCount, config.deliveryOptions.table);
       const mesa = intent?.mesa ?? null;
       setTableIntentMesa((current) => (current === mesa ? current : mesa));
-      if (mesa && !tableIntentAppliedRef.current) {
+      if (mesa) {
         tableIntentAppliedRef.current = true;
         setType("table");
         setTableNumber(String(mesa));
@@ -182,7 +198,7 @@ export function CheckoutForm() {
     syncIntent();
     window.addEventListener("rm-table-intent", syncIntent);
     return () => window.removeEventListener("rm-table-intent", syncIntent);
-  }, [config, type]);
+  }, [config, configReady, type]);
 
   useEffect(() => {
     try {
@@ -289,14 +305,18 @@ export function CheckoutForm() {
     };
   }, [ready, lines, applyInsufficientItems]);
 
-  const enabledTypeOptions = typeOptions.filter(
-    (option) =>
+  const hasTableIntent = tableIntentMesa !== null;
+  const enabledTypeOptions = typeOptions.filter((option) => {
+    if (hasTableIntent) return option.value === "table";
+    return (
       config.deliveryOptions[option.value] &&
-      (option.value !== "table" || (config.tableCount > 0 && tableIntentMesa !== null)),
-  );
-  const visibleTypeOptions = config.showOrderTypeOptions
-    ? enabledTypeOptions
-    : enabledTypeOptions.slice(0, 1);
+      (option.value !== "table" || (config.tableCount > 0 && tableIntentMesa !== null))
+    );
+  });
+  const visibleTypeOptions =
+    config.showOrderTypeOptions || hasTableIntent
+      ? enabledTypeOptions
+      : enabledTypeOptions.slice(0, 1);
   const visiblePaymentOptions = paymentOptions.filter((option) =>
     config.paymentMethods.includes(option.value),
   );
@@ -474,9 +494,6 @@ export function CheckoutForm() {
       setStockAlert(null);
       idempotencyKeyRef.current = "";
       formStartedAtRef.current = Date.now();
-      clearTableIntent();
-      setTableIntentMesa(null);
-      tableIntentAppliedRef.current = false;
       clear();
       router.push(`/order/${order.id}`);
     } catch {
@@ -578,35 +595,58 @@ export function CheckoutForm() {
         <section className="surface-card p-5">
           <h2 className="inline-flex items-center gap-2 font-display text-xl font-bold text-ink">
             <MapPin size={18} className="text-brand" aria-hidden />
-            {config.showOrderTypeOptions
-              ? "¿Cómo quieres recibirlo?"
-              : visibleTypeOptions[0]?.label ?? "Tipo de pedido"}
+            {hasTableIntent
+              ? "Pedido en mesa"
+              : config.showOrderTypeOptions
+                ? "¿Cómo quieres recibirlo?"
+                : visibleTypeOptions[0]?.label ?? "Tipo de pedido"}
           </h2>
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            {visibleTypeOptions.map((option) => {
-              const Icon = option.icon;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  onClick={() => setType(option.value)}
-                  className={`rounded-2xl border p-4 text-left transition ${
-                    type === option.value
-                      ? "border-brand bg-brand-50 ring-2 ring-brand-100"
-                      : "border-line hover:border-brand-300"
-                  }`}
-                >
-                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-100 text-brand-strong">
-                    <Icon size={20} aria-hidden />
-                  </span>
-                  <span className="mt-2 block text-sm font-semibold text-ink">
-                    {option.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          {type === "table" ? (
+          {hasTableIntent ? (
+            <div className="mt-4 rounded-2xl border border-brand-200 bg-gradient-to-r from-brand-50 to-white p-4 ring-1 ring-brand-100">
+              <div className="flex items-center gap-4">
+                <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-brand text-white shadow-lg shadow-brand/20">
+                  <UtensilsCrossed size={28} aria-hidden />
+                </span>
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-strong">
+                    Mesa asignada por QR
+                  </p>
+                  <p className="font-display text-3xl font-bold text-ink">
+                    Mesa {tableIntentMesa}
+                  </p>
+                  <p className="text-sm text-ink-muted">
+                    Este pedido se enviará directo a esta mesa.
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              {visibleTypeOptions.map((option) => {
+                const Icon = option.icon;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => setType(option.value)}
+                    className={`rounded-2xl border p-4 text-left transition ${
+                      type === option.value
+                        ? "border-brand bg-brand-50 ring-2 ring-brand-100"
+                        : "border-line hover:border-brand-300"
+                    }`}
+                  >
+                    <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-100 text-brand-strong">
+                      <Icon size={20} aria-hidden />
+                    </span>
+                    <span className="mt-2 block text-sm font-semibold text-ink">
+                      {option.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {type === "table" && !hasTableIntent ? (
             <label className="mt-4 block max-w-xs text-sm">
               <span className="mb-1.5 block font-medium text-ink-soft">
                 Número de mesa

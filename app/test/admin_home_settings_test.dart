@@ -102,7 +102,7 @@ void main() {
     expect((row.children.first as Text).style?.fontWeight, FontWeight.w800);
   });
 
-  testWidgets('Ver página web apunta a la apariencia en Configuración', (
+  testWidgets('Ver página web muestra el enlace directo del restaurante', (
     tester,
   ) async {
     final repository = await loadRepository();
@@ -113,27 +113,19 @@ void main() {
       const DashboardScreen(onNavigate: _noopNavigate),
     );
 
-    expect(repository.publicWebUrl, isEmpty);
-    expect(find.text('Cambiar apariencia en Configuración'), findsWidgets);
-    await tester.tap(find.text('Ver página web'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Página web del restaurante'), findsOneWidget);
     expect(
-      find.text(
-        'El enlace público estará disponible cuando termine la configuración de hosting. '
-        'Cambiar apariencia en Configuración.',
-      ),
-      findsOneWidget,
+      repository.publicWebUrl,
+      'https://restaurante-mania.netlify.app/menu',
     );
-    await tester.tap(find.text('Entendido'));
-    await tester.pumpAndSettle();
-    expect(find.text('Página web del restaurante'), findsNothing);
+    expect(find.text('Cambiar apariencia en Configuración'), findsWidgets);
   });
 
   test('el enlace público usa /menu y el prefijo del tenant', () async {
     final mania = await loadRepository();
-    expect(mania.publicWebUrl, isEmpty);
+    expect(
+      mania.publicWebUrl,
+      'https://restaurante-mania.netlify.app/menu',
+    );
     await mania.updateServerUrl('https://qa.example.com//');
     expect(mania.publicWebUrl, 'https://qa.example.com/menu');
 

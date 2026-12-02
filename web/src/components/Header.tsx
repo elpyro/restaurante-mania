@@ -18,6 +18,7 @@ import { whatsappUrl } from "@/lib/site";
 import { useCart } from "./CartProvider";
 import { getClientTenantId, tenantStorageKey } from "@/lib/client-tenant";
 import { withTenant } from "@/lib/tenants";
+import { appendTableIntent, useTableIntentMesa } from "./TableIntentCapture";
 
 const links = [
   { href: "/", label: "Inicio", icon: House },
@@ -39,6 +40,7 @@ export function Header({
   const [open, setOpen] = useState(false);
   const [tenantId, setTenantId] = useState(serverTenantId);
   const [clientPathname, setClientPathname] = useState<string | null>(null);
+  const tableMesa = useTableIntentMesa();
   const logoUrl = config.appearance.logoUrl;
   const waUrl = whatsappUrl(undefined, config.whatsapp, config.name);
 
@@ -111,7 +113,7 @@ export function Header({
               return (
                 <Link
                   key={link.href}
-                  href={withTenant(link.href, tenantId)}
+                  href={appendTableIntent(withTenant(link.href, tenantId), tableMesa)}
                   aria-current={active ? "page" : undefined}
                   className={`inline-flex items-center gap-2 rounded-full px-3.5 py-2 transition ${
                     active
@@ -148,7 +150,7 @@ export function Header({
               WhatsApp
             </a>
             <Link
-              href={withTenant("/cart", tenantId)}
+              href={appendTableIntent(withTenant("/cart", tenantId), tableMesa)}
               className="relative grid h-10 w-10 place-items-center rounded-full border border-line bg-surface-raised text-ink transition hover:border-brand-300 md:hidden"
               aria-label={`Carrito, ${ready ? count : 0} productos`}
             >

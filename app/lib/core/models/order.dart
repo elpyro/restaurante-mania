@@ -239,6 +239,7 @@ class Order {
     this.paidAt,
     this.paidBy,
     this.paidByName,
+    this.paymentGroupId,
     this.auditLog = const [],
   });
 
@@ -277,6 +278,10 @@ class Order {
   final DateTime? paidAt;
   final String? paidBy;
   final String? paidByName;
+
+  /// Identifica cobros agrupados (varios pedidos de la misma mesa pagados
+  /// juntos). Null en pedidos cobrados individualmente o históricos.
+  final String? paymentGroupId;
 
   final List<OrderAuditEntry> auditLog;
 
@@ -325,6 +330,8 @@ class Order {
     DateTime? paidAt,
     String? paidBy,
     String? paidByName,
+    String? paymentGroupId,
+    bool clearPaymentGroupId = false,
     List<OrderAuditEntry>? auditLog,
   }) {
     return Order(
@@ -356,6 +363,8 @@ class Order {
       paidAt: paidAt ?? this.paidAt,
       paidBy: paidBy ?? this.paidBy,
       paidByName: paidByName ?? this.paidByName,
+      paymentGroupId:
+          clearPaymentGroupId ? null : (paymentGroupId ?? this.paymentGroupId),
       auditLog: auditLog ?? this.auditLog,
     );
   }
@@ -389,6 +398,7 @@ class Order {
         'paidAt': paidAt?.toIso8601String(),
         'paidBy': paidBy,
         'paidByName': paidByName,
+        'paymentGroupId': paymentGroupId,
         'auditLog': auditLog.map((e) => e.toJson()).toList(),
       };
 
@@ -429,6 +439,7 @@ class Order {
         paidAt: DateTime.tryParse(json['paidAt'] as String? ?? ''),
         paidBy: json['paidBy'] as String?,
         paidByName: json['paidByName'] as String?,
+        paymentGroupId: json['paymentGroupId'] as String?,
         auditLog: (json['auditLog'] as List<dynamic>? ?? const [])
             .whereType<Map<String, dynamic>>()
             .map(OrderAuditEntry.fromJson)

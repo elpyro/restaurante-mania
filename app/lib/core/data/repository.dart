@@ -294,9 +294,15 @@ class RestaurantRepository extends ChangeNotifier {
 
   /// Base de la web pÃºblica para el enlace Â«Ver pÃ¡gina webÂ».
   /// `--dart-define=WEB_PUBLIC_URL=https://mi-dominio.com`.
-  static const publicWebBaseUrl = String.fromEnvironment(
+  static const _publicWebBaseUrlFromEnv = String.fromEnvironment(
     'WEB_PUBLIC_URL',
     defaultValue: '',
+  );
+  static const defaultPublicWebBaseUrl =
+      'https://restaurante-mania.netlify.app';
+  static const publicWebBaseUrl = String.fromEnvironment(
+    'WEB_PUBLIC_URL',
+    defaultValue: defaultPublicWebBaseUrl,
   );
 
   /// En producciÃ³n la APK habla directamente con Firestore REST con el idToken
@@ -313,10 +319,9 @@ class RestaurantRepository extends ChangeNotifier {
   /// Enlace pÃºblico del catÃ¡logo del restaurante activo. VacÃ­o mientras no se
   /// configure el hosting (`WEB_PUBLIC_URL` / URL del servidor en QA).
   String get publicWebUrl {
-    final configured = publicWebBaseUrl.isNotEmpty
-        ? publicWebBaseUrl
-        : _serverUrl;
-    if (configured.trim().isEmpty) return '';
+    final configured = _publicWebBaseUrlFromEnv.isNotEmpty
+        ? _publicWebBaseUrlFromEnv
+        : (_serverUrl.trim().isNotEmpty ? _serverUrl : defaultPublicWebBaseUrl);
     final base = configured.trim().replaceAll(RegExp(r'/+$'), '');
     if (tenantId == defaultTenantId) return '$base/menu';
     return '$base/menu/restaurante-${Uri.encodeComponent(tenantId)}';
@@ -4667,11 +4672,14 @@ class RestaurantRepository extends ChangeNotifier {
   Future<void> markOrderPaid(
     String orderId, {
     List<OrderPayment>? payments,
+    String? paymentGroupId,
+    DateTime? paidAt,
   }) async {
     final index = _orders.indexWhere((order) => order.id == orderId);
     if (index < 0) return;
     final order = _orders[index];
     final now = DateTime.now();
+    final effectivePaidAt = paidAt ?? now;
     var audit = [...order.auditLog];
     var inventoryDeducted = order.inventoryDeducted;
     final resolvedStatus = order.status == OrderStatus.cancelled
@@ -4735,9 +4743,10 @@ class RestaurantRepository extends ChangeNotifier {
       inventoryDeducted: inventoryDeducted,
       updatedBy: _currentUser?.id,
       updatedByName: _currentUser?.name,
-      paidAt: now,
+      paidAt: effectivePaidAt,
       paidBy: _currentUser?.id,
       paidByName: _currentUser?.name ?? 'Sistema',
+      paymentGroupId: paymentGroupId,
       auditLog: audit,
     );
     if (order.tableNumber != null) {
@@ -5178,6 +5187,10 @@ class RestaurantRepository extends ChangeNotifier {
         .toList();
     if (group.isEmpty) return;
     final total = group.fold<double>(0, (s, o) => s + o.total);
+    final paidAt = DateTime.now();
+    final paymentGroupId = group.length > 1
+        ? 'pg-$tableNumber-${paidAt.microsecondsSinceEpoch}'
+        : null;
     for (final order in group) {
       List<OrderPayment>? orderPayments;
       if (payments != null && payments.isNotEmpty && total > 0) {
@@ -5192,7 +5205,12 @@ class RestaurantRepository extends ChangeNotifier {
             )
             .toList();
       }
-      await markOrderPaid(order.id, payments: orderPayments);
+      await markOrderPaid(
+        order.id,
+        payments: orderPayments,
+        paymentGroupId: paymentGroupId,
+        paidAt: paidAt,
+      );
     }
   }
 

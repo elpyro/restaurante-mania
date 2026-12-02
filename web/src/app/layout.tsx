@@ -1,10 +1,12 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import { Fraunces, Manrope } from "next/font/google";
 import "./globals.css";
 import { CartProvider } from "@/components/CartProvider";
 import { FloatingCartBar } from "@/components/FloatingCartBar";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
+import { TableIntentCapture } from "@/components/TableIntentCapture";
 import { VisitTracker } from "@/components/VisitTracker";
 import {
   getRestaurantConfig,
@@ -192,6 +194,9 @@ export default async function RootLayout({
           children
         ) : (
           <CartProvider>
+            <Suspense fallback={null}>
+              <TableIntentCapture />
+            </Suspense>
             <VisitTracker />
             <Header config={config} tenantId={tenantId} />
             <main className="min-h-[70vh] pb-28 md:pb-24">{children}</main>
