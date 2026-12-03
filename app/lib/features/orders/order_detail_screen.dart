@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -29,6 +32,83 @@ Future<void> _printOrderReceipt(
       SnackBar(content: Text('No se pudo imprimir el recibo: $error')),
     );
   }
+}
+
+void _showOrderItemImagePreview(
+  BuildContext context, {
+  required String imageUrl,
+  required String title,
+  required String emoji,
+}) {
+  final url = imageUrl.trim();
+  if (url.isEmpty) return;
+  final isNetwork = url.startsWith('http://') || url.startsWith('https://');
+  showDialog<void>(
+    context: context,
+    barrierColor: Colors.black87,
+    builder: (dialogContext) {
+      Widget content;
+      if (isNetwork) {
+        content = CachedNetworkImage(
+          imageUrl: url,
+          fit: BoxFit.contain,
+          placeholder: (_, __) => const Center(
+            child: CircularProgressIndicator(color: Colors.white),
+          ),
+          errorWidget: (_, __, ___) => Center(
+            child: Text(emoji, style: const TextStyle(fontSize: 72)),
+          ),
+        );
+      } else {
+        content = Image.file(
+          File(url),
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => Center(
+            child: Text(emoji, style: const TextStyle(fontSize: 72)),
+          ),
+        );
+      }
+      return Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(16),
+        child: Stack(
+          alignment: Alignment.topRight,
+          children: [
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: InteractiveViewer(
+                      minScale: 1,
+                      maxScale: 4,
+                      child: content,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            IconButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              icon: const Icon(Icons.close_rounded, color: Colors.white),
+              tooltip: 'Cerrar',
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 class OrderDetailScreen extends StatelessWidget {
@@ -363,11 +443,19 @@ class OrderDetailScreen extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(vertical: 7),
                         child: Row(
                           children: [
-                            MenuItemImage(
-                              imageUrl: item.imageUrl,
-                              emoji: item.emoji,
-                              size: 36,
-                              borderRadius: 10,
+                            GestureDetector(
+                              onTap: () => _showOrderItemImagePreview(
+                                context,
+                                imageUrl: item.imageUrl,
+                                title: item.name,
+                                emoji: item.emoji,
+                              ),
+                              child: MenuItemImage(
+                                imageUrl: item.imageUrl,
+                                emoji: item.emoji,
+                                size: 36,
+                                borderRadius: 10,
+                              ),
                             ),
                             const SizedBox(width: 10),
                             Expanded(

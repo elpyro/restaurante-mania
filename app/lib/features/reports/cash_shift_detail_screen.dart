@@ -120,7 +120,11 @@ class CashShiftDetailScreen extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Row(
                         children: [
-                          Expanded(child: Text(entry.key.label)),
+                          Expanded(
+                            child: Text(
+                              repository.settings.paymentLabel(entry.key.name),
+                            ),
+                          ),
                           Text(
                             formatCop(entry.value),
                             style: const TextStyle(fontWeight: FontWeight.w700),

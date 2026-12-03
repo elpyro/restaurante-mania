@@ -156,7 +156,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ),
               ...totals.entries.map(
                 (entry) => _SummaryRow(
-                  label: entry.key.label,
+                  label: repository.settings.paymentLabel(entry.key.name),
                   value: formatCop(entry.value),
                 ),
               ),
@@ -473,7 +473,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         SizedBox(
                           width: 88,
                           child: Text(
-                            entry.key.label,
+                            repository.settings.paymentLabel(entry.key.name),
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
