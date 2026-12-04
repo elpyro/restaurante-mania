@@ -67,6 +67,12 @@ class RestaurantSettings {
       'delivery': true,
       'table': true,
     },
+    this.customerPhoneVisibility = const {
+      'cashier': true,
+      'cook': false,
+      'waiter': true,
+      'ticket': true,
+    },
     this.paymentMethods = const ['cash', 'card', 'nequi', 'daviplata'],
     this.paymentMethodLabels = const {},
     this.timeZone = defaultTimeZone,
@@ -92,6 +98,9 @@ class RestaurantSettings {
   /// Cantidad de mesas con las que opera el restaurante. `0` = sin mesas.
   final int tableCount;
   final Map<String, bool> deliveryOptions;
+  /// Visibilidad del teléfono del cliente por rol/vista.
+  /// Keys: cashier, cook, waiter, ticket
+  final Map<String, bool> customerPhoneVisibility;
   final List<String> paymentMethods;
   final Map<String, String> paymentMethodLabels;
   /// Identificador IANA (por ejemplo `America/Bogota` o `Europe/Madrid`).
@@ -706,6 +715,7 @@ class RestaurantSettings {
     bool? showOrderTypeOptions,
     int? tableCount,
     Map<String, bool>? deliveryOptions,
+    Map<String, bool>? customerPhoneVisibility,
     List<String>? paymentMethods,
     Map<String, String>? paymentMethodLabels,
     String? timeZone,
@@ -731,6 +741,8 @@ class RestaurantSettings {
           showOrderTypeOptions ?? this.showOrderTypeOptions,
       tableCount: tableCount ?? this.tableCount,
       deliveryOptions: deliveryOptions ?? this.deliveryOptions,
+      customerPhoneVisibility:
+          customerPhoneVisibility ?? this.customerPhoneVisibility,
       paymentMethods: paymentMethods ?? this.paymentMethods,
       paymentMethodLabels: paymentMethodLabels ?? this.paymentMethodLabels,
       timeZone: timeZone ?? this.timeZone,
@@ -764,6 +776,7 @@ class RestaurantSettings {
         'showOrderTypeOptions': showOrderTypeOptions,
         'tableCount': tableCount,
         'deliveryOptions': deliveryOptions,
+        'customerPhoneVisibility': customerPhoneVisibility,
         'paymentMethods': paymentMethods,
         'paymentMethodLabels': paymentMethodLabels,
         'timeZone': timeZone,
@@ -791,6 +804,7 @@ class RestaurantSettings {
         'showOrderTypeOptions': showOrderTypeOptions,
         'tableCount': tableCount,
         'deliveryOptions': deliveryOptions,
+        'customerPhoneVisibility': customerPhoneVisibility,
         'paymentMethods': paymentMethods,
         'paymentMethodLabels': paymentMethodLabels,
         'aiSearch': aiSearch,
@@ -813,6 +827,15 @@ class RestaurantSettings {
       for (final entry in defaults.deliveryOptions.entries) {
         delivery[entry.key] = rawDelivery[entry.key] is bool
             ? rawDelivery[entry.key] as bool
+            : entry.value;
+      }
+    }
+    final rawPhoneVis = json['customerPhoneVisibility'];
+    final phoneVis = <String, bool>{};
+    if (rawPhoneVis is Map) {
+      for (final entry in defaults.customerPhoneVisibility.entries) {
+        phoneVis[entry.key] = rawPhoneVis[entry.key] is bool
+            ? rawPhoneVis[entry.key] as bool
             : entry.value;
       }
     }
@@ -855,6 +878,8 @@ class RestaurantSettings {
       showOrderTypeOptions: json['showOrderTypeOptions'] as bool? ?? true,
       tableCount: cleanTableCount(json['tableCount']),
       deliveryOptions: delivery.isEmpty ? defaults.deliveryOptions : delivery,
+      customerPhoneVisibility:
+          phoneVis.isEmpty ? defaults.customerPhoneVisibility : phoneVis,
       paymentMethods: methods.isEmpty
           ? List<String>.from(defaults.paymentMethods)
           : methods,
@@ -887,6 +912,15 @@ class RestaurantSettings {
       for (final entry in current.deliveryOptions.entries) {
         delivery[entry.key] = rawDelivery[entry.key] is bool
             ? rawDelivery[entry.key] as bool
+            : entry.value;
+      }
+    }
+    final rawPhoneVis = json['customerPhoneVisibility'];
+    final phoneVis = <String, bool>{};
+    if (rawPhoneVis is Map) {
+      for (final entry in current.customerPhoneVisibility.entries) {
+        phoneVis[entry.key] = rawPhoneVis[entry.key] is bool
+            ? rawPhoneVis[entry.key] as bool
             : entry.value;
       }
     }
@@ -950,6 +984,7 @@ class RestaurantSettings {
           ? cleanTableCount(json['tableCount'])
           : null,
       deliveryOptions: delivery.isEmpty ? null : delivery,
+      customerPhoneVisibility: phoneVis.isEmpty ? null : phoneVis,
       paymentMethods: methods.isEmpty ? null : methods,
       paymentMethodLabels: labels,
       timeZone: timeZone,
@@ -983,6 +1018,8 @@ class RestaurantSettings {
           showOrderTypeOptions == other.showOrderTypeOptions &&
           tableCount == other.tableCount &&
           jsonEncode(deliveryOptions) == jsonEncode(other.deliveryOptions) &&
+          jsonEncode(customerPhoneVisibility) ==
+              jsonEncode(other.customerPhoneVisibility) &&
           jsonEncode(paymentMethods) == jsonEncode(other.paymentMethods) &&
           jsonEncode(paymentMethodLabels) ==
               jsonEncode(other.paymentMethodLabels) &&
@@ -1009,6 +1046,7 @@ class RestaurantSettings {
         showOrderTypeOptions,
         tableCount,
         jsonEncode(deliveryOptions),
+        jsonEncode(customerPhoneVisibility),
         jsonEncode(paymentMethods),
         jsonEncode(paymentMethodLabels),
         timeZone,

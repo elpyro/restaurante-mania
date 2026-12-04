@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireInternalAdmin } from "@/lib/internal-admin-auth";
 import { getBillingConfig, getTenantSubscription, setTenantSubscription } from "@/lib/billing-server";
-import { buildSubscriptionForAction, type BillingPeriod } from "@/lib/billing";
+import { buildSubscriptionForAction, type BillingPeriod, type PlanTier } from "@/lib/billing";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,11 +22,13 @@ export async function POST(request: Request) {
   const config = await getBillingConfig();
   const current = await getTenantSubscription(tenantId);
   const period = ["monthly", "quarterly", "annual"].includes(String(input.period)) ? (String(input.period) as BillingPeriod) : undefined;
+  const tier = ["basic", "premium"].includes(String(input.tier)) ? (String(input.tier) as PlanTier) : undefined;
   const next = buildSubscriptionForAction({
     action: action as any, current, config,
     trialDays: typeof input.trialDays === "number" ? input.trialDays : undefined,
     trialEndsAt: typeof input.trialEndsAt === "string" ? input.trialEndsAt : null,
     period,
+    tier,
     activeUntil: typeof input.activeUntil === "string" ? input.activeUntil : null,
     startAt: typeof input.startAt === "string" ? input.startAt : null,
     reason: typeof input.reason === "string" ? input.reason : null,

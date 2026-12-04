@@ -68,7 +68,23 @@ class FunctionsClient {
       request.add(utf8.encode(jsonEncode({'data': data})));
       final response = await request.close();
       final body = await utf8.decoder.bind(response).join();
-      if (response.statusCode < 200 || response.statusCode >= 300) return null;
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        // Propaga permiso denegado para que la UI pueda cerrar sesión.
+        try {
+          final decoded = jsonDecode(body);
+          if (decoded is Map && decoded['error'] is Map) {
+            final err = Map<String, dynamic>.from(decoded['error'] as Map);
+            final status = (err['status'] ?? '').toString();
+            if (status == 'PERMISSION_DENIED' || status == 'UNAUTHENTICATED') {
+              return {
+                '__error__': status.toLowerCase(),
+                '__message__': (err['message'] ?? '').toString(),
+              };
+            }
+          }
+        } catch (_) {}
+        return null;
+      }
       final decoded = jsonDecode(body);
       if (decoded is! Map || decoded['data'] is! Map) return null;
       return Map<String, dynamic>.from(decoded['data'] as Map);

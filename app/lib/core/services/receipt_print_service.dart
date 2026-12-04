@@ -13,10 +13,15 @@ import '../utils/formatters.dart';
 /// probarla sin un dispositivo; `printReceipt` es la única parte que abre el
 /// diálogo de impresión del sistema.
 class ReceiptPrintService {
-  const ReceiptPrintService({required this.order, required this.settings});
+  const ReceiptPrintService({
+    required this.order,
+    required this.settings,
+    this.showCustomerPhone = true,
+  });
 
   final Order order;
   final RestaurantSettings settings;
+  final bool showCustomerPhone;
 
   static pw.TextStyle get _small =>
       const pw.TextStyle(fontSize: 8, color: PdfColors.grey700);
@@ -87,7 +92,7 @@ class ReceiptPrintService {
           if (order.tableNumber != null)
             _row('Mesa', '${order.tableNumber}'),
           _row('Cliente', order.customerName),
-          if (order.customerPhone.trim().isNotEmpty)
+          if (showCustomerPhone && order.customerPhone.trim().isNotEmpty)
             _row('Teléfono', order.customerPhone),
           if (order.deliveryAddress.trim().isNotEmpty)
             _row('Dirección', order.deliveryAddress),

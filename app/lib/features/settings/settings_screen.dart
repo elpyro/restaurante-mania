@@ -33,6 +33,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late bool _isOpen;
   late bool _showOrderTypeOptions;
   late Map<String, bool> _deliveryOptions;
+  late Map<String, bool> _phoneVisibility;
   late List<String> _paymentMethods;
   String? _error;
 
@@ -65,6 +66,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _isOpen = settings.isOpen;
     _showOrderTypeOptions = settings.showOrderTypeOptions;
     _deliveryOptions = Map<String, bool>.from(settings.deliveryOptions);
+    _phoneVisibility = Map<String, bool>.from(settings.customerPhoneVisibility);
     _paymentMethods = List<String>.from(settings.paymentMethods);
   }
 
@@ -165,6 +167,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       showOrderTypeOptions: _showOrderTypeOptions,
       tableCount: parsedTableCount,
       deliveryOptions: Map<String, bool>.from(_deliveryOptions),
+      customerPhoneVisibility: Map<String, bool>.from(_phoneVisibility),
       paymentMethods: List<String>.from(_paymentMethods),
       paymentMethodLabels: labels,
       aiDescription: cleanAiText(_aiDescription.text),
@@ -406,6 +409,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: 'Pedido desde la mesa del restaurante.',
                 onChanged: (value) =>
                     setState(() => _deliveryOptions['table'] = value),
+              ),
+              const SizedBox(height: 14),
+              const Divider(height: 1),
+              const SizedBox(height: 12),
+              const Text(
+                'Mostrar teléfono del cliente',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.ink),
+              ),
+              const SizedBox(height: 4),
+              const HelpHint(
+                'Controla quién puede ver el número del cliente y usar "Enviar WhatsApp". '
+                'Aplica en cualquier vista del teléfono del cliente.',
+              ),
+              const SizedBox(height: 8),
+              _switchCard(
+                value: _phoneVisibility['cashier'] ?? true,
+                title: 'Cajeros',
+                subtitle: 'Permite ver teléfono/WhatsApp a cajeros.',
+                onChanged: (value) => setState(() => _phoneVisibility['cashier'] = value),
+              ),
+              const SizedBox(height: 8),
+              _switchCard(
+                value: _phoneVisibility['cook'] ?? false,
+                title: 'Cocineros',
+                subtitle: 'Permite ver teléfono/WhatsApp a cocineros.',
+                onChanged: (value) => setState(() => _phoneVisibility['cook'] = value),
+              ),
+              const SizedBox(height: 8),
+              _switchCard(
+                value: _phoneVisibility['waiter'] ?? true,
+                title: 'Meseros',
+                subtitle: 'Permite ver teléfono/WhatsApp a meseros.',
+                onChanged: (value) => setState(() => _phoneVisibility['waiter'] = value),
+              ),
+              const SizedBox(height: 8),
+              _switchCard(
+                value: _phoneVisibility['ticket'] ?? true,
+                title: 'Tickets',
+                subtitle: 'Permite incluir/usar teléfono en tickets.',
+                onChanged: (value) => setState(() => _phoneVisibility['ticket'] = value),
               ),
               const SizedBox(height: 12),
               FilledButton.icon(

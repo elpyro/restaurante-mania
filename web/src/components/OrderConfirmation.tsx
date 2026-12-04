@@ -76,7 +76,10 @@ export function OrderConfirmation({ id, whatsapp, restaurantName, googlePlaceUrl
         });
         if (!response.ok) return;
         const payload = (await response.json()) as { order?: Order };
-        if (!cancelled && payload.order) setOrder(payload.order);
+        if (!cancelled && payload.order) {
+          // La vista pública omite datos personales; conservamos los ya conocidos.
+          setOrder((prev) => ({ ...(prev ?? {}), ...payload.order } as Order));
+        }
       } catch {
         // Mantener el último estado conocido si falla el polling.
       } finally {

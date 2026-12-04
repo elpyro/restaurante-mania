@@ -357,6 +357,7 @@ class RestaurantRepository extends ChangeNotifier {
   bool _subscriptionBlocked = false;
   String _subscriptionBlockMessage = '';
   DateTime? _subscriptionCheckedAt;
+  String _subscriptionTier = 'premium'; // basic | premium (legacy default premium)
   bool _forceUpdateRequired = false;
   bool _optionalUpdateAvailable = false;
   String _updateMessage = '';
@@ -1950,6 +1951,42 @@ class RestaurantRepository extends ChangeNotifier {
     await _authService.logout();
   }
 
+  /// Cierra sesión local si el usuario ya no tiene acceso al tenant.
+  Future<void> validateCurrentUserAccess() async {
+    if (!_webSyncEnabled || !isOnline || _currentUser == null) return;
+    if (!_authService.hasApiKey) return;
+    try {
+      final result = await _functionsClient.call('getMyTenantProfile', {
+        'tenantId': tenantId,
+      });
+      if (result == null) return; // error de red/transporte
+      final err = result['__error__']?.toString();
+      if (err == 'permission_denied' || err == 'unauthenticated') {
+        debugPrint('Sesión cerrada: usuario sin acceso al tenant.');
+        await logout();
+        return;
+      }
+      final uid = (result['uid'] ?? result['id'])?.toString().trim() ?? '';
+      final emailRes = (result['email'] ?? '').toString().trim();
+      if (uid.isEmpty && emailRes.isEmpty) {
+        debugPrint('Sesión cerrada: usuario sin acceso al tenant.');
+        await logout();
+      }
+    } catch (_) {
+      // No bloquear por errores transitorios.
+    }
+  }
+
+  Future<void> sendPasswordSetupEmail(String email) async {
+    if (!_webSyncEnabled || !_authService.hasApiKey) {
+      throw StateError('Firebase no está configurado para enviar correos.');
+    }
+    if (!isOnline) {
+      throw StateError('Sin conexión. Conéctate para enviar el correo de contraseña.');
+    }
+    await _authService.sendPasswordReset(email.trim().toLowerCase());
+  }
+
   Future<AppUser> addUser({
     required String name,
     required String email,
@@ -1982,9 +2019,15 @@ class RestaurantRepository extends ChangeNotifier {
     if (_webSyncEnabled && isOnline && _authService.hasApiKey) {
       final created = await _createTenantUserThroughFunctions(user);
       if (created == null) {
+        // La callable pudo crear la cuenta pero la respuesta no llegó (timeout/red).
+        final recovered = await _recoverCreatedUserByEmail(trimmedEmail, localId);
+        if (recovered != null) {
+          debugPrint('[users] Alta recuperada tras respuesta nula de createTenantUser: $trimmedEmail');
+          return recovered;
+        }
         await _enqueueUserCreate(user);
         throw StateError(
-          'No se pudo crear la cuenta Firebase. Se reintentará al reconectar.',
+          'No se pudo confirmar la creación de la cuenta Firebase. Se reintentará al reconectar.',
         );
       }
       user = await _replaceLocalUserId(localId, created);
@@ -2015,6 +2058,39 @@ class RestaurantRepository extends ChangeNotifier {
       email: result['email']?.toString() ?? user.email,
       role: parseUserRole(result['role']?.toString()) ?? user.role,
     );
+  }
+
+  Future<AppUser?> _recoverCreatedUserByEmail(String email, String localId) async {
+    try {
+      final response = await _request('GET', '/api/users');
+      if (!response.ok) return null;
+      final raw = response.json;
+      final rawList = response.jsonList;
+      final List<dynamic> list = rawList ??
+          (raw != null && raw['users'] is List
+              ? raw['users'] as List<dynamic>
+              : raw != null && raw['data'] is List
+                  ? raw['data'] as List<dynamic>
+                  : const <dynamic>[]);
+      for (final item in list) {
+        if (item is! Map) continue;
+        final map = Map<String, dynamic>.from(item);
+        final itemEmail = (map['email'] ?? '').toString().trim().toLowerCase();
+        if (itemEmail != email.toLowerCase()) continue;
+        final uid = (map['uid'] ?? map['id'])?.toString().trim() ?? '';
+        if (uid.isEmpty || uid == localId) continue;
+        final recovered = AppUser(
+          id: uid,
+          name: (map['name'] ?? '').toString().trim().isEmpty
+              ? email
+              : (map['name'] ?? '').toString(),
+          email: itemEmail,
+          role: parseUserRole(map['role']?.toString()) ?? UserRole.cashier,
+        );
+        return _replaceLocalUserId(localId, recovered);
+      }
+    } catch (_) {}
+    return null;
   }
 
   Future<AppUser> _replaceLocalUserId(String localId, AppUser created) async {
@@ -2260,10 +2336,29 @@ class RestaurantRepository extends ChangeNotifier {
             _currentUser = fresh;
             await _prefs.setString(_kSession, jsonEncode(fresh.toJson()));
           }
+        } else {
+          debugPrint('Sesión cerrada: usuario sin acceso al tenant.');
+          await logout();
+          return changed;
         }
       }
       await _persistUsers();
       notifyListeners();
+    } else {
+      // Sin cambios en lista, igual validar que el usuario actual siga existiendo.
+      final current = _currentUser;
+      if (current != null) {
+        final stillExists = _users.any(
+          (user) =>
+              user.id == current.id ||
+              (current.email.isNotEmpty &&
+                  user.email.toLowerCase() == current.email.toLowerCase()),
+        );
+        if (!stillExists) {
+          debugPrint('Sesión cerrada: usuario sin acceso al tenant.');
+          await logout();
+        }
+      }
     }
     return changed;
   }
@@ -2283,6 +2378,8 @@ class RestaurantRepository extends ChangeNotifier {
   String get subscriptionBlockMessage => _subscriptionBlockMessage;
   Map<String, dynamic>? get tenantSubscriptionRaw => _tenantSubscriptionRaw;
   DateTime? get subscriptionCheckedAt => _subscriptionCheckedAt;
+  String get subscriptionTier => _subscriptionTier;
+  bool get hasInventoryFeature => _subscriptionTier != 'basic';
   bool get forceUpdateRequired => _forceUpdateRequired;
   bool get optionalUpdateAvailable => _optionalUpdateAvailable && !_forceUpdateRequired && _latestBuildNumber > _dismissedUpdateBuild;
   String get updateMessage => _updateMessage;
@@ -2312,6 +2409,7 @@ class RestaurantRepository extends ChangeNotifier {
   /// Recarga todo desde la web: pedidos, clientes, visitas, inventario,
   /// estados del menú y turnos de caja. La usa el gesto de «actualizar».
   Future<void> refreshAll() async {
+    await validateCurrentUserAccess();
     await syncPendingOrders();
     await _flushPendingOrderUpdates();
     await _flushPendingTableUpdates();
@@ -2372,6 +2470,7 @@ class RestaurantRepository extends ChangeNotifier {
         final subMap = sub is Map ? Map<String,dynamic>.from(sub) : <String,dynamic>{};
         DateTime? p(v){ if(v is String && v.isNotEmpty) return DateTime.tryParse(v); return null; }
         final status = (subMap['status'] ?? '').toString();
+        final tier = (subMap['tier'] ?? 'premium').toString().trim().toLowerCase();
         final now = DateTime.now();
         bool blocked = false;
         String msg = 'Tu membresía ha vencido/bloqueada. Actívala para seguir disfrutando del servicio.';
@@ -2383,6 +2482,7 @@ class RestaurantRepository extends ChangeNotifier {
         _subscriptionBlocked = blocked;
         _subscriptionBlockMessage = blocked ? msg : '';
         _subscriptionCheckedAt = DateTime.now();
+        _subscriptionTier = tier == 'basic' ? 'basic' : 'premium';
         notifyListeners();
       } finally {
         client.close(force: true);
@@ -2495,6 +2595,7 @@ class RestaurantRepository extends ChangeNotifier {
       // descontar por el bug anterior, antes de publicarlos.
       for (final order in List<Order>.from(pendingSyncOrders)) {
         if (order.source == 'app' &&
+            _isDeductibleStatus(order.status) &&
             !order.inventoryDeducted &&
             consumptionForOrder(order).isNotEmpty &&
             !_hasInventoryDiscountAudit(order)) {
@@ -2520,8 +2621,8 @@ class RestaurantRepository extends ChangeNotifier {
               order.paymentStatus != PaymentStatus.pending;
           final payload = order.toJson();
           payload['source'] = 'app';
-          // La APK ya descontó el inventario en `pending`: Firestore debe nacer
-          // con el flag en true para que el PATCH posterior no vuelva a descontar.
+          // Inventario: solo se descuenta al pasar a estado descontable (nunca en
+          // pending). Enviamos el flag real para no forzar descuentos.
           payload['inventoryDeducted'] = order.inventoryDeducted;
           payload['status'] = OrderStatus.pending.name;
           payload['paymentStatus'] = PaymentStatus.pending.name;
@@ -3000,6 +3101,7 @@ class RestaurantRepository extends ChangeNotifier {
       }
       for (final order in List<Order>.from(_orders)) {
         if (order.source == 'app' &&
+            _isDeductibleStatus(order.status) &&
             !order.inventoryDeducted &&
             consumptionForOrder(order).isNotEmpty &&
             !_hasInventoryDiscountAudit(order)) {
@@ -3795,6 +3897,7 @@ class RestaurantRepository extends ChangeNotifier {
   /// faltan datos de inventario. Es la única fuente de verdad para decidir si
   /// un plato está agotado por ingredientes (etiqueta y estado)
   int? _preparableServings(MenuItem item) {
+    if (!hasInventoryFeature) return null; // Plan Básico: sin límite por inventario.
     if (item.recipe.isEmpty) return null;
     int? max;
     for (final line in item.recipe) {
@@ -3814,6 +3917,7 @@ class RestaurantRepository extends ChangeNotifier {
   /// `reason: 'ingredients'` para que Firestore termine con el mismo estado;
   /// un toggle manual pendiente nunca se sobrescribe aquí.
   int _recomputeMenuStatuses() {
+    if (!hasInventoryFeature) return 0; // Plan Básico: disponibilidad no depende de stock.
     var changes = 0;
     var queued = 0;
     for (var index = 0; index < _items.length; index++) {
@@ -4082,6 +4186,10 @@ class RestaurantRepository extends ChangeNotifier {
   int availableAdditionalServings(String menuItemId, List<CartLine> cart) {
     final menuItem = menuItemById(menuItemId);
     if (menuItem == null) return 0;
+    if (!hasInventoryFeature) {
+      // Plan Básico: sin límite por inventario; solo respeta bloqueo manual.
+      return menuItem.manualUnavailable ? 0 : 99;
+    }
     if (!menuItem.isAvailable) return 0;
     if (menuItem.recipe.isEmpty) return 99;
 
@@ -4100,6 +4208,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   void _validateCartStock(List<CartLine> lines) {
+    if (!hasInventoryFeature) return; // Plan Básico: sin bloqueo por stock.
     final consumption = _consumptionForCart(lines);
     for (final entry in consumption.entries) {
       final ingredient = ingredientById(entry.key);
@@ -4120,6 +4229,7 @@ class RestaurantRepository extends ChangeNotifier {
       status != OrderStatus.pending && status != OrderStatus.cancelled;
 
   Future<bool> _deductInventory(Order order) async {
+    if (!hasInventoryFeature) return false; // Plan Básico: no descuenta inventario.
     final consumption = consumptionForOrder(order);
     if (consumption.isEmpty) return false;
     var changed = false;
@@ -4148,6 +4258,8 @@ class RestaurantRepository extends ChangeNotifier {
   /// si tienen consumo y no están marcados como descontados, y no hay auditoría
   /// de descuento previo, se descuenta una sola vez.
   Future<void> _repairMissingInventoryDiscount(Order order) async {
+    if (!hasInventoryFeature) return; // Plan Básico: sin inventario operativo.
+    if (!_isDeductibleStatus(order.status)) return; // Pendiente/cancelado no descuentan.
     if (order.inventoryDeducted) return;
     if (consumptionForOrder(order).isEmpty) return;
     if (_hasInventoryDiscountAudit(order)) return;
@@ -4173,6 +4285,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   Future<void> _restoreInventory(Order order) async {
+    if (!hasInventoryFeature) return; // Plan Básico: no repone inventario.
     final consumption = consumptionForOrder(order);
     if (consumption.isEmpty) return;
     for (final entry in consumption.entries) {
@@ -4545,40 +4658,9 @@ class RestaurantRepository extends ChangeNotifier {
     );
     _orders.insert(0, order);
 
-    // El pedido se toma en Pendiente desde la APK, así que ahí se consumen los
-    // ingredientes exactamente una vez (flag inventoryDeducted). Los pedidos de la
-    // web los descuenta la web cuando pasan a Confirmado.
+    // El inventario se descuenta solo cuando el pedido pasa a un estado
+    // descontable (confirmado/preparando/listo/entregado), nunca en Pendiente.
     var savedOrder = _orders[0];
-    if (order.source != 'web' && !order.inventoryDeducted) {
-      final consumption = consumptionForOrder(order);
-      final deducted = await _deductInventory(order);
-      if (deducted) {
-        savedOrder = savedOrder.copyWith(
-          inventoryDeducted: true,
-          auditLog: [
-            ...savedOrder.auditLog,
-            _audit(
-              'Inventario descontado',
-              detail: 'Descuento al registrar el pedido en Pendiente',
-            ),
-          ],
-        );
-        _orders[0] = savedOrder;
-      } else if (consumption.isNotEmpty) {
-        savedOrder = savedOrder.copyWith(
-          auditLog: [
-            ...savedOrder.auditLog,
-            _audit(
-              'Inventario no descontado',
-              detail:
-                  'El pedido tiene receta, pero no se pudo descontar el stock '
-                  '(ingrediente no encontrado o no disponible).',
-            ),
-          ],
-        );
-        _orders[0] = savedOrder;
-      }
-    }
     if (savedOrder.tableNumber != null) {
       await _setTableForOrder(savedOrder.tableNumber!, savedOrder.id);
     }
@@ -4830,6 +4912,21 @@ class RestaurantRepository extends ChangeNotifier {
   double tablePendingTotal(int tableNumber) {
     return payableTableOrders(tableNumber).fold(0, (sum, o) => sum + o.total);
   }
+
+  bool canViewCustomerPhone() {
+    final role = _currentUser?.role;
+    if (role == null || role == UserRole.admin) return true;
+    final key = switch (role) {
+      UserRole.cashier => 'cashier',
+      UserRole.cook => 'cook',
+      UserRole.waiter => 'waiter',
+      _ => null,
+    };
+    if (key == null) return true;
+    return _settings.customerPhoneVisibility[key] ?? true;
+  }
+
+  bool canShowPhoneOnTicket() => _settings.customerPhoneVisibility['ticket'] ?? true;
 
   bool canEditOrder(Order order) {
     return order.status == OrderStatus.pending ||

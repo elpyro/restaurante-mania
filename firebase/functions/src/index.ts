@@ -160,6 +160,18 @@ async function assertTenantBillingOperational(tenantId: string): Promise<void> {
   }
 }
 
+async function tenantHasInventoryFeature(tenantId: string): Promise<boolean> {
+  try {
+    const snap = await db.collection("tenants").doc(tenantId).get();
+    const sub = (snap.exists ? snap.data()?.subscription : undefined) as Record<string, unknown> | undefined;
+    if (!sub || typeof sub !== "object") return true; // legacy = premium
+    const tier = sub.tier;
+    return tier !== "basic";
+  } catch {
+    return true; // fail-open for legacy safety
+  }
+}
+
 // -----------------------------------------------------------------------------
 // Índice global `all_user/{email}`
 //
@@ -751,6 +763,8 @@ export const placeOrder = onCall(async (request: CallableRequest) => {
   }
 
   // Un ingrediente de la receta sin documento se considera agotado, no ilimitado.
+  // Plan Básico: sin inventario operativo (no valida ni bloquea por stock).
+  const inventoryEnabled = await tenantHasInventoryFeature(tenantId);
   const menuById = new Map(
     snapshots
       .filter((snapshot) => snapshot.exists)
@@ -760,7 +774,7 @@ export const placeOrder = onCall(async (request: CallableRequest) => {
       ]),
   );
   const consumption = consumptionForLines(lines, menuById);
-  if (consumption.size > 0) {
+  if (inventoryEnabled && consumption.size > 0) {
     const ingredientSnapshots = await db.getAll(
       ...[...consumption.keys()].map((id) =>
         tenantDoc(tenantId, "ingredients", id),
@@ -879,6 +893,11 @@ export const syncMenuStatusOnIngredientChange = onDocumentWritten(
   async (event) => {
     const tenantId = event.params.tenantId;
     const changedId = event.params.ingredientId;
+    const inventoryEnabled = await tenantHasInventoryFeature(tenantId);
+    if (!inventoryEnabled) {
+      logger.info("Inventario deshabilitado por plan; se omite sync de menú por stock", { tenantId, ingredientId: changedId });
+      return;
+    }
     const before = event.data?.before.data();
     const after = event.data?.after.data();
     const menuSnapshot = await tenantCollection(tenantId, "menuItems").get();
@@ -998,6 +1017,7 @@ export const updateOrderStatus = onCall(async (request: CallableRequest) => {
     throw new HttpsError("permission-denied", "Tu cuenta no tiene un rol asignado.");
   }
   await assertTenantBillingOperational(tenantId);
+  const inventoryEnabled = await tenantHasInventoryFeature(tenantId);
 
   const orderId = payload?.orderId;
   const target = payload?.status;
@@ -1045,15 +1065,17 @@ export const updateOrderStatus = onCall(async (request: CallableRequest) => {
 
     // Inventario: `pending` no descuenta. Al avanzar a cualquier estado superior
     // se descuenta una sola vez; al cancelar se repone. Todo dentro del tenant.
+    // Plan Básico: sin inventario operativo.
     const deducted = data.inventoryDeducted === true;
     const shouldDeduct =
+      inventoryEnabled &&
       !deducted &&
       (target === "confirmed" ||
         target === "preparing" ||
         target === "ready" ||
         target === "sent" ||
         target === "delivered");
-    if (shouldDeduct || (target === "cancelled" && deducted)) {
+    if (inventoryEnabled && (shouldDeduct || (target === "cancelled" && deducted))) {
       const menuIds = [
         ...new Set(
           items

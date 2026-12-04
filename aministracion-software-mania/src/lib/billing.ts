@@ -1,11 +1,14 @@
 export type BillingStatus = "trialing" | "active" | "grace" | "blocked" | "free";
 export type BillingPeriod = "monthly" | "quarterly" | "annual";
+export type PlanTier = "basic" | "premium";
 
 export interface BillingPlanConfig {
   label: string;
   months: number;
   price: number | null;
   active: boolean;
+  basicPrice: number | null;
+  premiumPrice: number | null;
 }
 
 export interface BillingConfig {
@@ -20,6 +23,7 @@ export interface BillingConfig {
 export interface TenantSubscription {
   status: BillingStatus;
   plan: BillingPeriod | "free" | null;
+  tier: PlanTier;
   trialEndsAt: string | null;
   activeUntil: string | null;
   graceEndsAt: string | null;
@@ -62,15 +66,25 @@ export const DEFAULT_BILLING_CONFIG: BillingConfig = {
   trialDaysDefault: 14,
   graceDaysDefault: 15,
   plans: {
-    monthly: { label: "Mensual", months: 1, price: null, active: true },
-    quarterly: { label: "Trimestral", months: 3, price: null, active: true },
-    annual: { label: "Anual", months: 12, price: null, active: true },
+    monthly: { label: "Mensual", months: 1, price: null, active: true, basicPrice: null, premiumPrice: null },
+    quarterly: { label: "Trimestral", months: 3, price: null, active: true, basicPrice: null, premiumPrice: null },
+    annual: { label: "Anual", months: 12, price: null, active: true, basicPrice: null, premiumPrice: null },
   },
 };
 
 export const BILLING_STATUS_LABELS: Record<BillingStatus, string> = {
   trialing: "Prueba", active: "Activa", grace: "Gracia", blocked: "Bloqueada", free: "Gratis",
 };
+
+export const PLAN_TIER_LABELS: Record<PlanTier, string> = { basic: "Básico", premium: "Premium" };
+
+export function normalizeTier(raw: unknown): PlanTier {
+  return raw === "basic" ? "basic" : "premium";
+}
+
+export function hasInventoryFeature(sub: Pick<TenantSubscription, "tier"> | null | undefined): boolean {
+  return normalizeTier(sub?.tier) === "premium";
+}
 
 export function addDays(date: Date, days: number): Date { const d = new Date(date); d.setDate(d.getDate() + days); return d; }
 export function addMonths(date: Date, months: number): Date {
@@ -82,7 +96,7 @@ export function parseIsoDate(value: unknown): Date | null {
 }
 
 export function legacyActiveSubscription(now = new Date()): TenantSubscription {
-  return { status: "active", plan: null, trialEndsAt: null, activeUntil: null, graceEndsAt: null, blockedAt: null, reason: null, note: "Grandfathered - tenant existente", price: null, currency: "COP", updatedAt: now.toISOString(), updatedBy: "system:migration" };
+  return { status: "active", plan: null, tier: "premium", trialEndsAt: null, activeUntil: null, graceEndsAt: null, blockedAt: null, reason: null, note: "Grandfathered - tenant existente", price: null, currency: "COP", updatedAt: now.toISOString(), updatedBy: "system:migration" };
 }
 
 export function normalizeSubscription(raw: unknown, now = new Date()): TenantSubscription {
@@ -96,7 +110,7 @@ export function normalizeSubscription(raw: unknown, now = new Date()): TenantSub
   const asIso = (v: unknown) => parseIsoDate(v)?.toISOString() ?? null;
   const asString = (v: unknown) => typeof v === "string" && v.trim() ? v.trim() : null;
   const asNumber = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : null;
-  return { status, plan: normalizedPlan, trialEndsAt: asIso(r.trialEndsAt), activeUntil: asIso(r.activeUntil), graceEndsAt: asIso(r.graceEndsAt), blockedAt: asIso(r.blockedAt), reason: asString(r.reason), note: asString(r.note), price: asNumber(r.price), currency: asString(r.currency) ?? "COP", updatedAt: asIso(r.updatedAt), updatedBy: asString(r.updatedBy) };
+  return { status, plan: normalizedPlan, tier: normalizeTier(r.tier), trialEndsAt: asIso(r.trialEndsAt), activeUntil: asIso(r.activeUntil), graceEndsAt: asIso(r.graceEndsAt), blockedAt: asIso(r.blockedAt), reason: asString(r.reason), note: asString(r.note), price: asNumber(r.price), currency: asString(r.currency) ?? "COP", updatedAt: asIso(r.updatedAt), updatedBy: asString(r.updatedBy) };
 }
 
 export function normalizeBillingConfig(raw: unknown): BillingConfig {
@@ -106,9 +120,17 @@ export function normalizeBillingConfig(raw: unknown): BillingConfig {
   const plan = (key: BillingPeriod): BillingPlanConfig => {
     const p = (plansRaw[key] && typeof plansRaw[key] === "object" ? plansRaw[key] : {}) as Record<string, unknown>;
     const def = DEFAULT_BILLING_CONFIG.plans[key];
-    return { label: typeof p.label === "string" && p.label.trim() ? p.label.trim() : def.label, months: typeof p.months === "number" && p.months > 0 ? p.months : def.months, price: typeof p.price === "number" && Number.isFinite(p.price) ? p.price : null, active: typeof p.active === "boolean" ? p.active : def.active };
+    const asNum = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : null;
+    const price = asNum(p.price);
+    return { label: typeof p.label === "string" && p.label.trim() ? p.label.trim() : def.label, months: typeof p.months === "number" && p.months > 0 ? p.months : def.months, price, active: typeof p.active === "boolean" ? p.active : def.active, basicPrice: asNum(p.basicPrice) ?? price, premiumPrice: asNum(p.premiumPrice) ?? price };
   };
   return { currency: typeof r.currency === "string" && r.currency.trim() ? r.currency.trim() : "COP", trialDaysDefault: typeof r.trialDaysDefault === "number" && r.trialDaysDefault >= 0 ? r.trialDaysDefault : 14, graceDaysDefault: typeof r.graceDaysDefault === "number" && r.graceDaysDefault >= 0 ? r.graceDaysDefault : 15, plans: { monthly: plan("monthly"), quarterly: plan("quarterly"), annual: plan("annual") }, updatedAt: parseIsoDate(r.updatedAt)?.toISOString(), updatedBy: typeof r.updatedBy === "string" ? r.updatedBy : undefined };
+}
+
+export function planPriceForTier(config: BillingConfig, period: BillingPeriod, tier: PlanTier): number | null {
+  const p = config.plans[period];
+  const byTier = tier === "basic" ? p.basicPrice : p.premiumPrice;
+  return byTier ?? p.price;
 }
 
 export interface EffectiveBillingState { effectiveStatus: BillingStatus; daysRemaining: number | null; blocksOperations: boolean; showPublicUnavailable: boolean; }
@@ -137,14 +159,14 @@ export function computeEffectiveState(sub: TenantSubscription, config: BillingCo
   return { effectiveStatus: "active", daysRemaining: null, blocksOperations: false, showPublicUnavailable: false };
 }
 
-export function buildSubscriptionForAction(input: { action: "trial"|"activate"|"free"|"grace"|"block"|"unblock"; current: TenantSubscription; config: BillingConfig; trialDays?: number; trialEndsAt?: string | null; period?: BillingPeriod; activeUntil?: string | null; startAt?: string | null; reason?: string | null; note?: string | null; price?: number | null; }): TenantSubscription {
+export function buildSubscriptionForAction(input: { action: "trial"|"activate"|"free"|"grace"|"block"|"unblock"; current: TenantSubscription; config: BillingConfig; trialDays?: number; trialEndsAt?: string | null; period?: BillingPeriod; tier?: PlanTier; activeUntil?: string | null; startAt?: string | null; reason?: string | null; note?: string | null; price?: number | null; }): TenantSubscription {
   const now = new Date();
   const start = input.startAt ? new Date(input.startAt) : now;
   const base: TenantSubscription = { ...input.current, reason: input.reason ?? null, note: input.note ?? null, currency: input.config.currency };
   switch (input.action) {
-    case "trial": { const days = input.trialDays ?? input.config.trialDaysDefault; const end = input.trialEndsAt ? new Date(input.trialEndsAt) : addDays(start, days); return { ...base, status: "trialing", plan: null, trialEndsAt: end.toISOString(), activeUntil: null, graceEndsAt: null, blockedAt: null, price: null }; }
-    case "activate": { const period = input.period ?? "monthly"; const end = input.activeUntil ? new Date(input.activeUntil) : addMonths(start, BILLING_PERIOD_MONTHS[period]); return { ...base, status: "active", plan: period, trialEndsAt: null, activeUntil: end.toISOString(), graceEndsAt: null, blockedAt: null, price: input.price ?? input.config.plans[period].price }; }
-    case "free": return { ...base, status: "free", plan: "free", trialEndsAt: null, activeUntil: null, graceEndsAt: null, blockedAt: null, price: 0 };
+    case "trial": { const days = input.trialDays ?? input.config.trialDaysDefault; const end = input.trialEndsAt ? new Date(input.trialEndsAt) : addDays(start, days); return { ...base, status: "trialing", plan: null, tier: input.tier ?? base.tier ?? "premium", trialEndsAt: end.toISOString(), activeUntil: null, graceEndsAt: null, blockedAt: null, price: null }; }
+    case "activate": { const period = input.period ?? "monthly"; const tier = input.tier ?? base.tier ?? "premium"; const end = input.activeUntil ? new Date(input.activeUntil) : addMonths(start, BILLING_PERIOD_MONTHS[period]); return { ...base, status: "active", plan: period, tier, trialEndsAt: null, activeUntil: end.toISOString(), graceEndsAt: null, blockedAt: null, price: input.price ?? planPriceForTier(input.config, period, tier) }; }
+    case "free": return { ...base, status: "free", plan: "free", tier: input.tier ?? base.tier ?? "premium", trialEndsAt: null, activeUntil: null, graceEndsAt: null, blockedAt: null, price: 0 };
     case "grace": return { ...base, status: "grace", graceEndsAt: addDays(now, input.config.graceDaysDefault).toISOString(), blockedAt: null };
     case "block": return { ...base, status: "blocked", blockedAt: now.toISOString(), graceEndsAt: null };
     case "unblock": return { ...base, status: "active", blockedAt: null, graceEndsAt: null, reason: null };

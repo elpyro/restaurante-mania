@@ -298,17 +298,14 @@ class _LoginScreenState extends State<LoginScreen> {
                               label: const Text('Recuperar contraseña'),
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton.icon(
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
                               onPressed: _loading
                                   ? null
                                   : () => unawaited(_openCreateRestaurant()),
-                              icon: const Icon(
-                                Icons.add_business_outlined,
-                                size: 15,
-                              ),
+                              icon: const Icon(Icons.add_business_outlined, size: 18),
                               label: const Text('Crear restaurante'),
                             ),
                           ),
@@ -485,6 +482,7 @@ Future<String?> showRestaurantPicker({
               // ignore: deprecated_member_use
               value: selected,
               isExpanded: true,
+              menuMaxHeight: 320,
               decoration: const InputDecoration(
                 labelText: 'Restaurante',
                 border: OutlineInputBorder(),

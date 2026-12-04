@@ -50,26 +50,41 @@ class _UsersScreenState extends State<UsersScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     final repository = context.read<RestaurantRepository>();
+    final isCreate = _editing == null;
+    final email = _emailController.text.trim().toLowerCase();
     try {
-      if (_editing == null) {
+      if (isCreate) {
         await repository.addUser(
           name: _nameController.text,
-          email: _emailController.text,
+          email: email,
           role: _role,
         );
+        String message = 'Usuario creado correctamente.';
+        try {
+          await repository.sendPasswordSetupEmail(email);
+          message =
+              'Usuario creado. Se envió un correo para configurar la contraseña.';
+        } catch (e) {
+          message =
+              'Usuario creado, pero no se pudo enviar el correo de contraseña: ${e.toString().replaceFirst('StateError: ', '').replaceFirst('AuthException: ', '')}';
+        }
+        _resetForm();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+        }
       } else {
         await repository.updateUser(
           _editing!.id,
           name: _nameController.text,
-          email: _emailController.text,
+          email: email,
           role: _role,
         );
-      }
-      _resetForm();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Usuario guardado correctamente.')),
-        );
+        _resetForm();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Usuario guardado correctamente.')),
+          );
+        }
       }
     } catch (error) {
       setState(
@@ -80,6 +95,27 @@ class _UsersScreenState extends State<UsersScreen> {
   }
 
   Future<void> _remove(AppUser user, RestaurantRepository repository) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Eliminar usuario'),
+        content: Text(
+          '¿Eliminar a ${user.name} (${user.email})? Esta acción no se puede deshacer.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.danger),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
     try {
       await repository.deleteUser(user.id);
       if (_editing?.id == user.id) _resetForm();

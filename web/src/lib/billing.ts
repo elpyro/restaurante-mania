@@ -1,11 +1,14 @@
 export type BillingStatus = "trialing" | "active" | "grace" | "blocked" | "free";
 export type BillingPeriod = "monthly" | "quarterly" | "annual";
+export type PlanTier = "basic" | "premium";
 
 export interface BillingPlanConfig {
   label: string;
   months: number;
   price: number | null;
   active: boolean;
+  basicPrice: number | null;
+  premiumPrice: number | null;
 }
 
 export interface BillingConfig {
@@ -18,6 +21,7 @@ export interface BillingConfig {
 export interface TenantSubscription {
   status: BillingStatus;
   plan: BillingPeriod | "free" | null;
+  tier: PlanTier;
   trialEndsAt: string | null;
   activeUntil: string | null;
   graceEndsAt: string | null;
@@ -33,11 +37,19 @@ export const DEFAULT_BILLING_CONFIG: BillingConfig = {
   trialDaysDefault: 14,
   graceDaysDefault: 15,
   plans: {
-    monthly: { label: "Mensual", months: 1, price: null, active: true },
-    quarterly: { label: "Trimestral", months: 3, price: null, active: true },
-    annual: { label: "Anual", months: 12, price: null, active: true },
+    monthly: { label: "Mensual", months: 1, price: null, active: true, basicPrice: null, premiumPrice: null },
+    quarterly: { label: "Trimestral", months: 3, price: null, active: true, basicPrice: null, premiumPrice: null },
+    annual: { label: "Anual", months: 12, price: null, active: true, basicPrice: null, premiumPrice: null },
   },
 };
+
+export function normalizeTier(raw: unknown): PlanTier {
+  return raw === "basic" ? "basic" : "premium";
+}
+
+export function hasInventoryFeature(sub: Pick<TenantSubscription, "tier"> | null | undefined): boolean {
+  return normalizeTier(sub?.tier) === "premium";
+}
 
 export interface EffectiveBillingState {
   effectiveStatus: BillingStatus;
@@ -59,7 +71,7 @@ function addDays(date: Date, days: number): Date {
 
 export function legacyActiveSubscription(): TenantSubscription {
   return {
-    status: "active", plan: null, trialEndsAt: null, activeUntil: null,
+    status: "active", plan: null, tier: "premium", trialEndsAt: null, activeUntil: null,
     graceEndsAt: null, blockedAt: null, reason: null, note: null, price: null, currency: "COP",
   };
 }
@@ -75,7 +87,7 @@ export function normalizeSubscription(raw: unknown): TenantSubscription {
   const asString = (v: unknown) => typeof v === "string" && v.trim() ? v.trim() : null;
   const asNumber = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : null;
   return {
-    status, plan, trialEndsAt: asIso(r.trialEndsAt), activeUntil: asIso(r.activeUntil),
+    status, plan, tier: normalizeTier(r.tier), trialEndsAt: asIso(r.trialEndsAt), activeUntil: asIso(r.activeUntil),
     graceEndsAt: asIso(r.graceEndsAt), blockedAt: asIso(r.blockedAt), reason: asString(r.reason),
     note: asString(r.note), price: asNumber(r.price), currency: asString(r.currency) ?? "COP",
   };
@@ -88,11 +100,15 @@ export function normalizeBillingConfig(raw: unknown): BillingConfig {
   const plan = (key: BillingPeriod): BillingPlanConfig => {
     const p = (plansRaw[key] && typeof plansRaw[key] === "object" ? plansRaw[key] : {}) as Record<string, unknown>;
     const def = DEFAULT_BILLING_CONFIG.plans[key];
+    const asNum = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : null;
+    const price = asNum(p.price);
     return {
       label: typeof p.label === "string" && p.label.trim() ? p.label.trim() : def.label,
       months: typeof p.months === "number" && p.months > 0 ? p.months : def.months,
-      price: typeof p.price === "number" && Number.isFinite(p.price) ? p.price : null,
+      price,
       active: typeof p.active === "boolean" ? p.active : def.active,
+      basicPrice: asNum(p.basicPrice) ?? price,
+      premiumPrice: asNum(p.premiumPrice) ?? price,
     };
   };
   return {
@@ -101,6 +117,12 @@ export function normalizeBillingConfig(raw: unknown): BillingConfig {
     graceDaysDefault: typeof r.graceDaysDefault === "number" && r.graceDaysDefault >= 0 ? r.graceDaysDefault : 15,
     plans: { monthly: plan("monthly"), quarterly: plan("quarterly"), annual: plan("annual") },
   };
+}
+
+export function planPriceForTier(config: BillingConfig, period: BillingPeriod, tier: PlanTier): number | null {
+  const p = config.plans[period];
+  const byTier = tier === "basic" ? p.basicPrice : p.premiumPrice;
+  return byTier ?? p.price;
 }
 
 export function computeEffectiveState(sub: TenantSubscription, config: BillingConfig, now = new Date()): EffectiveBillingState {

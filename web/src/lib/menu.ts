@@ -19,9 +19,19 @@ import {
 } from "./firebase/rest";
 import { DEFAULT_TENANT_ID, isDemoTenant, isTemplateTenant } from "./tenants";
 import type { Category, MenuItem, MenuItemStatus, RecipeIngredient } from "./types";
+import { hasInventoryFeature, normalizeSubscription } from "./billing";
 
 const VALID_STATUS: MenuItemStatus[] = ["available", "unavailable", "limited"];
 const WRITABLE_STATUS: MenuItemStatus[] = ["available", "unavailable"];
+
+async function inventoryEnabled(tenantId = DEFAULT_TENANT_ID): Promise<boolean> {
+  try {
+    const tenant = await getDocument<{ subscription?: unknown }>("tenants", tenantId, 0);
+    return hasInventoryFeature(normalizeSubscription(tenant?.subscription));
+  } catch {
+    return true; // legacy-safe
+  }
+}
 
 /**
  * Solo publica categorías con platos asociados y orden positivo. Las
@@ -208,19 +218,22 @@ async function loadMenu(tenantId = DEFAULT_TENANT_ID): Promise<MenuData> {
     return await seedMenu(tenantId);
   }
   try {
+    const inv = await inventoryEnabled(tenantId);
     const [categories, ingredientDocs] = await Promise.all([
       listDocuments(tenantPath(tenantId, "categories"), mapCategory, 30),
-      listDocuments(
-        tenantPath(tenantId, "ingredients"),
-        (doc) => ({
-          id: doc.id,
-          stock: asNumber(doc.data.stock, 0),
-        }),
-        0,
-      ).catch(() => []),
+      inv
+        ? listDocuments(
+            tenantPath(tenantId, "ingredients"),
+            (doc) => ({
+              id: doc.id,
+              stock: asNumber(doc.data.stock, 0),
+            }),
+            0,
+          ).catch(() => [])
+        : Promise.resolve([] as { id: string; stock: number }[]),
     ]);
     const stocks =
-      ingredientDocs.length > 0
+      inv && ingredientDocs.length > 0
         ? new Map(ingredientDocs.map((i) => [i.id, i.stock]))
         : null;
     const items = await listDocuments(
@@ -327,7 +340,8 @@ export async function setMenuItemStatus(
 
   if (requested === "available") {
     const recipe = asRecipe(existing.recipe);
-    if (recipe.length > 0) {
+    const inv = await inventoryEnabled(tenantId);
+    if (inv && recipe.length > 0) {
       try {
         const ingredients = await listDocuments(
           tenantPath(tenantId, "ingredients"),
@@ -381,6 +395,7 @@ export async function setMenuItemStatus(
 export async function syncMenuStatusesFromStock(
   tenantId = DEFAULT_TENANT_ID,
 ): Promise<string[]> {
+  if (!(await inventoryEnabled(tenantId))) return [];
   if (!isFirestoreConfigured()) {
     const state = getDemoState(tenantId);
     const stocks = new Map(Object.entries(state.stocks));

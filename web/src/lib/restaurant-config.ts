@@ -28,6 +28,8 @@ export type CustomColorKey =
   | "footer";
 export type CustomColors = Record<CustomColorKey, string>;
 export type PaymentMethodLabels = Partial<Record<PaymentMethod, string>>;
+export type PhoneVisibilityRole = "cashier" | "cook" | "waiter" | "ticket";
+export type CustomerPhoneVisibility = Record<PhoneVisibilityRole, boolean>;
 export type SocialNetwork = "instagram" | "tiktok" | "facebook";
 export type SocialLinks = Partial<Record<SocialNetwork, string | null>>;
 export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
@@ -91,11 +93,12 @@ export interface AppearanceConfig {
 export type RestaurantConfigPatch = Partial<
   Omit<
     RestaurantConfig,
-    "appearance" | "deliveryOptions" | "paymentMethodLabels" | "aiSearch"
+    "appearance" | "deliveryOptions" | "paymentMethodLabels" | "aiSearch" | "customerPhoneVisibility"
   >
 > & {
   appearance?: Partial<AppearanceConfig>;
   deliveryOptions?: Partial<Record<DeliveryOption, boolean>>;
+  customerPhoneVisibility?: Partial<CustomerPhoneVisibility>;
   paymentMethodLabels?: PaymentMethodLabels;
   aiSearch?: Partial<AiSearchConfig>;
 };
@@ -128,6 +131,8 @@ export interface RestaurantConfig {
   /** Máximo de mesas configurado en la APK; `0` = sin mesas. */
   tableCount: number;
   deliveryOptions: Record<DeliveryOption, boolean>;
+  /** Quién puede ver el teléfono del cliente (y WhatsApp). */
+  customerPhoneVisibility: CustomerPhoneVisibility;
   paymentMethods: PaymentMethod[];
   paymentMethodLabels: PaymentMethodLabels;
   aiSearch: AiSearchConfig;
@@ -236,6 +241,7 @@ export const DEFAULT_RESTAURANT_CONFIG: RestaurantConfig = {
   showOrderTypeOptions: true,
   tableCount: 0,
   deliveryOptions: { pickup: true, delivery: true, table: true },
+  customerPhoneVisibility: { cashier: true, cook: false, waiter: true, ticket: true },
   paymentMethods: [...PAYMENT_METHODS],
   paymentMethodLabels: {},
   aiSearch: {},
@@ -272,6 +278,7 @@ export const GENERIC_RESTAURANT_CONFIG: RestaurantConfig = {
   showOrderTypeOptions: true,
   tableCount: 0,
   deliveryOptions: { pickup: true, delivery: true, table: true },
+  customerPhoneVisibility: { cashier: true, cook: false, waiter: true, ticket: true },
   paymentMethods: ["cash", "card"],
   paymentMethodLabels: { cash: "Efectivo", card: "Tarjeta" },
   aiSearch: {
@@ -805,6 +812,22 @@ function normalizeTableCount(value: unknown, fallback: RestaurantConfig): number
   return fallback.tableCount;
 }
 
+function normalizeCustomerPhoneVisibility(
+  value: unknown,
+  fallback: RestaurantConfig,
+): CustomerPhoneVisibility {
+  const raw =
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  const keys: PhoneVisibilityRole[] = ["cashier", "cook", "waiter", "ticket"];
+  const out = { ...fallback.customerPhoneVisibility };
+  for (const key of keys) {
+    if (typeof raw[key] === "boolean") out[key] = raw[key] as boolean;
+  }
+  return out;
+}
+
 function normalizeDeliveryOptions(
   value: unknown,
   fallback: RestaurantConfig,
@@ -971,6 +994,10 @@ function normalizeConfig(
         : fallback.showOrderTypeOptions,
     tableCount: normalizeTableCount(raw.tableCount, fallback),
     deliveryOptions: normalizeDeliveryOptions(raw.deliveryOptions, fallback),
+    customerPhoneVisibility: normalizeCustomerPhoneVisibility(
+      (raw as Record<string, unknown>).customerPhoneVisibility,
+      fallback,
+    ),
     paymentMethods: normalizePaymentMethods(raw.paymentMethods, fallback),
     paymentMethodLabels: normalizePaymentMethodLabels(raw.paymentMethodLabels),
     aiSearch:
@@ -1085,6 +1112,7 @@ const TEXT_LIMITS: Record<
     | "appearance"
     | "updatedAt"
     | "deliveryOptions"
+    | "customerPhoneVisibility"
     | "paymentMethods"
     | "paymentMethodLabels"
     | "showOrderTypeOptions"

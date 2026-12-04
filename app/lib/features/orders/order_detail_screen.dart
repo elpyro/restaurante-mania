@@ -22,10 +22,15 @@ import 'payment_sheet.dart';
 Future<void> _printOrderReceipt(
   BuildContext context,
   Order order,
-  RestaurantSettings settings,
-) async {
+  RestaurantSettings settings, {
+  bool showCustomerPhone = true,
+}) async {
   try {
-    await ReceiptPrintService(order: order, settings: settings).printReceipt();
+    await ReceiptPrintService(
+      order: order,
+      settings: settings,
+      showCustomerPhone: showCustomerPhone,
+    ).printReceipt();
   } catch (error) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -138,6 +143,7 @@ class OrderDetailScreen extends StatelessWidget {
         final target = _primaryTarget(role, order);
         final canPay =
             role.canMarkPaid && order.paymentStatus == PaymentStatus.pending;
+        final canSeePhone = repository.canViewCustomerPhone();
 
         return Scaffold(
           appBar: AppBar(
@@ -146,19 +152,25 @@ class OrderDetailScreen extends StatelessWidget {
               IconButton(
                 tooltip: 'Imprimir recibo',
                 icon: const Icon(Icons.print_outlined),
-                onPressed: () =>
-                    _printOrderReceipt(context, order, repository.settings),
+                onPressed: () => _printOrderReceipt(
+                  context,
+                  order,
+                  repository.settings,
+                  showCustomerPhone: repository.canShowPhoneOnTicket(),
+                ),
               ),
               if ((role.canCreateOrders && repository.canEditOrder(order)) ||
                   order.status.isActive ||
-                  whatsappNumberForCustomer(
-                        order.customerPhone,
-                        restaurantCountryCode: repository.settings.countryCode,
-                      ) !=
-                      null)
+                  (canSeePhone &&
+                      whatsappNumberForCustomer(
+                            order.customerPhone,
+                            restaurantCountryCode: repository.settings.countryCode,
+                          ) !=
+                          null))
                 PopupMenuButton<String>(
                   onSelected: (value) async {
                     if (value == 'whatsapp') {
+                      if (!canSeePhone) return;
                       final waPhone = whatsappNumberForCustomer(
                         order.customerPhone,
                         restaurantCountryCode: repository.settings.countryCode,
@@ -211,10 +223,12 @@ class OrderDetailScreen extends StatelessWidget {
                     }
                   },
                   itemBuilder: (context) {
-                    final waPhone = whatsappNumberForCustomer(
-                      order.customerPhone,
-                      restaurantCountryCode: repository.settings.countryCode,
-                    );
+                    final waPhone = canSeePhone
+                        ? whatsappNumberForCustomer(
+                            order.customerPhone,
+                            restaurantCountryCode: repository.settings.countryCode,
+                          )
+                        : null;
                     return [
                       if (waPhone != null)
                         const PopupMenuItem<String>(
@@ -276,6 +290,7 @@ class OrderDetailScreen extends StatelessWidget {
               _HeaderCard(
                 order: order,
                 sequenceLabel: repository.tableOrderSequence(order),
+                canSeePhone: canSeePhone,
               ),
               if (order.tableNumber != null)
                 Builder(
@@ -1089,10 +1104,11 @@ class OrderDetailScreen extends StatelessWidget {
 }
 
 class _HeaderCard extends StatelessWidget {
-  const _HeaderCard({required this.order, this.sequenceLabel});
+  const _HeaderCard({required this.order, this.sequenceLabel, this.canSeePhone = true});
 
   final Order order;
   final String? sequenceLabel;
+  final bool canSeePhone;
 
   @override
   Widget build(BuildContext context) {
@@ -1156,11 +1172,13 @@ class _HeaderCard extends StatelessWidget {
               color: AppTheme.ink,
             ),
           ),
-          const SizedBox(height: 2),
-          SelectableText(
-            order.customerPhone,
-            style: const TextStyle(fontSize: 12, color: Color(0xFF78716C)),
-          ),
+          if (canSeePhone && order.customerPhone.trim().isNotEmpty) ...[
+            const SizedBox(height: 2),
+            SelectableText(
+              order.customerPhone,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF78716C)),
+            ),
+          ],
           if (order.deliveryAddress.trim().isNotEmpty) ...[
             const SizedBox(height: 4),
             Row(

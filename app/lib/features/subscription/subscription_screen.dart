@@ -10,6 +10,7 @@ import '../../core/data/api_transport.dart';
 import '../../core/data/repository.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/theme/app_theme.dart';
+import 'plan_detail_screen.dart';
 
 class SubscriptionScreen extends StatefulWidget {
   const SubscriptionScreen({super.key, this.locked = false, this.blockMessage = ''});
@@ -250,14 +251,23 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
     final plans = _asMap(_plansConfig?['plans']) ?? const {};
     final currency = (_plansConfig?['currency'] ?? sub?['currency'] ?? 'COP').toString();
+    final tierRaw = (sub?['tier']?.toString().trim().toLowerCase() ?? 'premium');
+    final tierLabel = tierRaw == 'basic' ? 'Básico' : 'Premium';
+    final tierDetail = tierRaw == 'basic'
+        ? 'Sin inventario operativo (stock/pérdidas deshabilitados).'
+        : 'Incluye inventario operativo (stock y pérdidas).';
     String planPrice(String key, String fallback) {
       final p = _asMap(plans[key]);
-      final price = p?['price'];
+      final dynamic byTier = tierRaw == 'basic'
+          ? (p == null ? null : p['basicPrice'])
+          : (p == null ? null : p['premiumPrice']);
+      final dynamic price = byTier is num ? byTier : (p == null ? null : p['price']);
       if (price is num) return '$currency \$${price.toStringAsFixed(0)}';
       return fallback;
     }
 
     final infoRows = <Widget>[
+      if (hasSub) _InfoRow(label: 'Tier', value: tierLabel),
       if (hasSub && (sub['plan']?.toString().trim().isNotEmpty ?? false))
         _InfoRow(label: 'Plan', value: sub['plan'].toString()),
       if (days != null) _InfoRow(label: 'Días restantes', value: '$days días'),
@@ -273,6 +283,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         _InfoRow(label: 'Motivo', value: sub!['reason'].toString()),
       if (sub?['price'] is num)
         _InfoRow(label: 'Precio (informativo)', value: '${(sub?['currency'] ?? 'COP')} \$${(sub!['price'] as num).toStringAsFixed(0)}'),
+      _InfoRow(label: 'Inventario', value: tierDetail),
     ];
 
     return Scaffold(
@@ -377,14 +388,44 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 4),
-              child: Text('Servicios disponibles', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppTheme.ink)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text('Servicios disponibles (${tierLabel.toLowerCase()})', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppTheme.ink)),
             ),
             const SizedBox(height: 8),
-            _PlanCard(title: 'Mensual', price: planPrice('monthly', '$currency \$0'), detail: '1 mes de servicio.', icon: Icons.calendar_month_outlined),
-            _PlanCard(title: 'Trimestral', price: planPrice('quarterly', '$currency \$0'), detail: '3 meses de servicio.', icon: Icons.date_range_outlined),
-            _PlanCard(title: 'Anual', price: planPrice('annual', '$currency \$0'), detail: '12 meses de servicio.', icon: Icons.event_available_outlined),
+            _PlanCard(
+              title: 'Básico',
+              price: tierRaw == 'basic' ? 'Plan actual' : 'Sin inventario',
+              detail: 'POS, pedidos, caja y reportes. Sin inventario operativo.',
+              icon: Icons.inventory_2_outlined,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => PlanDetailScreen(
+                    tier: 'basic',
+                    currentTier: tierRaw,
+                    currency: currency,
+                    prices: plans,
+                  ),
+                ),
+              ),
+            ),
+            _PlanCard(
+              title: 'Premium',
+              price: tierRaw == 'premium' ? 'Plan actual' : 'Con inventario',
+              detail: 'Todo lo de Básico + inventario, stock y pérdidas.',
+              icon: Icons.workspace_premium_outlined,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => PlanDetailScreen(
+                    tier: 'premium',
+                    currentTier: tierRaw,
+                    currency: currency,
+                    prices: plans,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
             const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.all(16),
@@ -442,14 +483,15 @@ class _InfoRow extends StatelessWidget {
 }
 
 class _PlanCard extends StatelessWidget {
-  const _PlanCard({required this.title, required this.price, required this.detail, required this.icon});
+  const _PlanCard({required this.title, required this.price, required this.detail, required this.icon, this.onTap});
   final String title;
   final String price;
   final String detail;
   final IconData icon;
+  final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final card = Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -476,7 +518,23 @@ class _PlanCard extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Text(price, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppTheme.brandDark)),
+          if (onTap != null) ...[
+            const SizedBox(width: 4),
+            const Icon(Icons.chevron_right_rounded, size: 18, color: Color(0xFFA8A29E)),
+          ],
         ],
+      ),
+    );
+    if (onTap == null) return card;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 0),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: card,
+        ),
       ),
     );
   }

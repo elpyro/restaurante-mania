@@ -89,6 +89,10 @@ export async function PATCH(request: Request) {
         ...current.deliveryOptions,
         ...patch.deliveryOptions,
       },
+      customerPhoneVisibility: {
+        ...current.customerPhoneVisibility,
+        ...patch.customerPhoneVisibility,
+      },
       paymentMethodLabels: {
         ...current.paymentMethodLabels,
         ...patch.paymentMethodLabels,

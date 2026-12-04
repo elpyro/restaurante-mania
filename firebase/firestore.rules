@@ -82,6 +82,15 @@ service cloud.firestore {
         || (sub.status == 'grace' && isFuture(sub, 'graceEndsAt'));
     }
 
+    // Plan Básico: sin inventario operativo. Legacy/sin tier = premium.
+    function tenantHasInventory(tenantId) {
+      let sub = tenantSubscription(tenantId);
+      return sub == null
+        || !(sub is map)
+        || !('tier' in sub)
+        || sub.tier != 'basic';
+    }
+
     function isValidOrder() {
       let data = request.resource.data;
       return data is map
@@ -182,10 +191,10 @@ service cloud.firestore {
 
       match /ingredients/{ingredientId} {
         allow read: if true;
-        allow create, delete: if (isTenantAdmin(tenantId) || isTenantOwner(tenantId)) && isBillingOperational(tenantId);
+        allow create, delete: if (isTenantAdmin(tenantId) || isTenantOwner(tenantId)) && isBillingOperational(tenantId) && tenantHasInventory(tenantId);
         // Cocina también descuenta stock al registrar pérdidas.
         allow update: if (canWriteTenant(tenantId)
-          || hasTenantRole(tenantId, ['cook'])) && isBillingOperational(tenantId);
+          || hasTenantRole(tenantId, ['cook'])) && isBillingOperational(tenantId) && tenantHasInventory(tenantId);
       }
 
       match /restaurant/{docId} {
@@ -255,8 +264,8 @@ service cloud.firestore {
 
       match /inventoryLosses/{lossId} {
         allow get, list: if isTenantAdmin(tenantId);
-        allow create, update: if hasTenantRole(tenantId, ['admin', 'cook']) && isBillingOperational(tenantId);
-        allow delete: if isTenantAdmin(tenantId) && isBillingOperational(tenantId);
+        allow create, update: if hasTenantRole(tenantId, ['admin', 'cook']) && isBillingOperational(tenantId) && tenantHasInventory(tenantId);
+        allow delete: if isTenantAdmin(tenantId) && isBillingOperational(tenantId) && tenantHasInventory(tenantId);
       }
 
       // Solo Cloud Functions (Admin SDK) escribe estas colecciones derivadas.

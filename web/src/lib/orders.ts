@@ -30,6 +30,7 @@ import type {
   PaymentMethod,
   PaymentStatus,
 } from "./types";
+import { hasInventoryFeature, normalizeSubscription } from "./billing";
 
 const ORDER_TYPES: OrderType[] = ["pickup", "delivery", "table"];
 const PAYMENT_METHODS: PaymentMethod[] = ["cash", "card", "nequi", "daviplata"];
@@ -486,11 +487,21 @@ async function restoreStockForItems(
   return updates;
 }
 
+async function inventoryEnabled(tenantId = DEFAULT_TENANT_ID): Promise<boolean> {
+  try {
+    const tenant = await getDocument<{ subscription?: unknown }>("tenants", tenantId, 0);
+    return hasInventoryFeature(normalizeSubscription(tenant?.subscription));
+  } catch {
+    return true; // legacy-safe
+  }
+}
+
 export async function getInsufficientItems(
   inputItems: OrderInputItem[],
   menuById: Map<string, MenuItem>,
   tenantId = DEFAULT_TENANT_ID,
 ): Promise<InsufficientItem[]> {
+  if (!(await inventoryEnabled(tenantId))) return [];
   const hasRecipe = inputItems.some(
     (line) => (menuById.get(line.menuItemId)?.recipe?.length ?? 0) > 0,
   );
@@ -823,7 +834,8 @@ export async function updateOrder(
 
   // `pending` no descuenta ingredientes. El descuento se hace una sola vez al
   // avanzar a cualquier estado superior y se repone al cancelar/reabrir.
-  if (patch.status) {
+  // Plan Básico: sin inventario operativo.
+  if (patch.status && (await inventoryEnabled(tenantId))) {
     const { items: menuItems } = await getMenu(tenantId);
     const menuById = new Map(menuItems.map((item) => [item.id, item]));
     // La decisión la manda el flag persistido, no el que envía el cliente: la

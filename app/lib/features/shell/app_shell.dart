@@ -97,6 +97,11 @@ class _AppShellState extends State<AppShell> {
         _openOrders(target.orderFilter);
       case AppNotificationType.lowStock:
       case AppNotificationType.outOfStock:
+        final repo = context.read<RestaurantRepository>();
+        if (!repo.hasInventoryFeature) {
+          _navigate(AppTab.dashboard);
+          return;
+        }
         Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => const InventoryScreen(showAppBar: true),

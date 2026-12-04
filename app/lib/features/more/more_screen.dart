@@ -121,18 +121,19 @@ class MoreScreen extends StatelessWidget {
           ),
         ),
         if (role == UserRole.admin) ...[
-          _MenuTile(
-            icon: Icons.report_problem_outlined,
-            label: 'Pérdidas de inventario',
-            subtitle:
-                '${repository.inventoryLosses.length} registro(s) · '
-                '${repository.pendingInventoryLosses.length} pendiente(s)',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const InventoryLossesScreen(),
+          if (repository.hasInventoryFeature)
+            _MenuTile(
+              icon: Icons.report_problem_outlined,
+              label: 'Pérdidas de inventario',
+              subtitle:
+                  '${repository.inventoryLosses.length} registro(s) · '
+                  '${repository.pendingInventoryLosses.length} pendiente(s)',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const InventoryLossesScreen(),
+                ),
               ),
             ),
-          ),
           _MenuTile(
             icon: Icons.manage_accounts_outlined,
             label: 'Usuarios',
