@@ -192,6 +192,8 @@ class RestaurantRepository extends ChangeNotifier {
     required AppUser? currentUser,
     required List<AppUser> users,
     required DateTime? lastSync,
+    required double lastTipPercent,
+    required double lastDeliveryFee,
     required String serverUrl,
     required bool webSyncEnabled,
     required ApiTransport api,
@@ -234,6 +236,8 @@ class RestaurantRepository extends ChangeNotifier {
        _currentUser = currentUser,
        _users = users,
        _lastSync = lastSync,
+       _lastTipPercent = lastTipPercent,
+       _lastDeliveryFee = lastDeliveryFee,
        _serverUrl = serverUrl,
        _webSyncEnabled = webSyncEnabled {
     _connectivity.online.addListener(_onConnectivityChanged);
@@ -262,6 +266,8 @@ class RestaurantRepository extends ChangeNotifier {
   static const _kSession = 'rm_session_v1';
   static const _kUsers = 'rm_users_v1';
   static const _kLastSync = 'rm_last_sync_v1';
+  static const _kLastTipPercent = 'rm_last_tip_percent_v1';
+  static const _kLastDeliveryFee = 'rm_last_delivery_fee_v1';
   static const _kServerUrl = 'rm_server_url_v1';
   static const _kCustomers = 'rm_customers_v1';
   static const _kWebVisits = 'rm_web_visits_v1';
@@ -351,6 +357,8 @@ class RestaurantRepository extends ChangeNotifier {
   List<AppUser> _users;
   List<TenantMembership> _pendingLoginMemberships = const [];
   DateTime? _lastSync;
+  double _lastTipPercent = 0;
+  double _lastDeliveryFee = 0;
   String _serverUrl;
   bool _syncing = false;
   Map<String, dynamic>? _tenantSubscriptionRaw;
@@ -645,6 +653,10 @@ class RestaurantRepository extends ChangeNotifier {
     final lastSync = lastSyncRaw == null
         ? null
         : DateTime.tryParse(lastSyncRaw);
+    final lastTipPercent =
+        double.tryParse(prefs.getString(_kLastTipPercent) ?? '') ?? 0;
+    final lastDeliveryFee =
+        double.tryParse(prefs.getString(_kLastDeliveryFee) ?? '') ?? 0;
     final customers = _readList(prefs, _kCustomers, CustomerRecord.fromJson);
     final webVisits = _readList(prefs, _kWebVisits, WebVisit.fromJson);
     final pendingMenuStatuses = _readPendingMenuStatuses(prefs);
@@ -758,6 +770,8 @@ class RestaurantRepository extends ChangeNotifier {
       currentUser: currentUser,
       users: users,
       lastSync: lastSync,
+      lastTipPercent: lastTipPercent,
+      lastDeliveryFee: lastDeliveryFee,
       serverUrl: serverUrl,
       webSyncEnabled: watchConnectivity,
       api: api,
@@ -841,6 +855,8 @@ class RestaurantRepository extends ChangeNotifier {
     _currentUser = other._currentUser;
     _users = other._users;
     _lastSync = other._lastSync;
+    _lastTipPercent = other._lastTipPercent;
+    _lastDeliveryFee = other._lastDeliveryFee;
     _serverUrl = other._serverUrl;
     _pendingMenuStatuses = other._pendingMenuStatuses;
     _dirtyMenuItemIds = other._dirtyMenuItemIds;
@@ -2370,6 +2386,26 @@ class RestaurantRepository extends ChangeNotifier {
   bool get isOnline => _connectivity.online.value;
   bool get isSyncing => _syncing;
   DateTime? get lastSync => _lastSync;
+  double get lastTipPercent => _lastTipPercent;
+
+  Future<void> setLastTipPercent(double value) async {
+    final normalized = value.isFinite ? value.clamp(0, 100).toDouble() : 0.0;
+    if (_lastTipPercent == normalized) return;
+    _lastTipPercent = normalized;
+    await _prefs.setString(_kLastTipPercent, _lastTipPercent.toString());
+    notifyListeners();
+  }
+
+  double get lastDeliveryFee => _lastDeliveryFee;
+
+  Future<void> setLastDeliveryFee(double value) async {
+    final normalized = value.isFinite && value > 0 ? value.toDouble() : 0.0;
+    if (_lastDeliveryFee == normalized) return;
+    _lastDeliveryFee = normalized;
+    await _prefs.setString(_kLastDeliveryFee, _lastDeliveryFee.toString());
+    notifyListeners();
+  }
+
   int get pendingSyncCount => _orders.where((order) => !order.synced).length;
   List<Order> get pendingSyncOrders =>
       _orders.where((order) => !order.synced).toList();
@@ -3155,6 +3191,10 @@ class RestaurantRepository extends ChangeNotifier {
         'paymentMethod': order.paymentMethod.name,
         if (order.payments.isNotEmpty)
           'payments': order.payments.map((p) => p.toJson()).toList(),
+        if (order.surcharges.isNotEmpty)
+          'surcharges': order.surcharges.map((c) => c.toJson()).toList(),
+        'deliveryFee': order.deliveryFee,
+        'tip': order.tip,
         'updatedAt': order.updatedAt.toIso8601String(),
         // La auditoría viaja con el cambio para que otros dispositivos no
         // reconstruyan el historial solo con el evento de creación.
@@ -4754,6 +4794,9 @@ class RestaurantRepository extends ChangeNotifier {
   Future<void> markOrderPaid(
     String orderId, {
     List<OrderPayment>? payments,
+    List<OrderCharge>? surcharges,
+    double? deliveryFee,
+    double? tip,
     String? paymentGroupId,
     DateTime? paidAt,
   }) async {
@@ -4762,6 +4805,12 @@ class RestaurantRepository extends ChangeNotifier {
     final order = _orders[index];
     final now = DateTime.now();
     final effectivePaidAt = paidAt ?? now;
+    final resolvedSurcharges = surcharges ?? order.surcharges;
+    final resolvedDeliveryFee = deliveryFee ?? order.deliveryFee;
+    final resolvedTip = tip ?? order.tip;
+    final surchargesTotal =
+        resolvedSurcharges.fold<double>(0, (s, c) => s + c.amount);
+    final chargedTotal = order.total + surchargesTotal + resolvedDeliveryFee + resolvedTip;
     var audit = [...order.auditLog];
     var inventoryDeducted = order.inventoryDeducted;
     final resolvedStatus = order.status == OrderStatus.cancelled
@@ -4794,7 +4843,7 @@ class RestaurantRepository extends ChangeNotifier {
       }
     }
     final resolvedPayments = (payments == null || payments.isEmpty)
-        ? [OrderPayment(method: order.paymentMethod, amount: order.total)]
+        ? [OrderPayment(method: order.paymentMethod, amount: chargedTotal)]
         : payments;
     final paymentDetail = resolvedPayments
         .map(
@@ -4802,10 +4851,17 @@ class RestaurantRepository extends ChangeNotifier {
               '${_settings.paymentLabel(p.method.name)} ${formatCop(p.amount)}${p.note.trim().isNotEmpty ? ' (${p.note.trim()})' : ''}',
         )
         .join(' + ');
+    final extras = <String>[
+      if (surchargesTotal > 0)
+        'Cargo ${formatCop(surchargesTotal)}',
+      if (resolvedDeliveryFee > 0) 'Domicilio ${formatCop(resolvedDeliveryFee)}',
+      if (resolvedTip > 0) 'Propina ${formatCop(resolvedTip)}',
+    ];
     audit.add(
       _audit(
         'Pago registrado',
-        detail: '$paymentDetail · Total ${formatCop(order.total)}',
+        detail:
+            '$paymentDetail · Total ${formatCop(chargedTotal)}${extras.isEmpty ? '' : ' (${extras.join(' · ')})'}',
       ),
     );
     if (order.status.isActive) {
@@ -4820,6 +4876,9 @@ class RestaurantRepository extends ChangeNotifier {
       paymentStatus: PaymentStatus.paid,
       paymentMethod: resolvedPayments.first.method,
       payments: resolvedPayments,
+      surcharges: resolvedSurcharges,
+      deliveryFee: resolvedDeliveryFee,
+      tip: resolvedTip,
       status: resolvedStatus,
       updatedAt: now,
       inventoryDeducted: inventoryDeducted,
@@ -5273,6 +5332,9 @@ class RestaurantRepository extends ChangeNotifier {
   Future<void> markGroupPaid(
     int tableNumber, {
     List<OrderPayment>? payments,
+    List<OrderCharge> surcharges = const [],
+    double deliveryFee = 0,
+    double tip = 0,
   }) async {
     final group = _orders
         .where(
@@ -5283,32 +5345,98 @@ class RestaurantRepository extends ChangeNotifier {
         )
         .toList();
     if (group.isEmpty) return;
-    final total = group.fold<double>(0, (s, o) => s + o.total);
+    final baseTotal = group.fold<double>(0, (s, o) => s + o.total);
+    final surchargesTotal = surcharges.fold<double>(0, (s, c) => s + c.amount);
+    final chargedTotal = baseTotal + surchargesTotal + deliveryFee + tip;
     final paidAt = DateTime.now();
     final paymentGroupId = group.length > 1
         ? 'pg-$tableNumber-${paidAt.microsecondsSinceEpoch}'
         : null;
-    for (final order in group) {
+
+    double allocatedTip = 0;
+    double allocatedDelivery = 0;
+    double allocatedCharged = 0;
+    for (var i = 0; i < group.length; i++) {
+      final order = group[i];
+      final isLast = i == group.length - 1;
+      final ratio = baseTotal > 0 ? order.total / baseTotal : 1 / group.length;
+
+      final orderTip = isLast
+          ? (tip - allocatedTip)
+          : (tip * ratio).roundToDouble();
+      allocatedTip += orderTip;
+
+      final orderDelivery = isLast
+          ? (deliveryFee - allocatedDelivery)
+          : (deliveryFee * ratio).roundToDouble();
+      allocatedDelivery += orderDelivery;
+
+      final orderSurcharges = <OrderCharge>[];
+      if (surcharges.isNotEmpty && baseTotal > 0) {
+        for (final charge in surcharges) {
+          double amount;
+          if (isLast) {
+            final prevAllocated = group.sublist(0, i).fold<double>(0, (s, prev) {
+              final r = prev.total / baseTotal;
+              return s + (charge.amount * r).roundToDouble();
+            });
+            amount = charge.amount - prevAllocated;
+          } else {
+            amount = (charge.amount * ratio).roundToDouble();
+          }
+          if (amount.abs() > 0.001) {
+            orderSurcharges.add(OrderCharge(amount: amount, note: charge.note));
+          }
+        }
+      }
+
+      final orderSurchargeTotal =
+          orderSurcharges.fold<double>(0, (s, c) => s + c.amount);
+      final orderChargedTotal =
+          order.total + orderSurchargeTotal + orderDelivery + orderTip;
+
       List<OrderPayment>? orderPayments;
-      if (payments != null && payments.isNotEmpty && total > 0) {
-        final ratio = order.total / total;
-        orderPayments = payments
-            .map(
-              (p) => OrderPayment(
-                method: p.method,
-                amount: p.amount * ratio,
-                note: p.note,
-              ),
-            )
-            .toList();
+      if (payments != null && payments.isNotEmpty && chargedTotal > 0) {
+        final targetAmount =
+            isLast ? (chargedTotal - allocatedCharged) : orderChargedTotal.roundToDouble();
+        allocatedCharged += targetAmount;
+        orderPayments = _distributePayments(payments, targetAmount);
+      } else {
+        allocatedCharged += orderChargedTotal;
       }
       await markOrderPaid(
         order.id,
         payments: orderPayments,
+        surcharges: orderSurcharges,
+        deliveryFee: orderDelivery,
+        tip: orderTip,
         paymentGroupId: paymentGroupId,
         paidAt: paidAt,
       );
     }
+  }
+
+  List<OrderPayment> _distributePayments(
+    List<OrderPayment> payments,
+    double targetAmount,
+  ) {
+    if (payments.isEmpty || targetAmount <= 0) return const [];
+    final total = payments.fold<double>(0, (s, p) => s + p.amount);
+    if (total <= 0) {
+      return [
+        OrderPayment(method: payments.first.method, amount: targetAmount, note: payments.first.note),
+      ];
+    }
+    final result = <OrderPayment>[];
+    double allocated = 0;
+    for (var i = 0; i < payments.length; i++) {
+      final p = payments[i];
+      final isLast = i == payments.length - 1;
+      final amount = isLast ? (targetAmount - allocated) : (targetAmount * (p.amount / total)).roundToDouble();
+      allocated += amount;
+      result.add(OrderPayment(method: p.method, amount: amount, note: p.note));
+    }
+    return result;
   }
 
   Future<void> cancelOrder(String orderId) =>
@@ -5856,7 +5984,7 @@ class RestaurantRepository extends ChangeNotifier {
             order.paymentStatus == PaymentStatus.paid &&
             order.status != OrderStatus.cancelled,
       )
-      .fold(0, (sum, order) => sum + order.total);
+      .fold(0, (sum, order) => sum + order.salesTotal);
 
   double get pendingPayments => _orders
       .where(
@@ -6071,7 +6199,7 @@ class RestaurantRepository extends ChangeNotifier {
         }
       } else {
         result[order.paymentMethod] =
-            (result[order.paymentMethod] ?? 0) + order.total;
+            (result[order.paymentMethod] ?? 0) + order.chargedTotal;
       }
     }
     return result;
@@ -6103,13 +6231,21 @@ class RestaurantRepository extends ChangeNotifier {
     final now = DateTime.now();
     final orders = paidOrdersForShift(_activeShift);
     final totals = salesByPaymentMethodFor(orders);
-    final total = orders.fold<double>(0, (sum, order) => sum + order.total);
+    final salesTotal =
+        orders.fold<double>(0, (sum, order) => sum + order.salesTotal);
+    final deliveryTotal =
+        orders.fold<double>(0, (sum, order) => sum + order.deliveryFee);
+    final tipTotal = orders.fold<double>(0, (sum, order) => sum + order.tip);
+    final total = orders.fold<double>(0, (sum, order) => sum + order.chargedTotal);
     final closed = _activeShift.copyWith(
       closedAt: now,
       closedBy: _currentUser?.id,
       closedByName: _currentUser?.name ?? 'Sistema',
       orderCount: orders.length,
       total: total,
+      salesTotal: salesTotal,
+      deliveryTotal: deliveryTotal,
+      tipTotal: tipTotal,
       totalsByPaymentMethod: totals,
       closingAmount: closingAmount,
       notes: notes.trim(),

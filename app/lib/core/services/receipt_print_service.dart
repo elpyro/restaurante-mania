@@ -115,12 +115,24 @@ class ReceiptPrintService {
               ],
             ),
           ),
+          if (order.surcharges.isNotEmpty || order.deliveryFee > 0) ...[
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(top: 2, bottom: 4),
+              child: pw.Container(height: 0.5, color: PdfColors.grey300),
+            ),
+            ...order.surcharges.map((c) => _row(
+                  c.note.trim().isNotEmpty ? c.note.trim() : 'Cargo adicional',
+                  formatCop(c.amount),
+                )),
+            if (order.deliveryFee > 0)
+              _row('Domicilio', formatCop(order.deliveryFee)),
+          ],
           pw.Divider(),
-          _row('Subtotal', formatCop(order.subtotal)),
-          _row('Impuestos', formatCop(order.tax)),
+          _row('Subtotal', formatCop(order.subtotal + order.surchargesTotal + order.deliveryFee)),
+          if (order.tip > 0) _row('Propina (no incluida en ventas)', formatCop(order.tip)),
           _row(
-            'Total',
-            formatCop(order.total),
+            'TOTAL A PAGAR',
+            formatCop(order.chargedTotal),
             strong: true,
             fontSize: 11,
           ),
@@ -242,9 +254,14 @@ class GroupedReceiptPrintService {
   Future<pw.Document> buildDocument() async {
     final sorted = [...orders]
       ..sort((a, b) => a.paidAtOrFallback.compareTo(b.paidAtOrFallback));
-    final total = sorted.fold<double>(0, (s, o) => s + o.total);
+    final baseTotal = sorted.fold<double>(0, (s, o) => s + o.total);
     final subtotal = sorted.fold<double>(0, (s, o) => s + o.subtotal);
     final tax = sorted.fold<double>(0, (s, o) => s + o.tax);
+    final surchargesTotal =
+        sorted.fold<double>(0, (s, o) => s + o.surchargesTotal);
+    final deliveryTotal = sorted.fold<double>(0, (s, o) => s + o.deliveryFee);
+    final tipTotal = sorted.fold<double>(0, (s, o) => s + o.tip);
+    final total = sorted.fold<double>(0, (s, o) => s + o.chargedTotal);
     final table = sorted.first.tableNumber;
     final customer = sorted
         .map((o) => o.customerName.trim())
@@ -257,7 +274,7 @@ class GroupedReceiptPrintService {
     for (final order in sorted) {
       final payments = order.payments.isNotEmpty
           ? order.payments
-          : [OrderPayment(method: order.paymentMethod, amount: order.total)];
+          : [OrderPayment(method: order.paymentMethod, amount: order.chargedTotal)];
       for (final p in payments) {
         final label = settings.paymentLabel(p.method.name);
         paymentSummary[label] = (paymentSummary[label] ?? 0) + p.amount;
@@ -329,13 +346,29 @@ class GroupedReceiptPrintService {
                   ],
                 ),
               ),
-              _row('Total pedido', formatCop(order.total), strong: true),
+              if (order.surcharges.isNotEmpty || order.deliveryFee > 0) ...[
+                pw.Padding(
+                  padding: const pw.EdgeInsets.only(top: 2, bottom: 4),
+                  child: pw.Container(height: 0.5, color: PdfColors.grey300),
+                ),
+                ...order.surcharges.map((c) => _row(
+                      c.note.trim().isNotEmpty ? c.note.trim() : 'Cargo adicional',
+                      formatCop(c.amount),
+                    )),
+                if (order.deliveryFee > 0)
+                  _row('Domicilio', formatCop(order.deliveryFee)),
+              ],
+              if (order.tip > 0) _row('Propina', formatCop(order.tip)),
+              _row('Total pedido', formatCop(order.chargedTotal), strong: true),
               pw.SizedBox(height: 4),
             ];
           }),
           pw.Divider(),
-          _row('Subtotal', formatCop(subtotal)),
-          _row('Impuestos', formatCop(tax)),
+          _row('Subtotal', formatCop(subtotal + surchargesTotal + deliveryTotal)),
+          if (deliveryTotal > 0)
+            _row('Domicilio (no incluido en ventas)', formatCop(deliveryTotal)),
+          if (tipTotal > 0)
+            _row('Propina (no incluida en ventas)', formatCop(tipTotal)),
           _row('TOTAL PAGADO', formatCop(total), strong: true, fontSize: 11),
           if (paymentSummary.isNotEmpty) ...[
             pw.SizedBox(height: 6),

@@ -18,6 +18,7 @@ import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
 import 'new_order_screen.dart';
 import 'payment_sheet.dart';
+import 'payment_success_screen.dart';
 
 Future<void> _printOrderReceipt(
   BuildContext context,
@@ -507,17 +508,104 @@ class OrderDetailScreen extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (order.surcharges.isNotEmpty || order.deliveryFee > 0) ...[
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 4),
+                        child: Divider(height: 1, color: Color(0xFFF0EEEB)),
+                      ),
+                      ...order.surcharges.map(
+                        (c) => Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 7),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: AppTheme.canvas,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Center(
+                                  child: Icon(Icons.add_circle_outline_rounded,
+                                      size: 18, color: Color(0xFF78716C)),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  c.note.trim().isNotEmpty
+                                      ? c.note.trim()
+                                      : 'Cargo adicional',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.ink,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                formatCop(c.amount),
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.ink,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (order.deliveryFee > 0)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 7),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: AppTheme.canvas,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Center(
+                                  child: Icon(Icons.delivery_dining_outlined,
+                                      size: 18, color: Color(0xFF78716C)),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              const Expanded(
+                                child: Text(
+                                  'Domicilio',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.ink,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                formatCop(order.deliveryFee),
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.ink,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
                     const Divider(height: 20),
-                    _TotalRow(label: 'Subtotal', value: order.subtotal),
                     _TotalRow(
-                      label: 'Impuestos',
-                      value: order.tax,
-                      valueLabel: order.tax == 0 ? 'Incluidos' : null,
+                      label: 'Subtotal',
+                      value: order.subtotal + order.surchargesTotal + order.deliveryFee,
                     ),
+                    if (order.tip > 0)
+                      _TotalRow(label: 'Propina', value: order.tip),
                     const SizedBox(height: 4),
                     _TotalRow(
-                      label: 'Total',
-                      value: order.total,
+                      label: 'Total cobrado',
+                      value: order.chargedTotal,
                       emphasize: true,
                     ),
                   ],
@@ -828,35 +916,69 @@ class OrderDetailScreen extends StatelessWidget {
                             ),
                           );
                           if (confirmed != true || !context.mounted) return;
-                          final payments = await showPaymentSheet(
+                          final result = await showPaymentSheet(
                             context,
                             total: total,
                             title: 'Cobrar Mesa $table',
                             subtitle:
                                 '${payable.length} pedidos · ${formatCop(total)}',
                           );
-                          if (payments == null) return;
+                          if (result == null) return;
                           await repository.markGroupPaid(
                             table,
-                            payments: payments,
+                            payments: result.payments,
+                            surcharges: result.surcharges,
+                            deliveryFee: result.deliveryFee,
+                            tip: result.tip,
+                          );
+                          if (!context.mounted) return;
+                          await Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => PaymentSuccessScreen(
+                                orderIds: payable.map((o) => o.id).toList(),
+                                baseTotal: total,
+                                surcharges: result.surcharges,
+                                surchargesTotal: result.surcharges.fold<double>(
+                                    0, (s, c) => s + c.amount),
+                                deliveryFee: result.deliveryFee,
+                                tip: result.tip,
+                                totalCharged: result.totalCharged,
+                                payments: result.payments,
+                                groupTitle:
+                                    'Mesa $table · ${payable.length} pedidos',
+                              ),
+                            ),
                           );
                         } else {
-                          final payments = await showPaymentSheet(
+                          final result = await showPaymentSheet(
                             context,
                             total: total,
                             title: 'Cobrar ${order.code}',
                             subtitle: order.customerName,
                           );
-                          if (payments == null) return;
+                          if (result == null) return;
                           await repository.markOrderPaid(
                             order.id,
-                            payments: payments,
+                            payments: result.payments,
+                            surcharges: result.surcharges,
+                            deliveryFee: result.deliveryFee,
+                            tip: result.tip,
                           );
-                        }
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Cobrado: ${formatCop(total)}'),
+                          if (!context.mounted) return;
+                          await Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => PaymentSuccessScreen(
+                                orderIds: [order.id],
+                                baseTotal: total,
+                                surcharges: result.surcharges,
+                                surchargesTotal: result.surcharges.fold<double>(
+                                    0, (s, c) => s + c.amount),
+                                deliveryFee: result.deliveryFee,
+                                tip: result.tip,
+                                totalCharged: result.totalCharged,
+                                payments: result.payments,
+                                groupTitle: order.code,
+                              ),
                             ),
                           );
                         }

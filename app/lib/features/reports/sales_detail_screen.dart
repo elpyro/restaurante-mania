@@ -61,7 +61,10 @@ class SalesDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final total = orders.fold<double>(0, (sum, order) => sum + order.total);
+    final total = orders.fold<double>(0, (sum, order) => sum + order.salesTotal);
+    final deliveryTotal =
+        orders.fold<double>(0, (sum, order) => sum + order.deliveryFee);
+    final tipTotal = orders.fold<double>(0, (sum, order) => sum + order.tip);
     final sorted = [...orders]
       ..sort((a, b) => b.paidAtOrFallback.compareTo(a.paidAtOrFallback));
     final groups = _groupOrders(sorted);
@@ -109,7 +112,7 @@ class SalesDetailScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Total cobrado',
+                          'Ventas (sin propina)',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -124,6 +127,15 @@ class SalesDetailScreen extends StatelessWidget {
                             color: AppTheme.ink,
                           ),
                         ),
+                        if (deliveryTotal > 0 || tipTotal > 0)
+                          Text(
+                            'Domicilios: ${formatCop(deliveryTotal)} · Propinas: ${formatCop(tipTotal)} · Cobrado: ${formatCop(total + deliveryTotal + tipTotal)}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF78716C),
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -171,7 +183,7 @@ class GroupedSaleTile extends StatelessWidget {
     final settings = context.read<RestaurantRepository>().settings;
     final sorted = [...orders]
       ..sort((a, b) => a.paidAtOrFallback.compareTo(b.paidAtOrFallback));
-    final total = sorted.fold<double>(0, (s, o) => s + o.total);
+    final total = sorted.fold<double>(0, (s, o) => s + o.salesTotal);
     final table = sorted.first.tableNumber;
     final customer = sorted
         .map((o) => o.customerName.trim())
@@ -335,7 +347,7 @@ class _GroupedOrderRow extends StatelessWidget {
                 ),
               ),
               Text(
-                formatCop(order.total),
+                formatCop(order.salesTotal),
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
@@ -444,7 +456,7 @@ class SaleTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    formatCop(order.total),
+                    formatCop(order.salesTotal),
                     style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w800,

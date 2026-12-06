@@ -15,6 +15,9 @@ class CashShift {
     this.closedByName,
     this.orderCount = 0,
     this.total = 0,
+    this.salesTotal = 0,
+    this.deliveryTotal = 0,
+    this.tipTotal = 0,
     this.totalsByPaymentMethod = const {},
     this.closingAmount,
     this.notes = '',
@@ -30,7 +33,12 @@ class CashShift {
   final String? closedBy;
   final String? closedByName;
   final int orderCount;
+  /// Total cobrado (ventas + domicilios + propinas).
   final double total;
+  /// Ventas sin domicilio ni propina.
+  final double salesTotal;
+  final double deliveryTotal;
+  final double tipTotal;
   final Map<PaymentMethod, double> totalsByPaymentMethod;
   final double? closingAmount;
   final String notes;
@@ -54,6 +62,9 @@ class CashShift {
     String? closedByName,
     int? orderCount,
     double? total,
+    double? salesTotal,
+    double? deliveryTotal,
+    double? tipTotal,
     Map<PaymentMethod, double>? totalsByPaymentMethod,
     double? closingAmount,
     String? notes,
@@ -70,6 +81,9 @@ class CashShift {
       closedByName: closedByName ?? this.closedByName,
       orderCount: orderCount ?? this.orderCount,
       total: total ?? this.total,
+      salesTotal: salesTotal ?? this.salesTotal,
+      deliveryTotal: deliveryTotal ?? this.deliveryTotal,
+      tipTotal: tipTotal ?? this.tipTotal,
       totalsByPaymentMethod:
           totalsByPaymentMethod ?? this.totalsByPaymentMethod,
       closingAmount: closingAmount ?? this.closingAmount,
@@ -89,6 +103,9 @@ class CashShift {
         'closedByName': closedByName,
         'orderCount': orderCount,
         'total': total,
+        'salesTotal': salesTotal,
+        'deliveryTotal': deliveryTotal,
+        'tipTotal': tipTotal,
         'totalsByPaymentMethod': {
           for (final entry in totalsByPaymentMethod.entries)
             entry.key.name: entry.value,
@@ -109,6 +126,8 @@ class CashShift {
         }
       }
     }
+    final total = (json['total'] as num?)?.toDouble() ?? 0;
+    final salesTotal = (json['salesTotal'] as num?)?.toDouble() ?? total;
     return CashShift(
       id: json['id'] as String? ?? '',
       label: json['label'] as String? ?? '',
@@ -120,7 +139,10 @@ class CashShift {
       closedBy: json['closedBy'] as String?,
       closedByName: json['closedByName'] as String?,
       orderCount: (json['orderCount'] as num?)?.toInt() ?? 0,
-      total: (json['total'] as num?)?.toDouble() ?? 0,
+      total: total,
+      salesTotal: salesTotal,
+      deliveryTotal: (json['deliveryTotal'] as num?)?.toDouble() ?? 0,
+      tipTotal: (json['tipTotal'] as num?)?.toDouble() ?? 0,
       totalsByPaymentMethod: totals,
       closingAmount: (json['closingAmount'] as num?)?.toDouble(),
       notes: json['notes'] as String? ?? '',

@@ -11,6 +11,7 @@ import '../../core/widgets/order_card.dart';
 import 'new_order_screen.dart';
 import 'order_detail_screen.dart';
 import 'payment_sheet.dart';
+import 'payment_success_screen.dart';
 
 class OrdersScreen extends StatefulWidget {
   const OrdersScreen({super.key, this.initialFilter = 'toCollect'});
@@ -442,23 +443,37 @@ class _OrdersScreenState extends State<OrdersScreen> {
     );
     if (confirmed != true) return;
     if (!context.mounted) return;
-    final payments = await showPaymentSheet(
+    final result = await showPaymentSheet(
       context,
       total: total,
       title: 'Cobrar Mesa $tableNumber',
       subtitle: '${payable.length} pedidos · ${formatCop(total)}',
     );
-    if (payments == null) return;
-    await repository.markGroupPaid(tableNumber, payments: payments);
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${payable.length} pedidos cobrados · ${formatCop(total)}',
-          ),
+    if (result == null) return;
+    await repository.markGroupPaid(
+      tableNumber,
+      payments: result.payments,
+      surcharges: result.surcharges,
+      deliveryFee: result.deliveryFee,
+      tip: result.tip,
+    );
+    if (!context.mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PaymentSuccessScreen(
+          orderIds: payable.map((o) => o.id).toList(),
+          baseTotal: total,
+          surcharges: result.surcharges,
+          surchargesTotal:
+              result.surcharges.fold<double>(0, (s, c) => s + c.amount),
+          deliveryFee: result.deliveryFee,
+          tip: result.tip,
+          totalCharged: result.totalCharged,
+          payments: result.payments,
+          groupTitle: 'Mesa $tableNumber · ${payable.length} pedidos',
         ),
-      );
-    }
+      ),
+    );
   }
 
   @override
@@ -813,14 +828,37 @@ class _OrdersScreenState extends State<OrdersScreen> {
         actions.add(
           OutlinedButton.icon(
             onPressed: () async {
-              final payments = await showPaymentSheet(
+              final result = await showPaymentSheet(
                 context,
                 total: order.total,
                 title: 'Cobrar ${order.code}',
                 subtitle: order.customerName,
               );
-              if (payments == null) return;
-              await repository.markOrderPaid(order.id, payments: payments);
+              if (result == null) return;
+              await repository.markOrderPaid(
+                order.id,
+                payments: result.payments,
+                surcharges: result.surcharges,
+                deliveryFee: result.deliveryFee,
+                tip: result.tip,
+              );
+              if (!context.mounted) return;
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => PaymentSuccessScreen(
+                    orderIds: [order.id],
+                    baseTotal: order.total,
+                    surcharges: result.surcharges,
+                    surchargesTotal: result.surcharges
+                        .fold<double>(0, (s, c) => s + c.amount),
+                    deliveryFee: result.deliveryFee,
+                    tip: result.tip,
+                    totalCharged: result.totalCharged,
+                    payments: result.payments,
+                    groupTitle: order.code,
+                  ),
+                ),
+              );
             },
             icon: const Icon(Icons.payments_outlined, size: 16),
             label: const Text('Cobrar'),

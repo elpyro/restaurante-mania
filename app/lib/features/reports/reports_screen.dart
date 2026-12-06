@@ -149,9 +149,27 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ),
               const SizedBox(height: 10),
               _SummaryRow(
+                label: 'Ventas (sin propina/domicilio)',
+                value: formatCop(
+                  orders.fold(0, (sum, order) => sum + order.salesTotal),
+                ),
+              ),
+              _SummaryRow(
+                label: 'Domicilios',
+                value: formatCop(
+                  orders.fold(0, (sum, order) => sum + order.deliveryFee),
+                ),
+              ),
+              _SummaryRow(
+                label: 'Propinas',
+                value: formatCop(
+                  orders.fold(0, (sum, order) => sum + order.tip),
+                ),
+              ),
+              _SummaryRow(
                 label: 'Total cobrado',
                 value: formatCop(
-                  orders.fold(0, (sum, order) => sum + order.total),
+                  orders.fold(0, (sum, order) => sum + order.chargedTotal),
                 ),
               ),
               ...totals.entries.map(
@@ -229,7 +247,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final canViewHistory = _canViewHistory(repository);
     final historical = _showHistorical(repository);
     final scoped = _scopedOrders(repository);
-    final total = scoped.fold<double>(0, (sum, order) => sum + order.total);
+    final total = scoped.fold<double>(0, (sum, order) => sum + order.salesTotal);
+    final deliveryTotal =
+        scoped.fold<double>(0, (sum, order) => sum + order.deliveryFee);
+    final tipTotal = scoped.fold<double>(0, (sum, order) => sum + order.tip);
     final average = scoped.isEmpty ? 0.0 : total / scoped.length;
     final itemsSold = scoped.fold<int>(
       0,
@@ -357,6 +378,38 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: StatCard(
+                  label: 'Domicilios',
+                  value: formatCop(deliveryTotal),
+                  icon: Icons.delivery_dining_outlined,
+                  accent: const Color(0xFF2563EB),
+                  subtitle: 'No incluido en ventas',
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: StatCard(
+                  label: 'Propinas',
+                  value: formatCop(tipTotal),
+                  icon: Icons.volunteer_activism_outlined,
+                  accent: const Color(0xFFEA580C),
+                  subtitle: 'No incluida en ventas',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          StatCard(
+            label: 'Total cobrado',
+            value: formatCop(total + deliveryTotal + tipTotal),
+            icon: Icons.account_balance_wallet_outlined,
+            accent: AppTheme.brandDark,
+            subtitle: 'Ventas + domicilios + propinas',
           ),
           const SizedBox(height: 10),
           Row(
@@ -638,7 +691,7 @@ class _ShiftHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final repository = context.watch<RestaurantRepository>();
     final orders = repository.currentShiftOrders;
-    final total = orders.fold<double>(0, (sum, order) => sum + order.total);
+    final total = orders.fold<double>(0, (sum, order) => sum + order.salesTotal);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(

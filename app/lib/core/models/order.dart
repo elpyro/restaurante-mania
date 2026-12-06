@@ -137,6 +137,20 @@ class OrderPayment {
       );
 }
 
+class OrderCharge {
+  const OrderCharge({required this.amount, this.note = ''});
+
+  final double amount;
+  final String note;
+
+  Map<String, dynamic> toJson() => {'amount': amount, 'note': note};
+
+  factory OrderCharge.fromJson(Map<String, dynamic> json) => OrderCharge(
+        amount: (json['amount'] as num?)?.toDouble() ?? 0,
+        note: json['note'] as String? ?? '',
+      );
+}
+
 class OrderAuditEntry {
   const OrderAuditEntry({
     required this.action,
@@ -226,6 +240,9 @@ class Order {
     required this.paymentStatus,
     required this.paymentMethod,
     this.payments = const [],
+    this.surcharges = const [],
+    this.deliveryFee = 0,
+    this.tip = 0,
     required this.notes,
     required this.createdAt,
     required this.updatedAt,
@@ -258,6 +275,12 @@ class Order {
   final PaymentStatus paymentStatus;
   final PaymentMethod paymentMethod;
   final List<OrderPayment> payments;
+  /// Cargos adicionales. Se suman al cobro y a ventas.
+  final List<OrderCharge> surcharges;
+  /// Domicilio. Se suma al cobro pero se excluye de ventas.
+  final double deliveryFee;
+  /// Propina. Se suma al cobro pero se excluye de ventas.
+  final double tip;
   final String notes;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -286,6 +309,15 @@ class Order {
   final List<OrderAuditEntry> auditLog;
 
   int get itemCount => items.fold(0, (sum, item) => sum + item.quantity);
+
+  double get surchargesTotal =>
+      surcharges.fold(0, (sum, charge) => sum + charge.amount);
+
+  /// Total realmente cobrado (base + cargos adicionales + domicilio + propina).
+  double get chargedTotal => total + surchargesTotal + deliveryFee + tip;
+
+  /// Total para ventas/reportes: incluye cargos adicionales, excluye domicilio y propina.
+  double get salesTotal => total + surchargesTotal;
 
   /// Pedidos heredados no tenían `paidAt`; se usa la última actualización y,
   /// como último recurso, la creación, para no perderlos de los reportes.
@@ -319,6 +351,9 @@ class Order {
     PaymentStatus? paymentStatus,
     PaymentMethod? paymentMethod,
     List<OrderPayment>? payments,
+    List<OrderCharge>? surcharges,
+    double? deliveryFee,
+    double? tip,
     String? notes,
     DateTime? updatedAt,
     bool? synced,
@@ -350,6 +385,9 @@ class Order {
       paymentStatus: paymentStatus ?? this.paymentStatus,
       paymentMethod: paymentMethod ?? this.paymentMethod,
       payments: payments ?? this.payments,
+      surcharges: surcharges ?? this.surcharges,
+      deliveryFee: deliveryFee ?? this.deliveryFee,
+      tip: tip ?? this.tip,
       notes: notes ?? this.notes,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -385,6 +423,9 @@ class Order {
         'paymentStatus': paymentStatus.name,
         'paymentMethod': paymentMethod.name,
         'payments': payments.map((p) => p.toJson()).toList(),
+        'surcharges': surcharges.map((c) => c.toJson()).toList(),
+        'deliveryFee': deliveryFee,
+        'tip': tip,
         'notes': notes,
         'createdAt': createdAt.toIso8601String(),
         'updatedAt': updatedAt.toIso8601String(),
@@ -424,6 +465,12 @@ class Order {
             .whereType<Map<String, dynamic>>()
             .map(OrderPayment.fromJson)
             .toList(),
+        surcharges: (json['surcharges'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(OrderCharge.fromJson)
+            .toList(),
+        deliveryFee: (json['deliveryFee'] as num?)?.toDouble() ?? 0,
+        tip: (json['tip'] as num?)?.toDouble() ?? 0,
         notes: json['notes'] as String? ?? '',
         createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ??
             DateTime.now(),
