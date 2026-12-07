@@ -183,7 +183,7 @@ class GroupedSaleTile extends StatelessWidget {
     final settings = context.read<RestaurantRepository>().settings;
     final sorted = [...orders]
       ..sort((a, b) => a.paidAtOrFallback.compareTo(b.paidAtOrFallback));
-    final total = sorted.fold<double>(0, (s, o) => s + o.salesTotal);
+    final total = sorted.fold<double>(0, (s, o) => s + o.chargedTotal);
     final table = sorted.first.tableNumber;
     final customer = sorted
         .map((o) => o.customerName.trim())
@@ -347,7 +347,7 @@ class _GroupedOrderRow extends StatelessWidget {
                 ),
               ),
               Text(
-                formatCop(order.salesTotal),
+                formatCop(order.chargedTotal),
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
@@ -456,7 +456,7 @@ class SaleTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    formatCop(order.salesTotal),
+                    formatCop(order.chargedTotal),
                     style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w800,

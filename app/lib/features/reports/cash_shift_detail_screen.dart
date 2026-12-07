@@ -92,8 +92,8 @@ class CashShiftDetailScreen extends StatelessWidget {
                   children: [
                     Expanded(
                       child: _Metric(
-                        label: 'Total cobrado',
-                        value: formatCop(shift.total),
+                        label: 'Ventas (sin domicilio/propina)',
+                        value: formatCop(shift.salesTotal),
                       ),
                     ),
                     Expanded(
@@ -103,6 +103,28 @@ class CashShiftDetailScreen extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _Metric(
+                        label: 'Domicilios',
+                        value: formatCop(shift.deliveryTotal),
+                      ),
+                    ),
+                    Expanded(
+                      child: _Metric(
+                        label: 'Propinas',
+                        value: formatCop(shift.tipTotal),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                _Metric(
+                  label: 'Total cobrado',
+                  value: formatCop(shift.total),
                 ),
                 if (totals.isNotEmpty) ...[
                   const SizedBox(height: 14),
