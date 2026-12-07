@@ -1,9 +1,9 @@
-import 'dart:io';
-
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'file_image_stub.dart' if (dart.library.io) 'file_image_io.dart' as file_image;
 
 /// Una línea «N etiqueta» con el número en negrita y coloreado.
 class StatCardLine {
@@ -451,19 +451,27 @@ class MenuItemImage extends StatelessWidget {
     final content = url.isEmpty
         ? fallback()
         : (url.startsWith('http://') || url.startsWith('https://'))
-        ? CachedNetworkImage(
-            imageUrl: url,
+        ? (kIsWeb
+            ? Image.network(
+                url,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => fallback(),
+              )
+            : CachedNetworkImage(
+                imageUrl: url,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                errorWidget: (_, _, _) => fallback(),
+              ))
+        : file_image.fileImage(
+            url,
             width: size,
             height: size,
             fit: BoxFit.cover,
-            errorWidget: (_, _, _) => fallback(),
-          )
-        : Image.file(
-            File(url),
-            width: size,
-            height: size,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => fallback(),
+            errorBuilder: (_, __, ___) => fallback(),
           );
 
     return ClipRRect(

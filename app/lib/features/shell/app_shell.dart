@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +10,9 @@ import '../../core/data/repository.dart';
 import '../../core/models/app_tab.dart';
 import '../../core/models/role.dart';
 import '../../core/services/notification_service.dart';
+import '../../core/services/web_notification_sound_stub.dart'
+    if (dart.library.html) '../../core/services/web_notification_sound_web.dart'
+    as web_sound;
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
@@ -36,6 +40,7 @@ class _AppShellState extends State<AppShell> {
   RestaurantRepository? _notificationRepository;
   DateTime? _lastBackAt;
   Timer? _subscriptionTimer;
+  StreamSubscription<NotificationEvent>? _notificationEventsSub;
 
   @override
   void didChangeDependencies() {
@@ -48,6 +53,8 @@ class _AppShellState extends State<AppShell> {
     _notificationRepository = repository;
     final target = repository.notificationTarget;
     target.addListener(_onNotificationTarget);
+    _notificationEventsSub ??=
+        NotificationService.instance.events.listen(_onNotificationEvent);
     final pending = target.value;
     if (pending != null) {
       target.value = null;
@@ -73,6 +80,7 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     _subscriptionTimer?.cancel();
+    _notificationEventsSub?.cancel();
     _notificationRepository?.notificationTarget.removeListener(
       _onNotificationTarget,
     );
@@ -86,6 +94,37 @@ class _AppShellState extends State<AppShell> {
     if (target == null) return;
     repository.notificationTarget.value = null;
     _applyNotificationTarget(target);
+  }
+
+  void _onNotificationEvent(NotificationEvent event) {
+    if (!mounted) return;
+    if (kIsWeb) {
+      final tone = NotificationService.instance.preferences.toneFor(event.type);
+      unawaited(web_sound.playWebNotificationTone(tone.value));
+    }
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('${event.title}: ${event.body}'),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 4),
+          action: SnackBarAction(
+            label: 'Ver',
+            onPressed: () {
+              _applyNotificationTarget(
+                NotificationTarget(
+                  type: event.type,
+                  orderFilter: event.type.orderFilter,
+                  orderId: event.orderId,
+                ),
+              );
+            },
+          ),
+        ),
+      );
   }
 
   void _applyNotificationTarget(NotificationTarget target) {
@@ -286,6 +325,56 @@ class _AppShellState extends State<AppShell> {
             ],
           ),
           actions: [
+            if (kIsWeb)
+              IconButton(
+                tooltip: 'Actualizar datos',
+                onPressed: repository.isSyncing
+                    ? null
+                    : () async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        messenger
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            const SnackBar(
+                              content: Text('Actualizando datos...'),
+                              duration: Duration(seconds: 1),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        try {
+                          await repository.refreshAll();
+                          if (!context.mounted) return;
+                          messenger
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Datos actualizados (${repository.orders.length} pedidos)',
+                                ),
+                                duration: const Duration(seconds: 2),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                        } catch (e) {
+                          if (!context.mounted) return;
+                          messenger
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(
+                              SnackBar(
+                                content: Text('Error al actualizar: $e'),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                        }
+                      },
+                icon: repository.isSyncing
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh_rounded),
+              ),
             PopupMenuButton<String>(
               tooltip: 'Cuenta',
               onSelected: (value) {
@@ -425,9 +514,15 @@ class _AppShellState extends State<AppShell> {
                 ],
               ),
             Expanded(
-              child: IndexedStack(
-                index: index,
-                children: destinations.map((item) => item.builder()).toList(),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1400),
+                  child: IndexedStack(
+                    index: index,
+                    children: destinations.map((item) => item.builder()).toList(),
+                  ),
+                ),
               ),
             ),
           ],

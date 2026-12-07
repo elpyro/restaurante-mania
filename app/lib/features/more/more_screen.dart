@@ -38,128 +38,152 @@ class MoreScreen extends StatelessWidget {
       );
     }
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [AppTheme.brand, AppTheme.brandDark],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(20),
+    final tiles = <Widget>[
+      _MenuTile(
+        icon: Icons.bar_chart_rounded,
+        label: 'Reportes de ventas',
+        subtitle: 'Ventas, ticket promedio y productos top',
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const ReportsScreen(showAppBar: true),
           ),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 26,
-                backgroundColor: Colors.white.withValues(alpha: 0.2),
-                child: Text(
-                  user?.initials ?? '?',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
+        ),
+      ),
+      _MenuTile(
+        icon: Icons.settings_outlined,
+        label: 'Configuración',
+        subtitle: 'Restaurante, entrega, apariencia y avisos',
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+        ),
+      ),
+      if (role == UserRole.admin) ...[
+        if (repository.hasInventoryFeature)
+          _MenuTile(
+            icon: Icons.report_problem_outlined,
+            label: 'Pérdidas de inventario',
+            subtitle:
+                '${repository.inventoryLosses.length} registro(s) · '
+                '${repository.pendingInventoryLosses.length} pendiente(s)',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const InventoryLossesScreen(),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      user?.name ?? '',
+            ),
+          ),
+        _MenuTile(
+          icon: Icons.manage_accounts_outlined,
+          label: 'Usuarios',
+          subtitle:
+              '${repository.users.length} cuentas · alta, edición y roles',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const UsersScreen()),
+          ),
+        ),
+      ],
+      _MenuTile(
+        icon: Icons.workspace_premium_outlined,
+        label: 'Suscripción',
+        subtitle: 'Plan, estado y contacto de soporte',
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const SubscriptionScreen()),
+        ),
+      ),
+      _MenuTile(
+        icon: Icons.logout_rounded,
+        label: 'Cerrar sesión',
+        subtitle: 'Volver a la pantalla de acceso',
+        danger: true,
+        onTap: () => unawaited(repository.logout()),
+      ),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 900;
+        final columns = constraints.maxWidth >= 1200 ? 3 : 2;
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [AppTheme.brand, AppTheme.brandDark],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 26,
+                    backgroundColor: Colors.white.withValues(alpha: 0.2),
+                    child: Text(
+                      user?.initials ?? '?',
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 17,
+                        fontSize: 18,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    Text(
-                      '${role.label} · ${user?.email ?? ''}',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.85),
-                        fontSize: 10.5,
-                      ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          user?.name ?? '',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          '${role.label} · ${user?.email ?? ''}',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.85),
+                            fontSize: 10.5,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 4),
-          child: HelpHint(
-            'Esta pantalla agrupa las herramientas de administración: '
-            'reportes, configuración, pérdidas, usuarios y acceso a la web. '
-            'Úsala para administrar el restaurante guardando cada sección. '
-            'Tip: la última sincronización se ve arriba.',
-          ),
-        ),
-        const SizedBox(height: 12),
-        _MenuTile(
-          icon: Icons.bar_chart_rounded,
-          label: 'Reportes de ventas',
-          subtitle: 'Ventas, ticket promedio y productos top',
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const ReportsScreen(showAppBar: true),
-            ),
-          ),
-        ),
-        _MenuTile(
-          icon: Icons.settings_outlined,
-          label: 'Configuración',
-          subtitle: 'Restaurante, entrega, apariencia y avisos',
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
-          ),
-        ),
-        if (role == UserRole.admin) ...[
-          if (repository.hasInventoryFeature)
-            _MenuTile(
-              icon: Icons.report_problem_outlined,
-              label: 'Pérdidas de inventario',
-              subtitle:
-                  '${repository.inventoryLosses.length} registro(s) · '
-                  '${repository.pendingInventoryLosses.length} pendiente(s)',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const InventoryLossesScreen(),
-                ),
+                  ),
+                ],
               ),
             ),
-          _MenuTile(
-            icon: Icons.manage_accounts_outlined,
-            label: 'Usuarios',
-            subtitle:
-                '${repository.users.length} cuentas · alta, edición y roles',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const UsersScreen()),
+            const SizedBox(height: 14),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 4),
+              child: HelpHint(
+                'Esta pantalla agrupa las herramientas de administración: '
+                'reportes, configuración, pérdidas, usuarios y acceso a la web. '
+                'Úsala para administrar el restaurante guardando cada sección. '
+                'Tip: la última sincronización se ve arriba.',
+              ),
             ),
-          ),
-        ],
-        _MenuTile(
-          icon: Icons.workspace_premium_outlined,
-          label: 'Suscripción',
-          subtitle: 'Plan, estado y contacto de soporte',
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const SubscriptionScreen()),
-          ),
-        ),
-        _MenuTile(
-          icon: Icons.logout_rounded,
-          label: 'Cerrar sesión',
-          subtitle: 'Volver a la pantalla de acceso',
-          danger: true,
-          onTap: () => unawaited(repository.logout()),
-        ),
-      ],
+            const SizedBox(height: 12),
+            if (wide)
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                  mainAxisExtent: 86,
+                ),
+                itemCount: tiles.length,
+                itemBuilder: (context, index) => tiles[index],
+              )
+            else
+              ...tiles,
+          ],
+        );
+      },
     );
   }
 }

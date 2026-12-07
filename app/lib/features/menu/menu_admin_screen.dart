@@ -1,4 +1,3 @@
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -14,6 +13,7 @@ import '../../core/models/role.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/file_image_stub.dart' if (dart.library.io) '../../core/widgets/file_image_io.dart' as file_image;
 import '../inventory/inventory_screen.dart';
 
 class MenuAdminScreen extends StatefulWidget {
@@ -338,115 +338,141 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
                         ),
                       ],
                     )
-                  : ListView.builder(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 96),
-                      itemCount: items.length,
-                    itemBuilder: (context, index) {
-                      final item = items[index];
-                      final category = repository.categoryById(item.categoryId);
-                      final outByIngredients = repository
-                          .isMenuItemOutOfStockByIngredients(item);
-                      final effectivelyAvailable = repository
-                          .isMenuItemEffectivelyAvailable(item);
-                      final statusColor = effectivelyAvailable
-                          ? AppTheme.success
-                          : AppTheme.danger;
-                      final statusLabel =
-                          outByIngredients && !item.manualUnavailable
-                          ? 'Agotado (sin ingredientes)'
-                          : item.status.label;
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: InkWell(
-                          onTap: canEdit
-                              ? () => _openEditor(repository, item: item)
-                              : null,
-                          borderRadius: BorderRadius.circular(16),
-                          child: Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: const Color(0xFFEDEAE6),
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final wide = constraints.maxWidth >= 900;
+                        final tileWidth = wide
+                            ? ((constraints.maxWidth - 32 - 12) / 2)
+                                .clamp(320.0, 560.0)
+                            : constraints.maxWidth - 32;
+
+                        Widget buildTile(MenuItem item) {
+                          final category =
+                              repository.categoryById(item.categoryId);
+                          final outByIngredients = repository
+                              .isMenuItemOutOfStockByIngredients(item);
+                          final effectivelyAvailable = repository
+                              .isMenuItemEffectivelyAvailable(item);
+                          final statusColor = effectivelyAvailable
+                              ? AppTheme.success
+                              : AppTheme.danger;
+                          final statusLabel =
+                              outByIngredients && !item.manualUnavailable
+                                  ? 'Agotado (sin ingredientes)'
+                                  : item.status.label;
+                          final tile = InkWell(
+                            onTap: canEdit
+                                ? () => _openEditor(repository, item: item)
+                                : null,
+                            borderRadius: BorderRadius.circular(16),
+                            child: Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: const Color(0xFFEDEAE6),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  MenuItemImage(
+                                    imageUrl: item.imageUrl,
+                                    emoji: item.emoji,
+                                    size: 46,
+                                    borderRadius: 12,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          item.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppTheme.ink,
+                                          ),
+                                        ),
+                                        Text(
+                                          '${category?.name ?? 'Sin categoría'} · ${formatCop(item.price)}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 10.5,
+                                            color: Color(0xFF78716C),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        StatusPill(
+                                          label: statusLabel,
+                                          color: statusColor,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (canEdit) ...[
+                                    IconButton(
+                                      tooltip: item.featured
+                                          ? 'Quitar de favoritos de la web'
+                                          : 'Mostrar en favoritos de la web',
+                                      color: item.featured
+                                          ? const Color(0xFFF59E0B)
+                                          : const Color(0xFFA8A29E),
+                                      icon: Icon(
+                                        item.featured
+                                            ? Icons.star_rounded
+                                            : Icons.star_border_rounded,
+                                      ),
+                                      onPressed: () =>
+                                          repository.toggleFavorite(item.id),
+                                    ),
+                                    Switch.adaptive(
+                                      value: effectivelyAvailable,
+                                      onChanged: (value) {
+                                        if (value && outByIngredients) {
+                                          _explainOutOfStock(repository, item);
+                                          return;
+                                        }
+                                        repository.toggleAvailability(item.id);
+                                      },
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
-                            child: Row(
-                              children: [
-                                MenuItemImage(
-                                  imageUrl: item.imageUrl,
-                                  emoji: item.emoji,
-                                  size: 46,
-                                  borderRadius: 12,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppTheme.ink,
-                                        ),
-                                      ),
-                                      Text(
-                                        '${category?.name ?? 'Sin categoría'} · ${formatCop(item.price)}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 10.5,
-                                          color: Color(0xFF78716C),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      StatusPill(
-                                        label: statusLabel,
-                                        color: statusColor,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (canEdit) ...[
-                                  IconButton(
-                                    tooltip: item.featured
-                                        ? 'Quitar de favoritos de la web'
-                                        : 'Mostrar en favoritos de la web',
-                                    color: item.featured
-                                        ? const Color(0xFFF59E0B)
-                                        : const Color(0xFFA8A29E),
-                                    icon: Icon(
-                                      item.featured
-                                          ? Icons.star_rounded
-                                          : Icons.star_border_rounded,
-                                    ),
-                                    onPressed: () =>
-                                        repository.toggleFavorite(item.id),
-                                  ),
-                                  Switch.adaptive(
-                                    value: effectivelyAvailable,
-                                    onChanged: (value) {
-                                      if (value && outByIngredients) {
-                                        _explainOutOfStock(repository, item);
-                                        return;
-                                      }
-                                      repository.toggleAvailability(item.id);
-                                    },
-                                  ),
-                                ],
-                              ],
+                          );
+                          return wide
+                              ? SizedBox(width: tileWidth, child: tile)
+                              : Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: tile,
+                                );
+                        }
+
+                        if (wide) {
+                          return SingleChildScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(16, 6, 16, 96),
+                            child: Wrap(
+                              spacing: 12,
+                              runSpacing: 10,
+                              children: [for (final item in items) buildTile(item)],
                             ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
+                          );
+                        }
+                        return ListView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 96),
+                          itemCount: items.length,
+                          itemBuilder: (context, index) => buildTile(items[index]),
+                        );
+                      },
+                    ),
             ),
           ),
         ],
@@ -701,18 +727,22 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
     final service = MediaUploadService(
       authService: repository.authServiceForMedia,
     );
-    final ext = p.extension(file.path).replaceFirst('.', '').toLowerCase();
+    final bytes = await file.readAsBytes();
+    final extFromName = p.extension(file.name).replaceFirst('.', '').toLowerCase();
+    final extFromPath = p.extension(file.path).replaceFirst('.', '').toLowerCase();
+    final ext = extFromName.isNotEmpty ? extFromName : extFromPath;
     final safeExt = ext.isEmpty ? (isVideo ? 'mp4' : 'jpg') : ext;
     final kind = isVideo ? 'videos' : 'images';
     final name =
         'tenants/${repository.tenantId}/menu/$kind/${DateTime.now().millisecondsSinceEpoch}.$safeExt';
     return service.uploadFile(
-      filePath: file.path,
+      filePath: file.name.isNotEmpty ? file.name : file.path,
       objectName: name,
       maxBytes: isVideo ? 30 * 1024 * 1024 : 6 * 1024 * 1024,
       allowedMimeTypes: isVideo
           ? MediaUploadService.allowedVideoMimeTypes
           : MediaUploadService.allowedImageMimeTypes,
+      bytes: bytes,
     );
   }
 
@@ -1403,11 +1433,11 @@ class _MediaPicker extends StatelessWidget {
               ],
             )
           else ...[
-            if (_isImage && File(path).existsSync())
+            if (_isImage && path.isNotEmpty)
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: Image.file(
-                  File(path),
+                child: file_image.fileImage(
+                  path,
                   height: 120,
                   width: double.infinity,
                   fit: BoxFit.cover,

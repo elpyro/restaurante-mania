@@ -1,8 +1,7 @@
-import 'dart:io';
 
+import 'dart:typed_data';
 import 'package:excel/excel.dart' hide Border;
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -79,13 +78,13 @@ class _CrmScreenState extends State<CrmScreen> {
       excel.delete('Sheet1');
       sheet.appendRow([
         TextCellValue('Nombre'),
-        TextCellValue('Teléfono'),
-        TextCellValue('Dirección'),
+        TextCellValue('Tel├®fono'),
+        TextCellValue('Direcci├│n'),
         TextCellValue('Etiquetas'),
         TextCellValue('Pedidos'),
         TextCellValue('Total gastado'),
-        TextCellValue('Último pedido'),
-        TextCellValue('Último tipo'),
+        TextCellValue('├Ültimo pedido'),
+        TextCellValue('├Ültimo tipo'),
         TextCellValue('Notas'),
       ]);
       for (final c in customers) {
@@ -101,16 +100,17 @@ class _CrmScreenState extends State<CrmScreen> {
           TextCellValue(c.notes),
         ]);
       }
-      final bytes = excel.save();
+            final bytes = excel.save();
       if (bytes == null) throw Exception('No se pudo generar el archivo');
-      final dir = await getTemporaryDirectory();
-      final file = File(
-        '${dir.path}/clientes_restaurante_mania_${DateTime.now().millisecondsSinceEpoch}.xlsx',
-      );
-      await file.writeAsBytes(bytes, flush: true);
+      final data = Uint8List.fromList(bytes);
       await Share.shareXFiles([
-        XFile(file.path),
-      ], text: 'Clientes Restaurante Manía');
+        XFile.fromData(
+          data,
+          name: 'clientes_restaurante_mania_${DateTime.now().millisecondsSinceEpoch}.xlsx',
+          mimeType:
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ),
+      ], text: 'Clientes Restaurante Mania');
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -142,9 +142,9 @@ class _CrmScreenState extends State<CrmScreen> {
           const Padding(
             padding: EdgeInsets.only(bottom: 10),
             child: HelpHint(
-              'Esta pantalla reúne clientes y visitas de la web. Úsala para '
-              'contactar recurrentes, revisar etiquetas y medir el tráfico del '
-              'catálogo. Tip: exporta la lista a Excel desde el botón superior.',
+              'Esta pantalla re├║ne clientes y visitas de la web. ├Üsala para '
+              'contactar recurrentes, revisar etiquetas y medir el tr├ífico del '
+              'cat├ílogo. Tip: exporta la lista a Excel desde el bot├│n superior.',
             ),
           ),
           Row(
@@ -233,7 +233,7 @@ class _CrmScreenState extends State<CrmScreen> {
               controller: _search,
               onChanged: (v) => setState(() => _query = v.trim()),
               decoration: InputDecoration(
-                hintText: 'Buscar nombre, teléfono, etiqueta...',
+                hintText: 'Buscar nombre, tel├®fono, etiqueta...',
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: _query.isEmpty
                     ? null
@@ -265,11 +265,11 @@ class _CrmScreenState extends State<CrmScreen> {
             itemBuilder: (_) => const [
               PopupMenuItem(
                 value: _CrmSort.recent,
-                child: Text('Más recientes'),
+                child: Text('M├ís recientes'),
               ),
               PopupMenuItem(value: _CrmSort.name, child: Text('Nombre')),
               PopupMenuItem(value: _CrmSort.spent, child: Text('Mayor gasto')),
-              PopupMenuItem(value: _CrmSort.orders, child: Text('Más pedidos')),
+              PopupMenuItem(value: _CrmSort.orders, child: Text('M├ís pedidos')),
             ],
             child: Container(
               height: 52,
@@ -304,13 +304,13 @@ class _CrmScreenState extends State<CrmScreen> {
           ),
         ],
       ),
-      const SectionHeader(title: 'Clientes con teléfono'),
+      const SectionHeader(title: 'Clientes con tel├®fono'),
       if (customers.isEmpty)
         const EmptyState(
           icon: Icons.person_search_outlined,
           title: 'Sin clientes',
           message:
-              'Solo aparecen clientes con número telefónico registrado en pedidos.',
+              'Solo aparecen clientes con n├║mero telef├│nico registrado en pedidos.',
         )
       else
         ...customers.map(
@@ -353,7 +353,7 @@ class _CrmScreenState extends State<CrmScreen> {
             accent: const Color(0xFF2563EB),
           ),
           StatCard(
-            label: 'Anónimos hoy',
+            label: 'An├│nimos hoy',
             value: '${anonymous.length}',
             icon: Icons.person_off_outlined,
             accent: AppTheme.brand,
@@ -366,7 +366,7 @@ class _CrmScreenState extends State<CrmScreen> {
         const EmptyState(
           icon: Icons.verified_user_outlined,
           title: 'Sin visitas registradas hoy',
-          message: 'Los clientes con perfil en la web aparecerán aquí.',
+          message: 'Los clientes con perfil en la web aparecer├ín aqu├¡.',
         )
       else
         ...registered.map(
@@ -376,12 +376,12 @@ class _CrmScreenState extends State<CrmScreen> {
           ),
         ),
       const SizedBox(height: 8),
-      const SectionHeader(title: 'Clientes anónimos'),
+      const SectionHeader(title: 'Clientes an├│nimos'),
       if (anonymous.isEmpty)
         const EmptyState(
           icon: Icons.person_off_outlined,
-          title: 'Sin visitas anónimas hoy',
-          message: 'Las visitas sin perfil guardado aparecerán aquí.',
+          title: 'Sin visitas an├│nimas hoy',
+          message: 'Las visitas sin perfil guardado aparecer├ín aqu├¡.',
         )
       else
         ...anonymous.map(
@@ -439,7 +439,7 @@ class _CrmScreenState extends State<CrmScreen> {
           icon: Icons.calendar_month_outlined,
           title: 'Sin historial de visitas',
           message:
-              'Las visitas realizadas en la web se agruparán por día aquí.',
+              'Las visitas realizadas en la web se agrupar├ín por d├¡a aqu├¡.',
         )
       else
         ...byDay.entries.map((entry) {
@@ -461,7 +461,7 @@ class _CrmScreenState extends State<CrmScreen> {
                 ),
               ),
               subtitle: Text(
-                '${visits.length} visita${visits.length == 1 ? '' : 's'} · $registered registrados · ${visits.length - registered} anónimos',
+                '${visits.length} visita${visits.length == 1 ? '' : 's'} ┬À $registered registrados ┬À ${visits.length - registered} an├│nimos',
                 style: const TextStyle(
                   fontSize: 11.5,
                   color: Color(0xFF78716C),
@@ -480,7 +480,7 @@ class _CrmScreenState extends State<CrmScreen> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: Text(
-                      'Y ${visits.length - 40} visitas más de este día',
+                      'Y ${visits.length - 40} visitas m├ís de este d├¡a',
                       style: const TextStyle(
                         fontSize: 11,
                         color: Color(0xFF78716C),
@@ -804,13 +804,13 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                     ),
                     _InfoChip(
                       icon: Icons.calendar_today_outlined,
-                      label: 'Último: ${formatDateTime(customer.lastOrderAt)}',
+                      label: '├Ültimo: ${formatDateTime(customer.lastOrderAt)}',
                     ),
                   ],
                 ),
                 _InfoRow(
                   icon: Icons.location_on_outlined,
-                  label: 'Dirección',
+                  label: 'Direcci├│n',
                   value: customer.address.isNotEmpty
                       ? customer.address
                       : 'No registrada',
@@ -835,7 +835,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                     (a) => Padding(
                       padding: const EdgeInsets.only(bottom: 2),
                       child: Text(
-                        '• $a',
+                        'ÔÇó $a',
                         style: const TextStyle(
                           fontSize: 12,
                           color: Color(0xFF78716C),
@@ -963,7 +963,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                                   ),
                                 ),
                                 Text(
-                                  '${formatDateTime(o.createdAt)} · ${o.status.label}',
+                                  '${formatDateTime(o.createdAt)} ┬À ${o.status.label}',
                                   style: const TextStyle(
                                     fontSize: 11,
                                     color: Color(0xFF78716C),

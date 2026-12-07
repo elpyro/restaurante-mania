@@ -1,6 +1,7 @@
-import 'dart:io';
+import '../../core/widgets/file_image_stub.dart' if (dart.library.io) '../../core/widgets/file_image_io.dart' as file_image;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' hide Category;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -258,25 +259,37 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
                       message: 'Cambia la categoría o la búsqueda.',
                     ),
                   )
-                : GridView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      final w = constraints.maxWidth;
+                      final cols = w >= 1200
+                          ? 5
+                          : w >= 900
+                              ? 4
+                              : w >= 600
+                                  ? 3
+                                  : 2;
+                      final ratio = w >= 900 ? 0.82 : 0.78;
+                      return GridView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: cols,
                           mainAxisSpacing: 10,
                           crossAxisSpacing: 10,
-                          childAspectRatio: 0.78,
+                          childAspectRatio: ratio,
                         ),
-                    itemCount: items.length,
-                    itemBuilder: (context, index) {
-                      final item = items[index];
-                      final line = _cart[item.id];
-                      return _MenuItemGridCard(
-                        item: item,
-                        quantity: line?.quantity ?? 0,
-                        onAdd: () => _add(item),
-                        onRemove: () => _remove(item),
-                        onDetail: () => _showDetail(item),
+                        itemCount: items.length,
+                        itemBuilder: (context, index) {
+                          final item = items[index];
+                          final line = _cart[item.id];
+                          return _MenuItemGridCard(
+                            item: item,
+                            quantity: line?.quantity ?? 0,
+                            onAdd: () => _add(item),
+                            onRemove: () => _remove(item),
+                            onDetail: () => _showDetail(item),
+                          );
+                        },
                       );
                     },
                   ),
@@ -1580,6 +1593,13 @@ class _DetailImage extends StatelessWidget {
     );
     if (url.isEmpty) return fallback();
     if (url.startsWith('http://') || url.startsWith('https://')) {
+      if (kIsWeb) {
+        return Image.network(
+          url,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => fallback(),
+        );
+      }
       return CachedNetworkImage(
         imageUrl: url,
         fit: BoxFit.cover,
@@ -1594,8 +1614,7 @@ class _DetailImage extends StatelessWidget {
         ),
       );
     }
-    return Image.file(
-      File(url),
+    return file_image.fileImage(url,
       fit: BoxFit.cover,
       errorBuilder: (_, _, _) => fallback(),
     );

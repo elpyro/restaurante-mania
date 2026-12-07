@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -366,25 +367,37 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 10),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 1.05,
-          children: AppearancePreset.values.map((preset) {
-            return _PresetCard(
-              preset: preset,
-              selected: preset == _preset,
-              badge: _heroBadgeController.text,
-              heroTitle: _heroTitleController.text,
-              colors: preset == AppearancePreset.custom
-                  ? _previewColors()
-                  : _presetStyles[preset]!.colors,
-              onTap: () => setState(() => _preset = preset),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final crossAxisCount = width >= 1100
+                ? 5
+                : width >= 800
+                    ? 4
+                    : width >= 520
+                        ? 3
+                        : 2;
+            return GridView.count(
+              crossAxisCount: crossAxisCount,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: 0.95,
+              children: AppearancePreset.values.map((preset) {
+                return _PresetCard(
+                  preset: preset,
+                  selected: preset == _preset,
+                  badge: _heroBadgeController.text,
+                  heroTitle: _heroTitleController.text,
+                  colors: preset == AppearancePreset.custom
+                      ? _previewColors()
+                      : _presetStyles[preset]!.colors,
+                  onTap: () => setState(() => _preset = preset),
+                );
+              }).toList(),
             );
-          }).toList(),
+          },
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
@@ -588,7 +601,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       // un JPEG con extensión .gif.
       final file = await picker.pickImage(source: ImageSource.gallery);
       if (file == null) return;
-      final mime = MediaUploadService.mimeTypeFromPath(file.path);
+      final bytes = await file.readAsBytes();
+      final mime = MediaUploadService.mimeTypeFromBytes(bytes);
       if (mime.isEmpty) {
         throw const MediaUploadException(
           'Usa una imagen JPG, PNG, WEBP o GIF.',
@@ -601,9 +615,10 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       final name =
           'tenants/${repository.tenantId}/appearance/$prefix-${DateTime.now().millisecondsSinceEpoch}.${mime.split('/').last.replaceAll('jpeg', 'jpg')}';
       final url = await service.uploadFile(
-        filePath: file.path,
+        filePath: file.name.isNotEmpty ? file.name : file.path,
         objectName: name,
         maxBytes: isBanner ? 6 * 1024 * 1024 : 2 * 1024 * 1024,
+        bytes: bytes,
       );
       final next = _draft().copyWith(
         bannerUrl: isBanner ? url : null,
@@ -769,12 +784,19 @@ class _AssetCard extends StatelessWidget {
             ),
             child: url == null
                 ? const Icon(Icons.image_outlined, color: Color(0xFFA8A29E))
-                : CachedNetworkImage(
-                    imageUrl: url!,
-                    fit: BoxFit.cover,
-                    errorWidget: (_, _, _) =>
-                        const Icon(Icons.broken_image_outlined),
-                  ),
+                : (kIsWeb
+                    ? Image.network(
+                        url!,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) =>
+                            const Icon(Icons.broken_image_outlined),
+                      )
+                    : CachedNetworkImage(
+                        imageUrl: url!,
+                        fit: BoxFit.cover,
+                        errorWidget: (_, _, _) =>
+                            const Icon(Icons.broken_image_outlined),
+                      )),
           ),
           const SizedBox(width: 10),
           Expanded(

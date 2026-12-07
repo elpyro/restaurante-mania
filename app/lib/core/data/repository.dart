@@ -2,7 +2,7 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+import 'package:http/http.dart' as http;
 import 'dart:math';
 
 import 'package:flutter/foundation.dart' hide Category;
@@ -335,6 +335,8 @@ class RestaurantRepository extends ChangeNotifier {
 
   static const _pollInterval = Duration(seconds: 30);
   static const _slowPollInterval = Duration(seconds: 150);
+  static Duration get _fastPoll => kIsWeb ? const Duration(seconds: 30) : _pollInterval;
+  static Duration get _slowPoll => kIsWeb ? const Duration(seconds: 150) : _slowPollInterval;
   static const bool _useRealtimeOrdersTables = true; // reversible
 
   /// Tenant activo. `mania` usa las claves históricas; los demás prefijan la
@@ -477,7 +479,7 @@ class RestaurantRepository extends ChangeNotifier {
           id: id,
           label: name?.isNotEmpty == true ? name! : id,
           description: (row['description'] as String?) ?? '',
-          emoji: (row['emoji'] as String?) ?? '🍽️',
+          emoji: (row['emoji'] as String?) ?? 'ðŸ½�',
         );
         registerTenant(definition);
         discovered.add(definition);
@@ -1425,13 +1427,9 @@ class RestaurantRepository extends ChangeNotifier {
       final uri = Uri.parse(
         'https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents/subscriptionPlans/config$keyQuery',
       );
-      final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
-      try {
-        final req = await client.getUrl(uri);
-        req.headers.set(HttpHeaders.acceptHeader, 'application/json');
-        final res = await req.close().timeout(const Duration(seconds: 8));
-        if (res.statusCode < 200 || res.statusCode >= 300) return fallback;
-        final body = await utf8.decoder.bind(res).join();
+      final res = await http.get(uri, headers: {'Accept': 'application/json'}).timeout(const Duration(seconds: 8));
+      if (res.statusCode < 200 || res.statusCode >= 300) return fallback;
+      final body = res.body;
         final decoded = jsonDecode(body);
         if (decoded is! Map) return fallback;
         final fields = decoded['fields'];
@@ -1445,9 +1443,7 @@ class RestaurantRepository extends ChangeNotifier {
           final v = (trial['doubleValue'] as num).toInt();
           if (v >= 0) return v;
         }
-      } finally {
-        client.close(force: true);
-      }
+      
     } catch (_) {}
     return fallback;
   }
@@ -1458,7 +1454,7 @@ class RestaurantRepository extends ChangeNotifier {
   ///    usuario. Si la cuenta no existe, la crea; si ya existía, exige la
   ///    contraseña actual (nunca crea una cuenta nueva con otro dueño).
   /// 2. Deriva un ID desde el nombre y busca un slug disponible en
-  ///    `tenants/{id}` (añade `-2`, `-3`, … si ya está ocupado).
+  ///    `tenants/{id}` (añade `-2`, `-3`, â€¦ si ya está ocupado).
   /// 3. Escribe la instancia con la plantilla genérica: `tenants/{id}`,
   ///    configuración, categoría, dos platillos, ingredientes, usuario admin y la
   ///    membresía en `all_user/{email}`.
@@ -1583,7 +1579,7 @@ class RestaurantRepository extends ChangeNotifier {
         // exista un perfil en `tenants/{id}/users` (reglas de Firestore).
         'ownerUid': uid,
         'preset': 'custom',
-        'emoji': '🍽️',
+        'emoji': 'ðŸ½�',
         'orderPrefix': prefix,
         'currency': 'COP',
         'city': '',
@@ -1764,7 +1760,7 @@ class RestaurantRepository extends ChangeNotifier {
         id: chosenId,
         label: name,
         description: 'Instancia creada desde la APK.',
-        emoji: '🍽️',
+        emoji: 'ðŸ½�',
       ),
     );
 
@@ -2307,7 +2303,7 @@ class RestaurantRepository extends ChangeNotifier {
       final id = (entry['uid'] ?? entry['id'])?.toString() ?? '';
       final email = entry['email']?.toString() ?? '';
       if (id.isEmpty && email.isEmpty) continue;
-      // Rol inválido/ausente → se ignora; nunca se promueve a admin.
+      // Rol inválido/ausente â†’ se ignora; nunca se promueve a admin.
       final role = parseUserRole(entry['role']?.toString());
       if (role == null) continue;
       final incoming = AppUser(
@@ -2472,13 +2468,9 @@ class RestaurantRepository extends ChangeNotifier {
       final apiKey = AuthService.firebaseApiKey;
       final keyQuery = apiKey.isNotEmpty ? '?key=$apiKey' : '';
       final base = 'https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents';
-      final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
-      try {
-        final req = await client.getUrl(Uri.parse('$base/tenants/$tenantId$keyQuery'));
-        req.headers.set(HttpHeaders.acceptHeader, 'application/json');
-        final res = await req.close().timeout(const Duration(seconds: 10));
-        if (res.statusCode < 200 || res.statusCode >= 300) return;
-        final body = await utf8.decoder.bind(res).join();
+      final res = await http.get(Uri.parse('$base/tenants/$tenantId$keyQuery'), headers: {'Accept': 'application/json'}).timeout(const Duration(seconds: 10));
+      if (res.statusCode < 200 || res.statusCode >= 300) return;
+      final body = res.body;
         final decoded = jsonDecode(body);
         if (decoded is! Map) return;
         final fields = decoded['fields'];
@@ -2520,9 +2512,7 @@ class RestaurantRepository extends ChangeNotifier {
         _subscriptionCheckedAt = DateTime.now();
         _subscriptionTier = tier == 'basic' ? 'basic' : 'premium';
         notifyListeners();
-      } finally {
-        client.close(force: true);
-      }
+      
     } catch (_) {}
   }
 
@@ -2533,16 +2523,10 @@ class RestaurantRepository extends ChangeNotifier {
       final projectId = FirestoreTransport.defaultProjectId;
       final apiKey = AuthService.firebaseApiKey;
       final keyQuery = apiKey.isNotEmpty ? '?key=$apiKey' : '';
-      final base = 'https://firebasestorage.googleapis.com/v0/b'.isNotEmpty
-          ? 'https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents'
-          : 'https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents';
-      final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
-      try {
-        final req = await client.getUrl(Uri.parse('$base/appConfig/android$keyQuery'));
-        req.headers.set(HttpHeaders.acceptHeader, 'application/json');
-        final res = await req.close().timeout(const Duration(seconds: 10));
-        if (res.statusCode < 200 || res.statusCode >= 300) return;
-        final body = await utf8.decoder.bind(res).join();
+      final base = 'https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents';
+      final res = await http.get(Uri.parse('$base/appConfig/android$keyQuery'), headers: {'Accept': 'application/json'}).timeout(const Duration(seconds: 10));
+      if (res.statusCode < 200 || res.statusCode >= 300) return;
+      final body = res.body;
         final decoded = jsonDecode(body);
         if (decoded is! Map) return;
         final fields = decoded['fields'];
@@ -2578,9 +2562,7 @@ class RestaurantRepository extends ChangeNotifier {
         _appVersionCheckedAt = DateTime.now();
         if (_disposed) return;
         notifyListeners();
-      } finally {
-        client.close(force: true);
-      }
+      
     } catch (_) {}
   }
 
@@ -2858,8 +2840,8 @@ class RestaurantRepository extends ChangeNotifier {
     _webPollTimer?.cancel();
     _slowPollTimer?.cancel();
     unawaited(_stopRealtimeListeners());
-    _webPollTimer = Timer.periodic(_pollInterval, (_) => _pullFastRealtimeData());
-    _slowPollTimer = Timer.periodic(_slowPollInterval, (_) => _pullSlowData());
+    _webPollTimer = Timer.periodic(_fastPoll, (_) => _pullFastRealtimeData());
+    _slowPollTimer = Timer.periodic(_slowPoll, (_) => _pullSlowData());
     _startRealtimeListeners();
     _pullFastRealtimeData();
     _pullSlowData();
@@ -3023,7 +3005,7 @@ class RestaurantRepository extends ChangeNotifier {
             actorName: effective.source == 'web'
                 ? 'Web pública'
                 : effective.updatedByName,
-            detail: '${local.status.label} → ${effective.status.label}',
+            detail: '${local.status.label} â†’ ${effective.status.label}',
           );
         }
         if (local.paymentStatus != effective.paymentStatus) {
@@ -3035,7 +3017,7 @@ class RestaurantRepository extends ChangeNotifier {
                 ? 'Web pública'
                 : effective.updatedByName,
             detail:
-                '${local.paymentStatus.label} → ${effective.paymentStatus.label}',
+                '${local.paymentStatus.label} â†’ ${effective.paymentStatus.label}',
           );
         }
         if (payerChanged && effective.paidByName != null) {
@@ -4194,7 +4176,7 @@ class RestaurantRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Ingredientes que consume un pedido completo (receta × cantidad).
+  /// Ingredientes que consume un pedido completo (receta Ã— cantidad).
   Map<String, double> consumptionForOrder(Order order) {
     final result = <String, double>{};
     for (final orderItem in order.items) {
@@ -4447,7 +4429,7 @@ class RestaurantRepository extends ChangeNotifier {
     required String description,
     required double price,
     required String categoryId,
-    String emoji = '🍽️',
+    String emoji = 'ðŸ½�',
   }) async {
     final category = categoryById(categoryId);
     final item = MenuItem(
@@ -4562,6 +4544,38 @@ class RestaurantRepository extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   List<Order> get orders => List.unmodifiable(_orders);
+
+  /// Pedidos visibles en POS: turno actual + activos/no cobrados/no sincronizados.
+  /// Evita cargar historial de turnos cerrados en la pantalla de pedidos.
+  List<Order> get visibleOrders =>
+      _orders.where(_isOrderInCurrentCashWindow).toList();
+
+  bool _isOrderInCurrentCashWindow(Order order) {
+    if (!order.synced || _pendingOrderUpdates.contains(order.id)) return true;
+    if (order.paymentStatus == PaymentStatus.pending) return true;
+    if (order.status != OrderStatus.delivered &&
+        order.status != OrderStatus.cancelled) {
+      return true;
+    }
+    final paidAt = order.paidAt ?? order.createdAt;
+    // Oculta pedidos que ya quedaron dentro de un turno cerrado (cierre de caja).
+    for (final shift in _closedShifts) {
+      final start = shift.openedAt;
+      final end = shift.closedAt;
+      if (end == null) continue;
+      final afterStart =
+          paidAt.isAtSameMomentAs(start) || paidAt.isAfter(start);
+      final beforeEnd = paidAt.isAtSameMomentAs(end) || paidAt.isBefore(end);
+      if (afterStart && beforeEnd) return false;
+    }
+    // Si no cayó en un turno cerrado, solo mostrar si pertenece al turno actual.
+    final shiftStart = _activeShift.openedAt;
+    if (paidAt.isAtSameMomentAs(shiftStart) || paidAt.isAfter(shiftStart)) {
+      return true;
+    }
+    // Pedidos antiguos pagados/entregados fuera del turno actual: ocultar.
+    return false;
+  }
 
   List<Order> get activeOrders =>
       _orders.where((order) => order.status.isActive).toList();
@@ -4723,7 +4737,7 @@ class RestaurantRepository extends ChangeNotifier {
       status == OrderStatus.cancelled
           ? 'Pedido cancelado'
           : 'Estado actualizado',
-      detail: '${order.status.label} → ${status.label}',
+      detail: '${order.status.label} â†’ ${status.label}',
     );
     _orders[index] = order.copyWith(
       status: status,
@@ -4868,7 +4882,7 @@ class RestaurantRepository extends ChangeNotifier {
       audit.add(
         _audit(
           'Estado actualizado',
-          detail: '${order.status.label} → Entregado',
+          detail: '${order.status.label} â†’ Entregado',
         ),
       );
     }
@@ -5236,7 +5250,7 @@ class RestaurantRepository extends ChangeNotifier {
       final existing = newItems.indexWhere(
         (i) => i.menuItemId == line.menuItemId,
       );
-      addedNames.add('${line.quantity}× ${line.name}');
+      addedNames.add('${line.quantity}Ã— ${line.name}');
       if (existing >= 0) {
         newItems[existing] = OrderItem(
           menuItemId: newItems[existing].menuItemId,
@@ -6956,3 +6970,5 @@ class _CustomerAgg {
   DateTime lastOrderAt = DateTime(2000);
   OrderType lastType = OrderType.pickup;
 }
+
+

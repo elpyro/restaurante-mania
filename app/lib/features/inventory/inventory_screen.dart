@@ -184,15 +184,16 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         ),
                       ],
                     )
-                  : ListView.builder(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(16, 2, 16, 96),
-                      itemCount: items.length,
-                      itemBuilder: (context, index) {
-                        final ingredient = items[index];
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: _IngredientTile(
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final wide = constraints.maxWidth >= 900;
+                        final tileWidth = wide
+                            ? ((constraints.maxWidth - 32 - 12) / 2)
+                                .clamp(320.0, 560.0)
+                            : constraints.maxWidth - 32;
+
+                        Widget buildTile(Ingredient ingredient) {
+                          final tile = _IngredientTile(
                             ingredient: ingredient,
                             canEdit: canEdit,
                             onEdit: () => _openEditor(
@@ -200,8 +201,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
                               repository,
                               ingredient: ingredient,
                             ),
-                            onRestock: () =>
-                                _openRestock(context, repository, ingredient),
+                            onRestock: () => _openRestock(
+                              context,
+                              repository,
+                              ingredient,
+                            ),
                             onDelete: () async {
                               final confirmed = await showDialog<bool>(
                                 context: context,
@@ -212,16 +216,18 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                   ),
                                   actions: [
                                     TextButton(
-                                      onPressed: () =>
-                                          Navigator.of(dialogContext).pop(false),
+                                      onPressed: () => Navigator.of(
+                                        dialogContext,
+                                      ).pop(false),
                                       child: const Text('Cancelar'),
                                     ),
                                     FilledButton(
                                       style: FilledButton.styleFrom(
                                         backgroundColor: AppTheme.danger,
                                       ),
-                                      onPressed: () =>
-                                          Navigator.of(dialogContext).pop(true),
+                                      onPressed: () => Navigator.of(
+                                        dialogContext,
+                                      ).pop(true),
                                       child: const Text('Eliminar'),
                                     ),
                                   ],
@@ -231,7 +237,34 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                 await repository.deleteIngredient(ingredient.id);
                               }
                             },
-                          ),
+                          );
+                          return wide
+                              ? SizedBox(width: tileWidth, child: tile)
+                              : Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: tile,
+                                );
+                        }
+
+                        if (wide) {
+                          return SingleChildScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(16, 2, 16, 96),
+                            child: Wrap(
+                              spacing: 12,
+                              runSpacing: 10,
+                              children: [
+                                for (final ingredient in items) buildTile(ingredient),
+                              ],
+                            ),
+                          );
+                        }
+                        return ListView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 2, 16, 96),
+                          itemCount: items.length,
+                          itemBuilder: (context, index) =>
+                              buildTile(items[index]),
                         );
                       },
                     ),

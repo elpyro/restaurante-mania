@@ -568,71 +568,100 @@ class _ReportsScreenState extends State<ReportsScreen> {
             ),
           if (historical && repository.closedShifts.isNotEmpty) ...[
             const SectionHeader(title: 'Turnos cerrados'),
-            ...repository.closedShifts.map(
-              (shift) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Material(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  child: InkWell(
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => CashShiftDetailScreen(shift: shift),
-                      ),
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final wide = constraints.maxWidth >= 900;
+                final cards = repository.closedShifts
+                    .map(
+                      (shift) => Material(
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFEDEAE6)),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.history_toggle_off_rounded,
-                            color: AppTheme.brand,
-                            size: 18,
+                        child: InkWell(
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  CashShiftDetailScreen(shift: shift),
+                            ),
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                          borderRadius: BorderRadius.circular(16),
+                          child: Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: const Color(0xFFEDEAE6),
+                              ),
+                            ),
+                            child: Row(
                               children: [
+                                const Icon(
+                                  Icons.history_toggle_off_rounded,
+                                  color: AppTheme.brand,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        shift.label,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppTheme.ink,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${shift.orderCount} pedidos · '
+                                        '${formatDateTime(shift.openedAt)}',
+                                        style: const TextStyle(
+                                          fontSize: 10.5,
+                                          color: Color(0xFF78716C),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                                 Text(
-                                  shift.label,
+                                  formatCop(shift.total),
                                   style: const TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w800,
                                     color: AppTheme.ink,
                                   ),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${shift.orderCount} pedidos · '
-                                  '${formatDateTime(shift.openedAt)}',
-                                  style: const TextStyle(
-                                    fontSize: 10.5,
-                                    color: Color(0xFF78716C),
-                                  ),
-                                ),
                               ],
                             ),
                           ),
-                          Text(
-                            formatCop(shift.total),
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.ink,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
-                ),
-              ),
+                    )
+                    .toList();
+                if (!wide) {
+                  return Column(
+                    children: [
+                      for (final card in cards)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: card,
+                        ),
+                    ],
+                  );
+                }
+                final tileWidth =
+                    ((constraints.maxWidth - 10) / 2).clamp(320.0, 560.0);
+                return Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final card in cards)
+                      SizedBox(width: tileWidth, child: card),
+                  ],
+                );
+              },
             ),
           ],
           const SizedBox(height: 18),

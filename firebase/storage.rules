@@ -14,6 +14,13 @@ service firebase.storage {
         && request.resource.contentType.matches('image/.*');
     }
 
+    function isMediaUpload() {
+      return (request.resource.size < 10 * 1024 * 1024
+          && request.resource.contentType.matches('image/.*'))
+        || (request.resource.size < 40 * 1024 * 1024
+          && request.resource.contentType.matches('video/.*'));
+    }
+
     function tenantUser(tenantId) {
       return firestore.get(
         /databases/(default)/documents/tenants/$(tenantId)/users/$(request.auth.uid)
@@ -46,7 +53,7 @@ service firebase.storage {
     match /tenants/{tenantId}/{allPaths=**} {
       allow read: if isTenantMember(tenantId);
       allow write: if hasTenantRole(tenantId, ['admin', 'cashier', 'waiter', 'cook'])
-        && isImageUpload();
+        && isMediaUpload();
     }
 
     match /{allPaths=**} {

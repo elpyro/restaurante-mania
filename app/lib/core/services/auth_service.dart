@@ -1,11 +1,11 @@
-import 'dart:convert';
-import 'dart:io';
+﻿import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
 
-/// Punto de red inyectable en tests; producción usa `HttpClient`.
+/// Punto de red inyectable en tests; producción usa HTTP.
 typedef AuthPost =
     Future<Map<String, dynamic>> Function(
       Uri uri,
@@ -18,7 +18,6 @@ class AuthException implements Exception {
   final String message;
 
   /// Código devuelto por Firebase (por ejemplo `EMAIL_NOT_FOUND`).
-  /// Permite distinguir «correo nuevo» de «contraseña incorrecta» al registrar.
   final String? code;
 
   @override
@@ -26,23 +25,11 @@ class AuthException implements Exception {
 }
 
 /// Autenticación Firebase mediante la REST API.
-///
-/// Evita añadir los plugins nativos de Firebase y, por lo tanto, no exige
-/// `google-services.json`. Los tokens se guardan en flutter_secure_storage.
 class AuthService {
   AuthService({FlutterSecureStorage? storage, AuthPost? post})
     : _storage = storage ?? const FlutterSecureStorage(),
       _postJson = post ?? _postHttp;
 
-  /// Clave pública de Firebase Web (no es un secreto).
-  ///
-  /// Orden de resolución:
-  ///   1. `--dart-define=FIREBASE_WEB_API_KEY=...` (cualquier build);
-  ///   2. clave de producción `restaurante-mania-e47a0` en builds release;
-  ///   3. vacía en debug/tests → modo demo.
-  ///
-  /// La clave pública de la app web se reutiliza para Firestore REST; no
-  /// requiere ningún permiso IAM adicional.
   static const _productionFirebaseApiKey =
       'AIzaSyBycOm9eJ1KlhTXwxUcaGx2ZZwvfE5TJns';
   static const _compiledApiKey = String.fromEnvironment(
@@ -53,16 +40,11 @@ class AuthService {
       ? _compiledApiKey
       : (kReleaseMode ? _productionFirebaseApiKey : '');
 
-  /// Los doubles de tests pueden declarar clave aunque el build no la tenga.
   bool get hasApiKey => firebaseApiKey.isNotEmpty;
 
   static const idTokenKey = 'rm_firebase_id_token_v1';
   static const refreshTokenKey = 'rm_firebase_refresh_token_v1';
   static const expiryKey = 'rm_firebase_token_expiry_v1';
-
-  /// Se escribe solo cuando el usuario cierra sesión a propósito. Sin esta
-  /// marca, una renovación fallida por falta de red no debe borrar la sesión:
-  /// la APK puede entrar offline con el último usuario válido.
   static const loggedOutKey = 'rm_logged_out_v1';
 
   static const _tokenMargin = Duration(seconds: 60);
@@ -74,7 +56,6 @@ class AuthService {
   final FlutterSecureStorage _storage;
   final AuthPost _postJson;
 
-  /// `true` únicamente cuando el usuario pulsó «Cerrar sesión».
   Future<bool> get wasLoggedOut async {
     try {
       return (await _read(loggedOutKey)) == 'true';
@@ -83,7 +64,6 @@ class AuthService {
     }
   }
 
-  /// Sesión válida en el almacén seguro (no comprueba caducidad localmente).
   Future<bool> get isSignedIn async {
     try {
       final token = await _read(idTokenKey);
@@ -119,7 +99,6 @@ class AuthService {
     }
   }
 
-  /// Inicia sesión con Firebase Auth y persiste el idToken/refreshToken.
   Future<String> signIn(String email, String password) async {
     if (!hasApiKey) {
       throw const AuthException(
@@ -144,8 +123,6 @@ class AuthService {
     return _saveTokenResponse(body, isRefresh: false);
   }
 
-  /// Crea una cuenta nueva con correo y contraseña, guardando los tokens.
-  /// Si el correo ya existe, Firebase devuelve `EMAIL_EXISTS`.
   Future<String> signUp(String email, String password) async {
     if (!hasApiKey) {
       throw const AuthException(
@@ -171,9 +148,6 @@ class AuthService {
     return _saveTokenResponse(body, isRefresh: false);
   }
 
-  /// Envía el correo de Firebase para establecer/restablecer la contraseña.
-  /// Funciona sin sesión previa: es la vía oficial cuando el service account
-  /// de desarrollo no tiene permisos de Auth Admin.
   Future<void> sendPasswordReset(String email) async {
     if (!hasApiKey) {
       throw const AuthException(
@@ -192,7 +166,6 @@ class AuthService {
     );
   }
 
-  /// Renueva el idToken usando el refreshToken guardado.
   Future<String> refresh() async {
     if (!hasApiKey) {
       throw const AuthException(
@@ -201,13 +174,9 @@ class AuthService {
     }
     final refreshToken = await _read(refreshTokenKey);
     if (refreshToken == null || refreshToken.isEmpty) {
-      // Conservar el idToken: sin red sigue sirviendo para trabajar offline.
       throw const AuthException('Sesión caducada. Vuelve a iniciar sesión.');
     }
 
-    // Ni la caducidad ni la falta de red borran la sesión: propagamos el
-    // AuthException con su código y el repositorio decide marcar
-    // `needsFirebaseReLogin` sin descartar el último usuario local.
     final body = await _post(
       Uri.https('securetoken.googleapis.com', _refreshPath, {
         'key': AuthService.firebaseApiKey,
@@ -217,7 +186,6 @@ class AuthService {
     return _saveTokenResponse(body, isRefresh: true);
   }
 
-  /// Devuelve un idToken vigente, renovándolo 60 segundos antes de caducar.
   Future<String> getIdToken() async {
     final idToken = await _read(idTokenKey);
     if (idToken == null || idToken.isEmpty) {
@@ -232,15 +200,12 @@ class AuthService {
     return refresh();
   }
 
-  /// UID (`sub`/`user_id`) del idToken vigente; `null` si no hay sesión.
   Future<String?> currentUid() async {
     final idToken = await _read(idTokenKey);
     if (idToken == null || idToken.isEmpty) return null;
     return decodeUidFromIdToken(idToken);
   }
 
-  /// Extrae el UID de un JWT de Firebase sin verificar la firma (el token
-  /// viene del propio backend de Firebase Auth y Firestore lo re-valida).
   @visibleForTesting
   static String? decodeUidFromIdToken(String idToken) {
     final parts = idToken.split('.');
@@ -276,15 +241,18 @@ class AuthService {
     Uri uri,
     Map<String, dynamic> payload,
   ) async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 10);
     try {
-      final request = await client.postUrl(uri);
-      request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
-      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
-      request.add(utf8.encode(jsonEncode(payload)));
-      final response = await request.close();
-      final body = await utf8.decoder.bind(response).join();
+      final response = await http
+          .post(
+            uri,
+            headers: const {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode(payload),
+          )
+          .timeout(const Duration(seconds: 10));
+      final body = response.body;
       Map<String, dynamic> decoded;
       try {
         decoded = jsonDecode(body) as Map<String, dynamic>;
@@ -302,16 +270,16 @@ class AuthService {
         );
       }
       return decoded;
-    } on SocketException {
-      throw const AuthException(
-        'Sin conexión. No se pudo verificar tu cuenta.',
-      );
     } on AuthException {
       rethrow;
     } catch (error) {
+      final msg = error.toString().toLowerCase();
+      if (msg.contains('socket') || msg.contains('network') || msg.contains('failed host')) {
+        throw const AuthException(
+          'Sin conexión. No se pudo verificar tu cuenta.',
+        );
+      }
       throw AuthException('No se pudo iniciar sesión: $error');
-    } finally {
-      client.close(force: true);
     }
   }
 

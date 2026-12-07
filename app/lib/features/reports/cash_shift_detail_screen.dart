@@ -195,11 +195,31 @@ class CashShiftDetailScreen extends StatelessWidget {
               message: 'Los pagos registrados aparecerán aquí.',
             )
           else
-            ...sorted.map(
-              (order) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: SaleTile(order: order),
-              ),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final wide = constraints.maxWidth >= 900;
+                if (!wide) {
+                  return Column(
+                    children: [
+                      for (final order in sorted)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: SaleTile(order: order),
+                        ),
+                    ],
+                  );
+                }
+                final tileWidth = ((constraints.maxWidth - 10) / 2)
+                    .clamp(320.0, 560.0);
+                return Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final order in sorted)
+                      SizedBox(width: tileWidth, child: SaleTile(order: order)),
+                  ],
+                );
+              },
             ),
         ],
         ),

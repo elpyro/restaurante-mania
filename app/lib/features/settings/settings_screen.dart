@@ -190,9 +190,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Configuración')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-        children: [
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 1100;
+          final horizontal = wide ? 24.0 : 16.0;
+          return Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1400),
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(horizontal, 4, horizontal, 24),
+                children: [
           const Padding(
             padding: EdgeInsets.only(bottom: 10),
             child: HelpHint(
@@ -546,6 +554,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
         ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }

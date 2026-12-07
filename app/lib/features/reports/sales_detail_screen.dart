@@ -158,13 +158,38 @@ class SalesDetailScreen extends StatelessWidget {
                 message: 'Los cobros aparecerán aquí cuando se paguen pedidos.',
               )
             else
-              ...groups.map(
-                (group) => Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: group.length > 1
-                      ? GroupedSaleTile(orders: group)
-                      : SaleTile(order: group.first),
-                ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final wide = constraints.maxWidth >= 900;
+                  final tiles = groups
+                      .map(
+                        (group) => group.length > 1
+                            ? GroupedSaleTile(orders: group)
+                            : SaleTile(order: group.first),
+                      )
+                      .toList();
+                  if (!wide) {
+                    return Column(
+                      children: [
+                        for (final tile in tiles)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: tile,
+                          ),
+                      ],
+                    );
+                  }
+                  final tileWidth = ((constraints.maxWidth - 10) / 2)
+                      .clamp(320.0, 560.0);
+                  return Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      for (final tile in tiles)
+                        SizedBox(width: tileWidth, child: tile),
+                    ],
+                  );
+                },
               ),
           ],
         ),

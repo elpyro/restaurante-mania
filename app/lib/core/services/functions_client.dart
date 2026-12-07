@@ -1,7 +1,7 @@
-import 'dart:convert';
-import 'dart:io';
+﻿import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import '../data/api_transport.dart';
 import 'auth_service.dart';
@@ -32,9 +32,6 @@ class FunctionsClient {
 
   static const _region = 'us-central1';
 
-  /// Devuelve el resultado de la callable, o `null` si no hay sesión, no hay
-  /// red o la función respondió un error. Nunca lanza para no romper el arranque
-  /// offline; los callers aplican su propio fallback.
   Future<Map<String, dynamic>?> call(
     String name,
     Map<String, dynamic> data,
@@ -58,18 +55,20 @@ class FunctionsClient {
     if (token.isEmpty) return null;
 
     final uri = Uri.https('$_region-$_projectId.cloudfunctions.net', '/$name');
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 10);
     try {
-      final request = await client.postUrl(uri);
-      request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
-      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
-      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
-      request.add(utf8.encode(jsonEncode({'data': data})));
-      final response = await request.close();
-      final body = await utf8.decoder.bind(response).join();
+      final response = await http
+          .post(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({'data': data}),
+          )
+          .timeout(const Duration(seconds: 10));
+      final body = response.body;
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        // Propaga permiso denegado para que la UI pueda cerrar sesión.
         try {
           final decoded = jsonDecode(body);
           if (decoded is Map && decoded['error'] is Map) {
@@ -93,8 +92,6 @@ class FunctionsClient {
     } catch (error) {
       debugPrint('FunctionsClient.$name: $error');
       return null;
-    } finally {
-      client.close(force: true);
     }
   }
 }

@@ -1,10 +1,12 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import '../services/auth_service.dart';
+import 'file_bytes_stub.dart' if (dart.library.io) 'file_bytes_io.dart' as file_bytes;
 
 class MediaUploadException implements Exception {
   const MediaUploadException(this.message);
@@ -16,7 +18,7 @@ class MediaUploadException implements Exception {
 }
 
 /// Sube banner/logo a Firebase Storage usando la REST API y el idToken de
-/// Firebase Auth. No requiere el plugin nativo de Storage.
+/// Firebase Auth.
 class MediaUploadService {
   MediaUploadService({AuthService? authService})
     : _authService = authService ?? AuthService();
@@ -41,7 +43,6 @@ class MediaUploadService {
 
   static const allowedMimeTypes = allowedImageMimeTypes;
 
-  /// Mensajes diferenciados para permisos, red y tiempo de espera.
   static const networkMessage =
       'Sin conexión con Firebase Storage. Revisa internet e inténtalo de nuevo.';
   static const timeoutMessage =
@@ -64,8 +65,6 @@ class MediaUploadService {
     return '';
   }
 
-  /// Tipo real del archivo según sus bytes mágicos. Un GIF re-codificado como
-  /// JPEG por image_picker queda con extensión .gif pero no anima en la web.
   @visibleForTesting
   static String mimeTypeFromBytes(List<int> bytes) {
     if (bytes.length >= 3 &&
@@ -77,18 +76,16 @@ class MediaUploadService {
     if (_startsWith(bytes, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) {
       return 'image/png';
     }
-    // GIF87a y GIF89a: cualquiera de los dos conserva la animación.
     if (_startsWith(bytes, [0x47, 0x49, 0x46, 0x38, 0x37, 0x61]) ||
         _startsWith(bytes, [0x47, 0x49, 0x46, 0x38, 0x39, 0x61])) {
       return 'image/gif';
     }
     if (bytes.length >= 12 &&
-        _startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) && // RIFF
+        _startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) &&
         bytes[8] == 0x57 &&
         bytes[9] == 0x45 &&
         bytes[10] == 0x42 &&
         bytes[11] == 0x50) {
-      // WEBP
       return 'image/webp';
     }
     if (bytes.length >= 12 && _startsWith(bytes, [0x1A, 0x45, 0xDF, 0xA3])) {
@@ -114,7 +111,6 @@ class MediaUploadService {
     return true;
   }
 
-  /// Compara extensión y contenido; rechaza los GIF falsos antes de subirlos.
   @visibleForTesting
   static String resolveMimeType({
     required String filePath,
@@ -129,14 +125,12 @@ class MediaUploadService {
           ? 'Usa JPG, PNG, WEBP, GIF, MP4, WEBM o MOV.'
           : 'Usa JPG, PNG, WEBP o GIF.';
       throw MediaUploadException(
-        'No se reconoce el formato del archivo. ' + hint,
+        'No se reconoce el formato del archivo. $hint',
       );
     }
     if (!allowedTypes.contains(byBytes)) {
       throw MediaUploadException(
-        'El formato ' +
-            byBytes.split('/').last +
-            ' no está permitido para este campo.',
+        'El formato ${byBytes.split('/').last} no está permitido para este campo.',
       );
     }
     if (byPath.isNotEmpty && byPath != byBytes) {
@@ -150,12 +144,8 @@ class MediaUploadService {
       final bytesIsVideo = byBytes.startsWith('video/');
       if (!(pathIsVideo && bytesIsVideo)) {
         throw MediaUploadException(
-          'La extensión (' +
-              byPath.split('/').last +
-              ') no coincide con el contenido '
-                  'del archivo (' +
-              byBytes.split('/').last +
-              ').',
+          'La extensión (${byPath.split('/').last}) no coincide con el contenido '
+          'del archivo (${byBytes.split('/').last}).',
         );
       }
     }
@@ -183,28 +173,33 @@ class MediaUploadService {
   }
 
   /// Sube el archivo y devuelve una URL pública con token de descarga.
+  /// En web pasa [bytes] (y [filePath] como nombre/hint de mime).
   Future<String> uploadFile({
     required String filePath,
     required String objectName,
     int maxBytes = 6 * 1024 * 1024,
     Set<String>? allowedMimeTypes,
+    Uint8List? bytes,
   }) async {
     final allowed = allowedMimeTypes ?? allowedImageMimeTypes;
-    final file = File(filePath);
-    if (!await file.exists()) {
-      throw const MediaUploadException(
-        'No se encontró el archivo seleccionado.',
-      );
+    final Uint8List data;
+    if (bytes != null) {
+      data = bytes;
+    } else {
+      try {
+        data = await file_bytes.readFileBytes(filePath);
+      } catch (e) {
+        if (e is MediaUploadException) rethrow;
+        throw const MediaUploadException('No se encontró el archivo seleccionado.');
+      }
     }
-    final length = await file.length();
-    if (length == 0 || length > maxBytes) {
+    if (data.isEmpty || data.length > maxBytes) {
       final limit = (maxBytes / (1024 * 1024)).toStringAsFixed(0);
       throw MediaUploadException('El archivo debe pesar menos de $limit MB.');
     }
-    final bytes = await file.readAsBytes();
     final mimeType = resolveMimeType(
       filePath: filePath,
-      bytes: bytes,
+      bytes: data,
       allowed: allowed,
     );
 
@@ -218,31 +213,25 @@ class MediaUploadService {
     final uri = Uri.https('firebasestorage.googleapis.com', '/v0/b/$bucket/o', {
       'name': objectName,
     });
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 15)
-      ..idleTimeout = const Duration(seconds: 20);
     try {
-      final request = await client.postUrl(uri);
-      request.headers.set(HttpHeaders.authorizationHeader, 'Firebase $token');
-      request.headers.set(HttpHeaders.contentTypeHeader, mimeType);
-      // Los nombres de objeto incluyen un timestamp, así que cada subida es
-      // inmutable: el cliente puede reutilizar la imagen sin volver a pedirla.
-      request.headers.set(
-        HttpHeaders.cacheControlHeader,
-        'public, max-age=31536000, immutable',
-      );
-      request.headers.set('x-goog-meta-uploaded-from', 'apk');
-      request.add(bytes);
-      final response = await request.close();
-      final body = await utf8.decoder.bind(response).join();
+      final response = await http
+          .post(
+            uri,
+            headers: {
+              'Authorization': 'Firebase $token',
+              'Content-Type': mimeType,
+            },
+            body: data,
+          )
+          .timeout(const Duration(seconds: 30));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw _storageError(
           response.statusCode,
-          body,
+          response.body,
           action: 'subir la imagen',
         );
       }
-      final decoded = jsonDecode(body);
+      final decoded = jsonDecode(response.body);
       final name = decoded is Map ? decoded['name'] : null;
       final downloadToken = decoded is Map ? decoded['downloadTokens'] : null;
       if (name is! String || name.isEmpty) {
@@ -256,14 +245,14 @@ class MediaUploadService {
       return downloadUrl(name, finalToken);
     } on MediaUploadException {
       rethrow;
-    } on SocketException {
-      throw const MediaUploadException(networkMessage);
     } on TimeoutException {
       throw const MediaUploadException(timeoutMessage);
     } catch (error) {
+      final msg = error.toString().toLowerCase();
+      if (msg.contains('socket') || msg.contains('failed host')) {
+        throw const MediaUploadException(networkMessage);
+      }
       throw MediaUploadException('No se pudo subir la imagen: $error');
-    } finally {
-      client.close(force: true);
     }
   }
 
@@ -280,35 +269,33 @@ class MediaUploadService {
       'firebasestorage.googleapis.com',
       '/v0/b/$bucket/o/${Uri.encodeComponent(path)}',
     );
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 10)
-      ..idleTimeout = const Duration(seconds: 20);
     try {
-      final request = await client.deleteUrl(uri);
-      request.headers.set(HttpHeaders.authorizationHeader, 'Firebase $token');
-      final response = await request.close();
-      final body = await utf8.decoder.bind(response).join();
-      // 404 significa que ya no existe: se considera eliminado.
+      final response = await http
+          .delete(
+            uri,
+            headers: {'Authorization': 'Firebase $token'},
+          )
+          .timeout(const Duration(seconds: 10));
       if (response.statusCode >= 400 && response.statusCode != 404) {
         throw _storageError(
           response.statusCode,
-          body,
+          response.body,
           action: 'eliminar la imagen',
         );
       }
     } on MediaUploadException {
       rethrow;
-    } on SocketException {
-      throw const MediaUploadException(networkMessage);
     } on TimeoutException {
       throw const MediaUploadException(timeoutMessage);
-    } finally {
-      client.close(force: true);
+    } catch (error) {
+      final msg = error.toString().toLowerCase();
+      if (msg.contains('socket') || msg.contains('network') || msg.contains('failed')) {
+        throw const MediaUploadException(networkMessage);
+      }
+      rethrow;
     }
   }
 
-  /// 401/403 son de sesión/permisos; el resto de estados y la falta de red
-  /// tienen mensajes distintos para que el administrador sepa qué corregir.
   MediaUploadException _storageError(
     int status,
     String body, {
@@ -335,6 +322,6 @@ class MediaUploadService {
 
   String _shortBody(String body) {
     final flat = body.replaceAll(RegExp(r'\s+'), ' ').trim();
-    return flat.length > 120 ? '${flat.substring(0, 120)}…' : flat;
+    return flat.length > 120 ? '${flat.substring(0, 120)}...' : flat;
   }
 }

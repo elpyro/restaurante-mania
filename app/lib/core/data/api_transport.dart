@@ -1,8 +1,8 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import 'package:app/core/data/tenant.dart';
 import 'package:app/core/services/auth_service.dart';
@@ -38,7 +38,7 @@ class ApiResponse {
 }
 
 /// Error de autorización del transporte. El repositorio lo traduce a un
-/// «relogin de Firebase» sin borrar las colas offline.
+/// "relogin de Firebase" sin borrar las colas offline.
 class ApiAuthException implements Exception {
   const ApiAuthException(this.message);
 
@@ -58,7 +58,7 @@ abstract class ApiTransport {
   });
 }
 
-/// Transporte原有: habla con la web pública (Netlify en producción o el
+/// Transporte web: habla con la web pública (Netlify en producción o el
 /// servidor local en QA). Añade el idToken a todas las peticiones cuando existe.
 class WebApiTransport implements ApiTransport {
   WebApiTransport({
@@ -88,36 +88,29 @@ class WebApiTransport implements ApiTransport {
               ...query,
             },
           );
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    final client = http.Client();
     try {
-      final request = await client.openUrl(method, uri);
-      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
-      request.headers.set(tenantHeader, tenantId);
+      final request = http.Request(method, uri);
+      request.headers['Accept'] = 'application/json';
+      request.headers[tenantHeader] = tenantId;
       if (body != null) {
-        request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
+        request.headers['Content-Type'] = 'application/json';
       }
       if (authorized) {
-        // El adaptador web debe funcionar también en QA sin sesión Firebase:
-        // las rutas públicas no exigen token y las protegidas responderán 401.
         String? token;
         try {
           token = await auth.getIdToken();
         } catch (_) {
-          // Sin almacén seguro (tests/desktop) seguimos sin token: las rutas
-          // públicas responden igual y las protegidas devuelven 401.
           token = null;
         }
         if (token != null && token.isNotEmpty) {
-          request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+          request.headers['Authorization'] = 'Bearer $token';
         }
       }
-      // `write` usa latin1 en HttpClientRequest: codificamos explícitamente en
-      // UTF-8 para no romper acentos ("Título", "¿Hambre?", etc.).
-      if (body != null) request.add(utf8.encode(jsonEncode(body)));
-      final response = await request.close();
-      final text = await utf8.decoder.bind(response).join();
-      // Solo 401 = sesión vencida/ausente. 403 es falta de permiso (rol):
-      // no debe disparar re-login, la petición simplemente falla.
+      if (body != null) request.body = jsonEncode(body);
+      final streamed = await client.send(request).timeout(const Duration(seconds: 8));
+      final response = await http.Response.fromStream(streamed);
+      final text = response.body;
       if (response.statusCode == 401) {
         throw ApiAuthException('Sesión Firebase vencida ($path)');
       }
@@ -127,14 +120,13 @@ class WebApiTransport implements ApiTransport {
     } catch (_) {
       return const ApiResponse(0, '');
     } finally {
-      client.close(force: true);
+      client.close();
     }
   }
 }
 
 /// Transporte de producción: habla directamente con Firestore REST usando el
-/// idToken de Firebase Auth. El tenant y el rol se validan en `firestore.rules`,
-/// así que el dispositivo depende únicamente de Firestore como fuente de verdad.
+/// idToken de Firebase Auth.
 class FirestoreTransport implements ApiTransport {
   FirestoreTransport({
     required this.auth,
@@ -146,17 +138,12 @@ class FirestoreTransport implements ApiTransport {
   final String projectId;
   final String tenantId;
 
-  /// Proyecto Firebase de producción. Se puede sobreescribir con
-  /// `--dart-define=FIREBASE_PROJECT_ID=...`.
   static const _defaultProjectId = String.fromEnvironment(
     'FIREBASE_PROJECT_ID',
     defaultValue: 'restaurante-mania-e47a0',
   );
 
-  /// Proyecto usado por el repositorio al crear instancias nuevas.
   static String get defaultProjectId => _defaultProjectId;
-
-  /// Clave pública de Firebase Web (no es un secreto).
   static String get _apiKey => AuthService.firebaseApiKey;
 
   factory FirestoreTransport.fromEnvironment({
@@ -189,7 +176,6 @@ class FirestoreTransport implements ApiTransport {
     }
     final cleanPath = path.split('?').first;
 
-    // Health check no requiere token.
     if (cleanPath == '/api/health') {
       return ApiResponse(
         200,
@@ -225,9 +211,6 @@ class FirestoreTransport implements ApiTransport {
       );
     }
 
-    // Firestore REST PATCH **reemplaza** el documento si no se envía
-    // `updateMask`. Enviamos `updateMask.fieldPaths` repetido por cada campo
-    // del body para convertir todos los PATCH en merge parcial.
     final maskPaths = route.verb == 'PATCH' && body != null && body.isNotEmpty
         ? body.keys.toList(growable: false)
         : const <String>[];
@@ -240,22 +223,21 @@ class FirestoreTransport implements ApiTransport {
     final uri = Uri.parse(
       '$base/${route.collection}${route.id == null ? '' : '/${Uri.encodeComponent(route.id!)}'}',
     ).replace(query: queryString.isEmpty ? null : queryString);
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    final client = http.Client();
     try {
-      final request = await client.openUrl(route.verb, uri);
-      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      final request = http.Request(route.verb, uri);
+      request.headers['Accept'] = 'application/json';
       if (token.isNotEmpty) {
-        request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+        request.headers['Authorization'] = 'Bearer $token';
       }
-      request.headers.set('X-Goog-Api-Key', _apiKey);
+      request.headers['X-Goog-Api-Key'] = _apiKey;
       if (body != null) {
-        request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
-        request.add(utf8.encode(jsonEncode({'fields': encodeFields(body)})));
+        request.headers['Content-Type'] = 'application/json';
+        request.body = jsonEncode({'fields': encodeFields(body)});
       }
-      final response = await request.close();
-      final text = await utf8.decoder.bind(response).join();
-      // Solo 401 = sesión vencida/ausente. 403 es falta de permiso (rol
-      // dentro del tenant): la petición falla sin marcar re-login.
+      final streamed = await client.send(request).timeout(const Duration(seconds: 8));
+      final response = await http.Response.fromStream(streamed);
+      final text = response.body;
       if (response.statusCode == 401) {
         throw ApiAuthException('Firestore rechazó la sesión ($path)');
       }
@@ -269,12 +251,10 @@ class FirestoreTransport implements ApiTransport {
     } catch (_) {
       return const ApiResponse(0, '');
     } finally {
-      client.close(force: true);
+      client.close();
     }
   }
 
-  /// Construye un query string con `updateMask.fieldPaths` **repetido** por
-  /// cada campo (Firestore REST no admite una lista como valor único).
   @visibleForTesting
   static String buildQueryString({
     Map<String, String> parameters = const {},
@@ -416,7 +396,6 @@ class FirestoreTransport implements ApiTransport {
   }
 
   _Route? _resolve(String path, String method, Map<String, String> query) {
-    // Registro global de instancias (raíz de Firestore, fuera de un tenant).
     if (path == '/api/tenants') {
       if (method == 'GET') return _Route.list('tenants', 'tenants', root: true);
     }
@@ -500,21 +479,15 @@ class FirestoreTransport implements ApiTransport {
       }
     }
     if (path == '/api/visits') {
-      // La web guarda el feed en `webVisits`; las reglas y los índices usan esa
-      // colección, no `visits`.
       if (method == 'GET') return _Route.list('webVisits', 'visits');
       if (method == 'POST') {
         return _Route.create('webVisits', 'visit', id: query['id']);
       }
     }
     if (path == '/api/menu' && method == 'GET') {
-      // Catálogo completo: la web devuelve los platos normalizados y el
-      // transporte directo lista los documentos de `menuItems`.
       return _Route.list('menuItems', 'items');
     }
     if (path == '/api/menu/categories' && method == 'GET') {
-      // Ruta interna del modo directo (la web ya incluye las categorías en
-      // `/api/menu`).
       return _Route.list('categories', 'categories');
     }
     final categoryMatch = RegExp(
@@ -587,9 +560,6 @@ class _Route {
     this.singleKey = 'item',
   });
 
-  /// Parámetros extra de query (actualmente vacío; los `updateMask` se añaden
-  /// en `send`, no aquí).
-
   factory _Route.list(String collection, String key, {bool root = false}) =>
       _Route._(
         verb: 'GET',
@@ -618,9 +588,6 @@ class _Route {
     String? id,
     bool root = false,
   }) => _Route._(
-    // Firestore no acepta `documentId` como query param: para conservar el
-    // id local (y que reintentos offline sean idempotentes) se usa PATCH
-    // sobre la ruta del documento, que crea el documento si no existe.
     verb: id == null ? 'POST' : 'PATCH',
     collection: collection,
     id: id,

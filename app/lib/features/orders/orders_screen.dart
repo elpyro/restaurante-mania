@@ -27,6 +27,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
   final _searchController = TextEditingController();
   late String _filter;
   String _sort = 'oldest';
+  static const _pageSize = 20;
+  int _visibleCount = _pageSize;
 
   static const _sortOptions = <String, String>{
     'oldest': 'Más viejo a más nuevo',
@@ -52,7 +54,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   void didUpdateWidget(covariant OrdersScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialFilter != widget.initialFilter) {
-      setState(() => _filter = widget.initialFilter);
+      setState(() { _filter = widget.initialFilter; _visibleCount = _pageSize; });
     }
   }
 
@@ -88,8 +90,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
     BuildContext context,
     RestaurantRepository repository,
     UserRole role,
-    List<Order> orders,
-  ) {
+    List<Order> orders, {
+    double maxWidth = 600,
+  }) {
+    final wide = maxWidth >= 900;
+    final cardWidth = wide ? ((maxWidth - 32 - 12) / 2).clamp(320.0, 520.0) : (maxWidth - 32).clamp(280.0, 1200.0);
     final groups = <int?, List<Order>>{};
     for (final order in orders) {
       groups.putIfAbsent(order.tableNumber, () => <Order>[]).add(order);
@@ -232,24 +237,55 @@ class _OrdersScreenState extends State<OrdersScreen> {
         );
         widgets.add(const SizedBox(height: 8));
       } else {
-        for (final order in group) {
+        if (wide) {
           widgets.add(
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: OrderCard(
-                order: order,
-                sequenceLabel: key != null
-                    ? repository.tableOrderSequence(order)
-                    : null,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => OrderDetailScreen(orderId: order.id),
-                  ),
-                ),
-                actions: _actionsFor(context, repository, role, order),
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (final order in group)
+                    SizedBox(
+                      width: cardWidth,
+                      child: OrderCard(
+                        order: order,
+                        sequenceLabel: key != null
+                            ? repository.tableOrderSequence(order)
+                            : null,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                OrderDetailScreen(orderId: order.id),
+                          ),
+                        ),
+                        actions: _actionsFor(context, repository, role, order),
+                      ),
+                    ),
+                ],
               ),
             ),
           );
+        } else {
+          for (final order in group) {
+            widgets.add(
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: OrderCard(
+                  order: order,
+                  sequenceLabel: key != null
+                      ? repository.tableOrderSequence(order)
+                      : null,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => OrderDetailScreen(orderId: order.id),
+                    ),
+                  ),
+                  actions: _actionsFor(context, repository, role, order),
+                ),
+              ),
+            );
+          }
         }
       }
 
@@ -480,11 +516,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
   Widget build(BuildContext context) {
     final repository = context.watch<RestaurantRepository>();
     final role = repository.role ?? UserRole.admin;
-    final orders =
-        repository.orders
+    final allOrders =
+        repository.visibleOrders
             .where((order) => _matchesFilter(order) && _matchesSearch(order))
             .toList()
           ..sort(_compareOrders);
+    final orders = allOrders.take(_visibleCount).toList();
+    final hasMore = allOrders.length > orders.length;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -505,7 +543,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: TextField(
               controller: _searchController,
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) => setState(() {
+                _visibleCount = _pageSize;
+              }),
               decoration: InputDecoration(
                 hintText: 'Buscar por código, cliente o mesa',
                 prefixIcon: const Icon(Icons.search_rounded, size: 20),
@@ -515,7 +555,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
                         icon: const Icon(Icons.close_rounded, size: 18),
                         onPressed: () {
                           _searchController.clear();
-                          setState(() {});
+                          setState(() {
+                            _visibleCount = _pageSize;
+                          });
                         },
                       ),
               ),
@@ -606,7 +648,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     color: Color(0xFF78716C),
                   ),
                   onChanged: (value) {
-                    if (value != null) setState(() => _sort = value);
+                    if (value != null) setState(() { _sort = value; _visibleCount = _pageSize; });
                   },
                   items: [
                     for (final entry in _sortOptions.entries)
@@ -653,15 +695,36 @@ class _OrdersScreenState extends State<OrdersScreen> {
                         ),
                       ],
                     )
-                  : ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
-                      children: _groupedOrderWidgets(
-                        context,
-                        repository,
-                        role,
-                        orders,
-                      ),
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        return ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+                          children: [
+                            ..._groupedOrderWidgets(
+                              context,
+                              repository,
+                              role,
+                              orders,
+                              maxWidth: constraints.maxWidth,
+                            ),
+                            if (hasMore)
+                              Padding(
+                                padding:
+                                    const EdgeInsets.only(top: 4, bottom: 12),
+                                child: OutlinedButton.icon(
+                                  onPressed: () => setState(
+                                    () => _visibleCount += _pageSize,
+                                  ),
+                                  icon: const Icon(Icons.expand_more_rounded),
+                                  label: Text(
+                                    'Cargar más (${allOrders.length - orders.length})',
+                                  ),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
                     ),
             ),
           ),

@@ -1,7 +1,8 @@
 import 'dart:async';
-import 'dart:io';
+import '../../core/widgets/file_image_stub.dart' if (dart.library.io) '../../core/widgets/file_image_io.dart' as file_image;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -250,8 +251,7 @@ class _RegisterLossScreenState extends State<RegisterLossScreen> {
               const SizedBox(height: 12),
               ClipRRect(
                 borderRadius: BorderRadius.circular(14),
-                child: Image.file(
-                  File(_photoPath!),
+                child: file_image.fileImage(_photoPath!,
                   height: 170,
                   width: double.infinity,
                   fit: BoxFit.cover,
@@ -533,18 +533,33 @@ class _LossCard extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
               child: loss.photoUrl != null
-                  ? CachedNetworkImage(
-                      imageUrl: loss.photoUrl!,
-                      height: 140,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                      errorWidget: (_, _, _) => const SizedBox(
-                        height: 140,
-                        child: Center(child: Icon(Icons.broken_image_outlined)),
-                      ),
-                    )
-                  : Image.file(
-                      File(loss.photoPath!),
+                  ? (kIsWeb
+                      ? Image.network(
+                          loss.photoUrl!,
+                          height: 140,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const SizedBox(
+                            height: 140,
+                            child: Center(
+                              child: Icon(Icons.broken_image_outlined),
+                            ),
+                          ),
+                        )
+                      : CachedNetworkImage(
+                          imageUrl: loss.photoUrl!,
+                          height: 140,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          errorWidget: (_, _, _) => const SizedBox(
+                            height: 140,
+                            child: Center(
+                              child: Icon(Icons.broken_image_outlined),
+                            ),
+                          ),
+                        ))
+                  : file_image.fileImage(
+                      loss.photoPath!,
                       height: 140,
                       width: double.infinity,
                       fit: BoxFit.cover,

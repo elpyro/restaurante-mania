@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -54,6 +56,25 @@ class DashboardScreen extends StatelessWidget {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
           children: [
+            if (role == UserRole.cook)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: repository.isSyncing
+                      ? null
+                      : () => unawaited(repository.refreshAll()),
+                  icon: repository.isSyncing
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh_rounded, size: 18),
+                  label: Text(
+                    repository.isSyncing ? 'Actualizando...' : 'Actualizar',
+                  ),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: HelpHint(switch (role) {

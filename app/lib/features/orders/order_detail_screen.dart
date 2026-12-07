@@ -1,6 +1,7 @@
-import 'dart:io';
+import '../../core/widgets/file_image_stub.dart' if (dart.library.io) '../../core/widgets/file_image_io.dart' as file_image;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -55,19 +56,26 @@ void _showOrderItemImagePreview(
     builder: (dialogContext) {
       Widget content;
       if (isNetwork) {
-        content = CachedNetworkImage(
-          imageUrl: url,
-          fit: BoxFit.contain,
-          placeholder: (_, __) => const Center(
-            child: CircularProgressIndicator(color: Colors.white),
-          ),
-          errorWidget: (_, __, ___) => Center(
-            child: Text(emoji, style: const TextStyle(fontSize: 72)),
-          ),
-        );
+        content = kIsWeb
+            ? Image.network(
+                url,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) => Center(
+                  child: Text(emoji, style: const TextStyle(fontSize: 72)),
+                ),
+              )
+            : CachedNetworkImage(
+                imageUrl: url,
+                fit: BoxFit.contain,
+                placeholder: (_, __) => const Center(
+                  child: CircularProgressIndicator(color: Colors.white),
+                ),
+                errorWidget: (_, __, ___) => Center(
+                  child: Text(emoji, style: const TextStyle(fontSize: 72)),
+                ),
+              );
       } else {
-        content = Image.file(
-          File(url),
+        content = file_image.fileImage(url,
           fit: BoxFit.contain,
           errorBuilder: (_, __, ___) => Center(
             child: Text(emoji, style: const TextStyle(fontSize: 72)),
