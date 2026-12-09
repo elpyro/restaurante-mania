@@ -142,6 +142,11 @@ function mapMenuItem(
     videoUrl: asString(doc.data.videoUrl),
     recipe,
     maxServings,
+    manualStatus: doc.data.manualStatus === "unavailable" ? "unavailable" : null,
+    statusReason:
+      doc.data.statusReason === "manual" || doc.data.statusReason === "ingredients"
+        ? (doc.data.statusReason as "manual" | "ingredients")
+        : null,
   };
 }
 

@@ -335,3 +335,48 @@ export async function setDocument(
     );
   }
 }
+
+
+function parentPath(config: { apiKey: string; projectId: string }): string {
+  return `projects/${config.projectId}/databases/(default)/documents`;
+}
+
+export async function runQuery<T>(
+  collection: string,
+  structuredQuery: Record<string, unknown>,
+  mapper: (doc: FirestoreDoc) => T,
+  revalidate = 0,
+): Promise<T[]> {
+  const config = readConfig();
+  if (!config) return [];
+  // collection may be "tenants/{id}/orders" (nested). runQuery must be called on parent.
+  const parts = collection.split("/").filter(Boolean);
+  const collectionId = parts.pop()!;
+  const parentCollection = parts.join("/");
+  const url = `${baseUrl(config)}/${parentCollection}:runQuery?key=${config.apiKey}`;
+  const body = {
+    parent: parentPath(config) + (parentCollection ? `/${parentCollection}` : ""),
+    structuredQuery: {
+      from: [{ collectionId }],
+      ...structuredQuery,
+    },
+  };
+  const response = await fetch(url, {
+    method: "POST",
+    headers: await authHeaders(),
+    body: JSON.stringify(body),
+    ...(revalidate === 0 ? { cache: "no-store" as const } : { next: { revalidate } }),
+  });
+  if (!response.ok) {
+    throw new Error(
+      `Firestore runQuery ${collection} respondi\u00F3 ${response.status}: ${await response.text()}`,
+    );
+  }
+  const rows = (await response.json()) as Array<{ document?: FirestoreDocument }>;
+  return rows
+    .map((row) => row.document)
+    .filter((doc): doc is FirestoreDocument => Boolean(doc?.name))
+    .map((document) =>
+      mapper({ id: docId(document), data: decodeFields(document.fields ?? {}) }),
+    );
+}

@@ -32,17 +32,13 @@ export async function GET(request: Request) {
       });
     }
   } else {
-    const documents = await listDocuments(
-      tenantPath(tenantId, "menuItems"),
-      (doc) => ({
-        id: doc.id,
-        manualStatus: doc.data.manualStatus === "unavailable" ? "unavailable" : null,
-        statusReason:
-          typeof doc.data.statusReason === "string" ? doc.data.statusReason : null,
-      }),
-      0,
-    );
-    details = new Map(documents.map((doc) => [doc.id, doc]));
+    // Evita segunda lectura completa: reutiliza datos que ya carg? getMenu().
+    for (const item of menu.items as Array<typeof menu.items[number] & { manualStatus?: "unavailable" | null; statusReason?: "manual" | "ingredients" | null }>) {
+      details.set(item.id, {
+        manualStatus: item.manualStatus ?? null,
+        statusReason: item.statusReason ?? null,
+      });
+    }
   }
 
   return NextResponse.json(
