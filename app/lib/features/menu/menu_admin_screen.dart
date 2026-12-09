@@ -325,7 +325,7 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
           ),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: repository.refreshAll,
+              onRefresh: repository.refreshMenu,
               child: items.isEmpty
                   ? ListView(
                       physics: const AlwaysScrollableScrollPhysics(),

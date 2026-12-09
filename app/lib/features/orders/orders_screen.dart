@@ -677,7 +677,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           Expanded(
             child: RefreshIndicator(
               onRefresh: () async {
-                await repository.refreshAll();
+                await repository.refreshOrders();
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context)
                   ..hideCurrentSnackBar()

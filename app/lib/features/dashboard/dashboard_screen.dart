@@ -51,7 +51,7 @@ class DashboardScreen extends StatelessWidget {
               label: const Text('Nuevo pedido'),
             ),
       body: RefreshIndicator(
-        onRefresh: repository.refreshAll,
+        onRefresh: repository.refreshOperational,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
@@ -62,7 +62,7 @@ class DashboardScreen extends StatelessWidget {
                 child: TextButton.icon(
                   onPressed: repository.isSyncing
                       ? null
-                      : () => unawaited(repository.refreshAll()),
+                      : () => unawaited(repository.refreshOperational()),
                   icon: repository.isSyncing
                       ? const SizedBox(
                           width: 16,

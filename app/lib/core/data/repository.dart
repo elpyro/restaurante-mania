@@ -2583,6 +2583,8 @@ class RestaurantRepository extends ChangeNotifier {
 
   /// Recarga todo desde la web: pedidos, clientes, visitas, inventario,
   /// estados del menú y turnos de caja. La usa el gesto de «actualizar».
+  /// Sincronizaci��n completa (manual). Evitar usarla en pull-to-refresh de
+  /// pantallas espec��ficas para no leer colecciones innecesarias.
   Future<void> refreshAll() async {
     await validateCurrentUserAccess();
     await syncPendingOrders();
@@ -2604,6 +2606,45 @@ class RestaurantRepository extends ChangeNotifier {
     await _flushPendingUserUpdates();
     await refreshSubscriptionStatus();
     await refreshAppVersionStatus();
+  }
+
+  /// Refresh liviano para pantalla de pedidos (no lee clientes/visitas/usuarios/caja/etc).
+  Future<void> refreshOrders() async {
+    await syncPendingOrders();
+    await _flushPendingOrderUpdates();
+    await pullServerOrders();
+  }
+
+  /// Refresh liviano para pantalla de mesas.
+  Future<void> refreshTables() async {
+    await _flushPendingTableUpdates();
+    await pullServerTables();
+    await _flushPendingOrderUpdates();
+    await pullServerOrders();
+  }
+
+  /// Refresh liviano para reportes/caja.
+  Future<void> refreshCashShifts() async {
+    await _flushPendingCashShiftClosures();
+    await pullCashShifts();
+  }
+
+  /// Refresh liviano para menǧ/catǭlogo.
+  Future<void> refreshMenu() async {
+    await _flushDeletedMenuItems();
+    await _pullWebCatalogState();
+  }
+
+  /// Refresh liviano para dashboard/reportes operativos (sin clientes/visitas/usuarios/pǸrdidas).
+  Future<void> refreshOperational() async {
+    await syncPendingOrders();
+    await _flushPendingOrderUpdates();
+    await _flushPendingTableUpdates();
+    await pullServerTables();
+    await pullServerOrders();
+    await _flushPendingCashShiftClosures();
+    await pullCashShifts();
+    await _pullWebCatalogState();
   }
 
   Future<void> refreshSubscriptionStatus() async {
@@ -3007,7 +3048,7 @@ class RestaurantRepository extends ChangeNotifier {
     if (_ordersRealtimeSub == null) unawaited(pullServerOrders());
     if (_tablesRealtimeSub == null) unawaited(pullServerTables());
     unawaited(_flushPendingCashShiftClosures());
-    unawaited(pullCashShifts());
+    if (_cashShiftsRealtimeSub == null) unawaited(pullCashShifts());
   }
 
   void _pullSlowData() {

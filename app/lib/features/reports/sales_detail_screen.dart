@@ -72,7 +72,7 @@ class SalesDetailScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Detalle de ventas cobradas')),
       body: RefreshIndicator(
-        onRefresh: context.read<RestaurantRepository>().refreshAll,
+        onRefresh: context.read<RestaurantRepository>().refreshOperational,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),

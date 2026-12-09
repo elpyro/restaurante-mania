@@ -74,7 +74,7 @@ class TablesScreen extends StatelessWidget {
           Expanded(
             child: RefreshIndicator(
               onRefresh: () async {
-                await repository.refreshAll();
+                await repository.refreshTables();
               },
               child: LayoutBuilder(
                 builder: (context, constraints) {

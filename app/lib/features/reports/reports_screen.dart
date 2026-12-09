@@ -295,7 +295,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           : null,
       body: RefreshIndicator(
         onRefresh: () async {
-          await repository.refreshAll();
+          await repository.refreshOperational();
         },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
