@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import type { Transaction } from "firebase-admin/firestore";
 import { createOrder, getOrderById, listOrders, OrderValidationError } from "@/lib/orders";
+import { isFirestoreConfigured, runQuery, tenantPath } from "@/lib/firebase/rest";
+import type { Order, OrderStatus, PaymentMethod, PaymentStatus } from "@/lib/types";
 import { ORDER_READ_ROLES, requireApiRole } from "@/lib/api-auth";
 import { AdminUnavailableError, getAdminFirestore } from "@/lib/firebase/admin";
 import {
@@ -127,6 +129,43 @@ async function clearPendingIdempotencyKey(
   }
 }
 
+function mapOrderDocLite(doc: { id: string; data: Record<string, unknown> }): Order {
+  const d = doc.data;
+  const items = Array.isArray(d.items)
+    ? d.items
+        .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object")
+        .map((entry) => ({
+          menuItemId: String(entry.menuItemId ?? ""),
+          name: String(entry.name ?? ""),
+          price: Number(entry.price ?? 0),
+          quantity: Number(entry.quantity ?? 0),
+          emoji: String(entry.emoji ?? ""),
+          imageUrl: String(entry.imageUrl ?? ""),
+        }))
+    : [];
+  return {
+    id: String(d.id ?? doc.id),
+    code: String(d.code ?? ""),
+    customerName: String(d.customerName ?? ""),
+    customerPhone: String(d.customerPhone ?? ""),
+    deliveryAddress: String(d.deliveryAddress ?? ""),
+    type: String(d.type ?? "pickup") as Order["type"],
+    tableNumber: typeof d.tableNumber === "number" && Number.isFinite(d.tableNumber) ? Math.trunc(d.tableNumber) : null,
+    items,
+    subtotal: Number(d.subtotal ?? 0),
+    tax: Number(d.tax ?? 0),
+    total: Number(d.total ?? 0),
+    status: String(d.status ?? "pending") as OrderStatus,
+    paymentStatus: String(d.paymentStatus ?? "pending") as PaymentStatus,
+    paymentMethod: String(d.paymentMethod ?? "cash") as PaymentMethod,
+    notes: String(d.notes ?? ""),
+    createdAt: String(d.createdAt ?? new Date().toISOString()),
+    updatedAt: String(d.updatedAt ?? d.createdAt ?? new Date().toISOString()),
+    source: d.source === "app" ? "app" : "web",
+    ...(typeof d.inventoryDeducted === "boolean" ? { inventoryDeducted: d.inventoryDeducted } : {}),
+  };
+}
+
 export async function GET(request: Request) {
   const tenantId = resolveTenantFromRequest(request);
   const auth = await requireApiRole(request, tenantId, ORDER_READ_ROLES);
@@ -137,6 +176,51 @@ export async function GET(request: Request) {
   const since = url.searchParams.get("since");
   const limitRaw = url.searchParams.get("limit");
   const limit = limitRaw ? Math.max(1, Math.min(500, Number(limitRaw) || 200)) : null;
+
+  // Ruta filtrada: evita leer toda la colecci?n de orders.
+  if ((activeOnly || since || limit) && isFirestoreConfigured()) {
+    const sinceIso = since && !Number.isNaN(Date.parse(since)) ? new Date(since).toISOString() : null;
+    const capped = limit ?? 250;
+    try {
+      const byShift = sinceIso
+        ? await runQuery<Order>(
+            tenantPath(tenantId, "orders"),
+            {
+              where: { fieldFilter: { field: { fieldPath: "createdAt" }, op: "GREATER_THAN_OR_EQUAL", value: { stringValue: sinceIso } } },
+              orderBy: [{ field: { fieldPath: "createdAt" }, direction: "DESCENDING" }],
+              limit: capped,
+            },
+            mapOrderDocLite,
+            0,
+          )
+        : [];
+      const pendingPay = await runQuery<Order>(
+        tenantPath(tenantId, "orders"),
+        {
+          where: { fieldFilter: { field: { fieldPath: "paymentStatus" }, op: "EQUAL", value: { stringValue: "pending" } } },
+          orderBy: [{ field: { fieldPath: "createdAt" }, direction: "DESCENDING" }],
+          limit: Math.min(capped, 200),
+        },
+        mapOrderDocLite,
+        0,
+      ).catch(() => [] as Order[]);
+
+      const merged = new Map<string, Order>();
+      for (const o of [...byShift, ...pendingPay]) merged.set(o.id, o);
+      let orders = [...merged.values()].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+      const activeStatuses = new Set(["pending", "confirmed", "preparing", "ready"]);
+      orders = orders.filter((order) => {
+        const createdAtMs = Date.parse(String(order?.createdAt ?? ""));
+        const inShift = sinceIso ? (Number.isFinite(createdAtMs) && createdAtMs >= Date.parse(sinceIso)) : true;
+        const isActive = activeStatuses.has(String(order.status)) || String(order.paymentStatus) === "pending" || inShift;
+        return activeOnly ? isActive : true;
+      });
+      if (limit) orders = orders.slice(0, limit);
+      return NextResponse.json({ tenantId, orders }, { headers: NO_STORE });
+    } catch (error) {
+      console.warn("[api/orders] runQuery filtrado fall?, usando fallback:", error);
+    }
+  }
 
   let orders = await listOrders(tenantId);
   if (activeOnly || since || limit) {
