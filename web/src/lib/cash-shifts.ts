@@ -5,6 +5,7 @@ import { getDemoState } from "./demo-store";
 import {
   isFirestoreConfigured,
   listDocuments,
+  runQuery,
   setDocument,
   tenantPath,
 } from "./firebase/rest";
@@ -236,16 +237,62 @@ export function resetCashShiftStoreForTests(tenantId?: string): void {
 
 export async function listCashShifts(
   tenantId = DEFAULT_TENANT_ID,
+  options?: { recent?: boolean; limit?: number },
 ): Promise<CashShift[]> {
+  if (options?.recent || options?.limit) {
+    const limit = Math.max(1, Math.min(100, options?.limit ?? 20));
+    if (!isFirestoreConfigured()) {
+      const all = await readAllShifts(tenantId);
+      return sortedShifts([...all.filter((s) => s.status === 'open'), ...all.filter((s) => s.status === 'closed').slice(0, limit)]);
+    }
+    try {
+      let open: CashShift[] = [];
+      try {
+        open = await runQuery(
+          tenantPath(tenantId, "cashShifts"),
+          { where: { fieldFilter: { field: { fieldPath: "status" }, op: "EQUAL", value: { stringValue: "open" } } }, limit: 1 },
+          mapShiftDoc,
+          0,
+        );
+      } catch {}
+      let closed: CashShift[] = [];
+      try {
+        closed = await runQuery(
+          tenantPath(tenantId, "cashShifts"),
+          {
+            where: { fieldFilter: { field: { fieldPath: "status" }, op: "EQUAL", value: { stringValue: "closed" } } },
+            orderBy: [{ field: { fieldPath: "openedAt" }, direction: "DESCENDING" }],
+            limit,
+          },
+          mapShiftDoc,
+          0,
+        );
+      } catch {
+        const all = await readAllShifts(tenantId);
+        return sortedShifts([...all.filter((s) => s.status === 'open'), ...all.filter((s) => s.status === 'closed').slice(0, limit)]);
+      }
+      const map = new Map<string, CashShift>();
+      for (const shift of [...open, ...closed]) map.set(shift.id, shift);
+      const merged = sortedShifts([...map.values()]);
+      if (merged.length > 0) return merged;
+    } catch (error) {
+      console.warn("[cash-shifts] lectura reciente fall?, usando fallback:", error);
+    }
+    const all = await readAllShifts(tenantId);
+    return sortedShifts([...all.filter((s) => s.status === 'open'), ...all.filter((s) => s.status === 'closed').slice(0, limit)]);
+  }
   return readAllShifts(tenantId);
 }
 
 export async function getCurrentCashShift(
   tenantId = DEFAULT_TENANT_ID,
 ): Promise<CashShift> {
-  const shifts = await readAllShifts(tenantId);
+  const shifts = await listCashShifts(tenantId, { recent: true, limit: 5 });
   const open = shifts.find((shift) => shift.status === "open");
   if (open) return open;
+  const all = await readAllShifts(tenantId);
+  const openAny = all.find((shift) => shift.status === "open");
+  if (openAny) return openAny;
   const created = makeCashShift(new Date().toISOString());
   await writeShift(created, tenantId);
   return created;
