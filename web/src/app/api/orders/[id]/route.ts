@@ -137,10 +137,14 @@ export async function PATCH(
       );
     }
     let updatedMenuItems: string[] = [];
-    try {
-      updatedMenuItems = await syncMenuStatusesFromStock(tenantId);
-    } catch (error) {
-      console.error("[api/orders] No se pudo reconciliar el menú:", error);
+    // Solo reconciliar menú cuando cambia estado (ahí ocurre descuento/reposición de inventario).
+    // Evita lecturas completas de ingredients+menuItems en PATCH de pago/metadata.
+    if (patch.status) {
+      try {
+        updatedMenuItems = await syncMenuStatusesFromStock(tenantId);
+      } catch (error) {
+        console.error("[api/orders] No se pudo reconciliar el menǧ:", error);
+      }
     }
     return NextResponse.json(
       { order, updatedMenuItems },

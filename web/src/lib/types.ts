@@ -35,6 +35,8 @@ export interface MenuItem {
   recipe?: RecipeIngredient[];
   /** Max porciones preparables según stock de ingredientes; null = sin límite conocido. */
   maxServings?: number | null;
+  manualStatus?: "unavailable" | null;
+  statusReason?: "manual" | "ingredients" | null;
 }
 
 export type OrderType = "pickup" | "delivery" | "table";
