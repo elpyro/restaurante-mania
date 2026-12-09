@@ -2988,7 +2988,8 @@ class RestaurantRepository extends ChangeNotifier {
           (_) {
             _ordersRealtimeDebounce?.cancel();
             _ordersRealtimeDebounce =
-                Timer(const Duration(milliseconds: 350), () {
+                Timer(const Duration(milliseconds: 800), () {
+              // Pull acotado (runQuery/filtro) solo tras cambios reales.
               if (isOnline) unawaited(pullServerOrders());
             });
           },
@@ -3006,7 +3007,8 @@ class RestaurantRepository extends ChangeNotifier {
           (_) {
             _tablesRealtimeDebounce?.cancel();
             _tablesRealtimeDebounce =
-                Timer(const Duration(milliseconds: 350), () {
+                Timer(const Duration(milliseconds: 800), () {
+              // Pull acotado (colección pequeña) solo tras cambios reales.
               if (isOnline) unawaited(pullServerTables());
             });
           },
@@ -3020,11 +3022,16 @@ class RestaurantRepository extends ChangeNotifier {
       }
 
       if (_cashShiftsRealtimeSub == null) {
-        _cashShiftsRealtimeSub = shiftsRef.snapshots().listen(
+        // Limita a turnos recientes para no escuchar/traer historial completo.
+        _cashShiftsRealtimeSub = shiftsRef
+            .orderBy('openedAt', descending: true)
+            .limit(30)
+            .snapshots()
+            .listen(
           (_) {
             _cashShiftsRealtimeDebounce?.cancel();
             _cashShiftsRealtimeDebounce =
-                Timer(const Duration(milliseconds: 350), () {
+                Timer(const Duration(milliseconds: 1200), () {
               if (isOnline) unawaited(pullCashShifts());
             });
           },
@@ -3033,6 +3040,7 @@ class RestaurantRepository extends ChangeNotifier {
             _cashShiftsRealtimeDebounce = null;
             unawaited(_cashShiftsRealtimeSub?.cancel());
             _cashShiftsRealtimeSub = null;
+            // Fallback a pull manual en siguiente ciclo.
           },
         );
       }
@@ -3053,14 +3061,11 @@ class RestaurantRepository extends ChangeNotifier {
 
   void _pullSlowData() {
     if (!isOnline) return;
-    unawaited(pullServerCustomers());
-    unawaited(pullServerVisits());
-    unawaited(_pullWebCatalogState());
+    // Datos pesados/bajo demanda: evitar polling global que lee colecciones completas.
+    // Se refrescan por pantalla (clientes/visitas/usuarios/pérdidas) o en refreshAll().
     unawaited(_flushInventoryLosses());
-    unawaited(pullInventoryLosses());
     unawaited(_flushPendingRestaurantConfig());
     unawaited(_syncRestaurantConfig());
-    unawaited(pullServerUsers());
   }
 
   void _startWebPolling() {
@@ -3165,8 +3170,13 @@ class RestaurantRepository extends ChangeNotifier {
       }
     }
 
-    // Fallback: GET completo + filtro local (mismo comportamiento que la versión 2.1.1+15)
-    final response = await _request('GET', '/api/orders');
+    // Fallback: pedir solo activos/turno al API (evita listado completo histórico).
+    final sinceIso = _activeShift.openedAt.toIso8601String();
+    final response = await _request(
+      'GET',
+      '/api/orders',
+      query: {'active': '1', 'since': sinceIso, 'limit': '250'},
+    );
     if (!response.ok) return null;
     final decoded = jsonDecode(response.body);
     final rawList = decoded is List
@@ -3194,7 +3204,9 @@ class RestaurantRepository extends ChangeNotifier {
         filtered.add(raw);
       }
     }
-    _lastOrdersFetchSource = 'filtrado-local(turno+activos)';
+    _lastOrdersFetchSource = 'api-filtrado(turno+activos)';
+    _lastOrdersFetchCount = filtered.length;
+    return filtered;
     _lastOrdersFetchCount = filtered.length;
     return filtered;
   }
@@ -6718,7 +6730,7 @@ class RestaurantRepository extends ChangeNotifier {
     if (!useDirectFirestore && _serverUrl.isEmpty) return;
     _pullingCashShifts = true;
     try {
-      final response = await _request('GET', '/api/cash-shifts');
+      final response = await _request('GET', '/api/cash-shifts', query: const {'recent': '1', 'limit': '20'});
       if (!response.ok) return;
       final decoded = jsonDecode(response.body);
       if (decoded is! Map<String, dynamic>) return;

@@ -131,7 +131,30 @@ export async function GET(request: Request) {
   const tenantId = resolveTenantFromRequest(request);
   const auth = await requireApiRole(request, tenantId, ORDER_READ_ROLES);
   if (auth.error) return auth.error;
-  const orders = await listOrders(tenantId);
+
+  const url = new URL(request.url);
+  const activeOnly = url.searchParams.get("active") === "1";
+  const since = url.searchParams.get("since");
+  const limitRaw = url.searchParams.get("limit");
+  const limit = limitRaw ? Math.max(1, Math.min(500, Number(limitRaw) || 200)) : null;
+
+  let orders = await listOrders(tenantId);
+  if (activeOnly || since || limit) {
+    const sinceMs = since ? Date.parse(since) : NaN;
+    const activeStatuses = new Set(["pending", "confirmed", "preparing", "ready"]);
+    orders = orders.filter((order) => {
+      const status = String(order?.status ?? "");
+      const paymentStatus = String(order?.paymentStatus ?? "");
+      const createdAtMs = Date.parse(String(order?.createdAt ?? ""));
+      const inShift = Number.isFinite(sinceMs) && Number.isFinite(createdAtMs) && createdAtMs >= sinceMs;
+      const isActive = activeStatuses.has(status) || paymentStatus === "pending" || inShift;
+      if (activeOnly) return isActive;
+      if (Number.isFinite(sinceMs)) return inShift;
+      return true;
+    });
+    if (limit) orders = orders.slice(0, limit);
+  }
+
   return NextResponse.json({ tenantId, orders }, { headers: NO_STORE });
 }
 
