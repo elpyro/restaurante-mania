@@ -3130,28 +3130,43 @@ class RestaurantRepository extends ChangeNotifier {
     // Intento 1: runQuery filtrado por status en el servidor (reduce lecturas reales en Firestore)
     if (useDirectFirestore) {
       try {
-        final byStatus = await _runOrdersQuery({
+        final since = _activeShift.openedAt;
+        final sinceIso = since.toIso8601String();
+
+        // 1) Todos los pedidos del turno actual (incluye delivered/cancelled/sent)
+        //    para que cambios de estado se sincronicen entre perfiles.
+        final byShift = await _runOrdersQuery({
           'fieldFilter': {
-            'field': {'fieldPath': 'status'},
-            'op': 'IN',
-            'value': {
-              'arrayValue': {
-                'values': [
-                  {'stringValue': 'pending'},
-                  {'stringValue': 'confirmed'},
-                  {'stringValue': 'preparing'},
-                  {'stringValue': 'ready'}
-                ]
-              }
-            }
+            'field': {'fieldPath': 'createdAt'},
+            'op': 'GREATER_THAN_OR_EQUAL',
+            'value': {'stringValue': sinceIso},
           }
         });
 
-        // Aplicar filtro local para turno actual y pago pendiente sobre resultados del servidor
-        final since = _activeShift.openedAt;
+        // 2) Pendientes de pago (pueden ser de turnos anteriores).
+        List<Map<String, dynamic>> pendingPay = const [];
+        try {
+          pendingPay = await _runOrdersQuery({
+            'fieldFilter': {
+              'field': {'fieldPath': 'paymentStatus'},
+              'op': 'EQUAL',
+              'value': {'stringValue': 'pending'},
+            }
+          });
+        } catch (_) {
+          // Si falla esta consulta secundaria, seguimos con byShift.
+        }
+
+        final merged = <String, Map<String, dynamic>>{};
+        for (final raw in [...byShift, ...pendingPay]) {
+          final id = (raw['id'] as String?)?.trim() ?? '';
+          if (id.isEmpty) continue;
+          merged[id] = raw;
+        }
+
+        // Filtro defensivo local: turno actual o pago pendiente.
         final filtered = <dynamic>[];
-        for (final raw in byStatus) {
-          if (raw is! Map<String, dynamic>) continue;
+        for (final raw in merged.values) {
           final paymentStatus = (raw['paymentStatus'] as String?) ?? '';
           final createdAt = DateTime.tryParse((raw['createdAt'] as String?) ?? '');
           final isPendingPayment = paymentStatus == 'pending';
@@ -3161,12 +3176,12 @@ class RestaurantRepository extends ChangeNotifier {
             filtered.add(raw);
           }
         }
-        _lastOrdersFetchSource = 'filtrado(turno+activos)';
+        _lastOrdersFetchSource = 'filtrado(turno+pago-pendiente)';
         _lastOrdersFetchCount = filtered.length;
         return filtered;
       } catch (e) {
-        // runQuery falló (permisos, token, etc.): caemos al fallback completo con filtro local
-        debugPrint('[orders] runQuery falló: ' + e.toString());
+        // runQuery fall? (permisos, token, etc.): caemos al fallback API filtrado.
+        debugPrint('[orders] runQuery fall?: ' + e.toString());
       }
     }
 

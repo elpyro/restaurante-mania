@@ -212,8 +212,11 @@ export async function GET(request: Request) {
       orders = orders.filter((order) => {
         const createdAtMs = Date.parse(String(order?.createdAt ?? ""));
         const inShift = sinceIso ? (Number.isFinite(createdAtMs) && createdAtMs >= Date.parse(sinceIso)) : true;
-        const isActive = activeStatuses.has(String(order.status)) || String(order.paymentStatus) === "pending" || inShift;
-        return activeOnly ? isActive : true;
+        const isPendingPayment = String(order.paymentStatus) === "pending";
+        // Para sync operativo: incluir todo el turno (aunque est? delivered/cancelled)
+        // + pendientes de pago. As? los cambios de estado se propagan.
+        const isRelevant = inShift || isPendingPayment || activeStatuses.has(String(order.status));
+        return activeOnly ? isRelevant : (sinceIso ? inShift : true);
       });
       if (limit) orders = orders.slice(0, limit);
       return NextResponse.json({ tenantId, orders }, { headers: NO_STORE });
