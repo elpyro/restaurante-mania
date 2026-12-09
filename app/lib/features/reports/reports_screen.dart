@@ -223,6 +223,24 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final closingAmount = double.tryParse(amountText.replaceAll(',', '.'));
     setState(() => _closing = true);
     try {
+      // Verifica contra el servidor antes de cerrar para evitar doble cierre
+      // (por ejemplo si ya se cerró desde web u otro dispositivo).
+      await repository.pullCashShifts();
+      if (!mounted) return;
+      final latest = repository.activeShift;
+      final alreadyClosedRemotely = latest.id != shift.id;
+      final hasPending =
+          repository.pendingCashShiftClosures.containsKey(shift.id);
+      if (alreadyClosedRemotely || hasPending || latest.isClosed) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Este turno ya fue cerrado en otro dispositivo. Se actualizó la caja.',
+            ),
+          ),
+        );
+        return;
+      }
       await repository.closeShift(
         closingAmount: closingAmount,
         notes: notesText,
@@ -277,10 +295,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           : null,
       body: RefreshIndicator(
         onRefresh: () async {
-          await Future.wait<void>([
-            repository.pullCashShifts(),
-            repository.pullServerOrders(),
-          ]);
+          await repository.refreshAll();
         },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -764,18 +779,29 @@ class _ShiftHeader extends StatelessWidget {
                   ),
                 ),
                 if (pendingClosures > 0)
-                  const Text(
-                    '1 cierre pendiente de sincronizar',
-                    style: TextStyle(fontSize: 10, color: AppTheme.warning),
+                  Text(
+                    '$pendingClosures cierre(s) pendiente(s) de sincronizar',
+                    style: const TextStyle(fontSize: 10, color: AppTheme.warning),
                   ),
               ],
             ),
           ),
           if (repository.role?.canCloseShift ?? false)
             FilledButton.icon(
-              onPressed: closing ? null : onClose,
-              icon: const Icon(Icons.lock_outline_rounded, size: 16),
-              label: Text(closing ? 'Cerrando...' : 'Cerrar caja'),
+              onPressed: (closing || pendingClosures > 0) ? null : onClose,
+              icon: Icon(
+                pendingClosures > 0
+                    ? Icons.hourglass_top_rounded
+                    : Icons.lock_outline_rounded,
+                size: 16,
+              ),
+              label: Text(
+                closing
+                    ? 'Cerrando...'
+                    : pendingClosures > 0
+                        ? 'Cierre pendiente'
+                        : 'Cerrar caja',
+              ),
               style: FilledButton.styleFrom(
                 backgroundColor: AppTheme.danger,
                 foregroundColor: Colors.white,

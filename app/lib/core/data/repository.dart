@@ -1,4 +1,4 @@
-﻿// ignore_for_file: prefer_initializing_formals
+// ignore_for_file: prefer_initializing_formals
 
 import 'dart:async';
 import 'dart:convert';
@@ -187,6 +187,8 @@ class RestaurantRepository extends ChangeNotifier {
     required Map<String, dynamic>? pendingConfigPatch,
     required Map<String, bool> pendingFeaturedItems,
     required List<Map<String, dynamic>> pendingUserCreates,
+    required Map<String, Map<String, dynamic>> pendingUserUpdates,
+    required Set<String> pendingUserDeletes,
     required bool firebaseSignedIn,
     required AuthService authService,
     required AppUser? currentUser,
@@ -230,6 +232,8 @@ class RestaurantRepository extends ChangeNotifier {
        _pendingConfigPatch = pendingConfigPatch,
        _pendingFeaturedItems = pendingFeaturedItems,
        _pendingUserCreates = pendingUserCreates,
+       _pendingUserUpdates = pendingUserUpdates,
+       _pendingUserDeletes = pendingUserDeletes,
        _functionsClient = functionsClient ?? FunctionsClient(auth: authService),
        _firebaseSignedIn = firebaseSignedIn,
        _authService = authService,
@@ -282,6 +286,8 @@ class RestaurantRepository extends ChangeNotifier {
   static const _kPendingConfigPatch = 'rm_pending_config_patch_v1';
   static const _kPendingFeaturedItems = 'rm_pending_featured_items_v1';
   static const _kPendingUserCreates = 'rm_pending_user_creates_v1';
+  static const _kPendingUserUpdates = 'rm_pending_user_updates_v1';
+  static const _kPendingUserDeletes = 'rm_pending_user_deletes_v1';
 
   /// IDs borrados en este dispositivo: impide que un plato eliminado vuelva a
   /// aparecer al re-sembrar datos o al sondear `/api/menu`.
@@ -390,6 +396,7 @@ class RestaurantRepository extends ChangeNotifier {
   bool _pullingServerMenuStatuses = false;
   bool _pullingCashShifts = false;
   bool _flushingCashShifts = false;
+  bool _closingShift = false;
   bool _flushingRestaurantConfig = false;
   bool _pullingRestaurantConfig = false;
   final AuthService _authService;
@@ -421,7 +428,10 @@ class RestaurantRepository extends ChangeNotifier {
   Map<String, dynamic>? _pendingConfigPatch;
   Map<String, bool> _pendingFeaturedItems;
   List<Map<String, dynamic>> _pendingUserCreates = [];
+  Map<String, Map<String, dynamic>> _pendingUserUpdates = {};
+  Set<String> _pendingUserDeletes = {};
   bool _flushingUserCreates = false;
+  bool _flushingUserUpdates = false;
   final FunctionsClient _functionsClient;
   bool _firebaseSignedIn;
   bool _needsFirebaseReLogin = false;
@@ -444,8 +454,10 @@ class RestaurantRepository extends ChangeNotifier {
   Timer? _slowPollTimer;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _ordersRealtimeSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _tablesRealtimeSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _cashShiftsRealtimeSub;
   Timer? _ordersRealtimeDebounce;
   Timer? _tablesRealtimeDebounce;
+  Timer? _cashShiftsRealtimeDebounce;
 
   /// Descubre instancias creadas desde la APK (`tenants/{id}` en Firestore)
   /// antes de resolver el tenant guardado. Sin esto, un restaurante nuevo se
@@ -686,6 +698,8 @@ class RestaurantRepository extends ChangeNotifier {
     final pendingConfigPatch = _readPendingConfigPatch(prefs);
     final pendingFeaturedItems = _readPendingFeaturedItems(prefs);
     final pendingUserCreates = _readPendingUserCreates(prefs);
+    final pendingUserUpdates = _readPendingUserUpdates(prefs);
+    final pendingUserDeletes = _readPendingUserDeletes(prefs);
     final dirtyMenuItemIds = _readDirtyMenuItemIds(prefs);
     var firebaseSignedIn = false;
     var explicitlyLoggedOut = false;
@@ -766,6 +780,8 @@ class RestaurantRepository extends ChangeNotifier {
       pendingConfigPatch: pendingConfigPatch,
       pendingFeaturedItems: pendingFeaturedItems,
       pendingUserCreates: pendingUserCreates,
+      pendingUserUpdates: pendingUserUpdates,
+      pendingUserDeletes: pendingUserDeletes,
       functionsClient: functionsClient,
       firebaseSignedIn: firebaseSignedIn,
       authService: auth,
@@ -806,6 +822,7 @@ class RestaurantRepository extends ChangeNotifier {
       repository._startWebPolling();
     }
     unawaited(repository._flushPendingUserCreates());
+    unawaited(repository._flushPendingUserUpdates());
 
     return repository;
   }
@@ -877,7 +894,10 @@ class RestaurantRepository extends ChangeNotifier {
     _pendingConfigPatch = other._pendingConfigPatch;
     _pendingFeaturedItems = other._pendingFeaturedItems;
     _pendingUserCreates = other._pendingUserCreates;
+    _pendingUserUpdates = other._pendingUserUpdates;
+    _pendingUserDeletes = other._pendingUserDeletes;
     _flushingUserCreates = false;
+    _flushingUserUpdates = false;
     _firebaseSignedIn = other._firebaseSignedIn;
     _needsFirebaseReLogin = false;
     _syncing = false;
@@ -893,6 +913,7 @@ class RestaurantRepository extends ChangeNotifier {
     _pullingServerMenuStatuses = false;
     _pullingCashShifts = false;
     _flushingCashShifts = false;
+    _closingShift = false;
     _flushingRestaurantConfig = false;
     _pullingRestaurantConfig = false;
     _ordersPrimed = other._ordersPrimed;
@@ -1221,6 +1242,36 @@ class RestaurantRepository extends ChangeNotifier {
           .toList();
     } catch (_) {
       return [];
+    }
+  }
+
+  static Map<String, Map<String, dynamic>> _readPendingUserUpdates(
+    TenantPreferences prefs,
+  ) {
+    final raw = prefs.getString(_kPendingUserUpdates);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return {};
+      return {
+        for (final entry in decoded.entries)
+          if (entry.value is Map<String, dynamic>)
+            entry.key: Map<String, dynamic>.from(entry.value as Map),
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
+  static Set<String> _readPendingUserDeletes(TenantPreferences prefs) {
+    final raw = prefs.getString(_kPendingUserDeletes);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return {};
+      return decoded.whereType<String>().where((e) => e.isNotEmpty).toSet();
+    } catch (_) {
+      return {};
     }
   }
 
@@ -2134,11 +2185,32 @@ class RestaurantRepository extends ChangeNotifier {
   Future<void> _persistPendingUserCreates() async {
     if (_pendingUserCreates.isEmpty) {
       await _prefs.remove(_kPendingUserCreates);
+    await _prefs.remove(_kPendingUserUpdates);
+    await _prefs.remove(_kPendingUserDeletes);
       return;
     }
     await _prefs.setString(
       _kPendingUserCreates,
       jsonEncode(_pendingUserCreates),
+    );
+  }
+
+  Future<void> _persistPendingUserUpdates() async {
+    if (_pendingUserUpdates.isEmpty) {
+      await _prefs.remove(_kPendingUserUpdates);
+      return;
+    }
+    await _prefs.setString(_kPendingUserUpdates, jsonEncode(_pendingUserUpdates));
+  }
+
+  Future<void> _persistPendingUserDeletes() async {
+    if (_pendingUserDeletes.isEmpty) {
+      await _prefs.remove(_kPendingUserDeletes);
+      return;
+    }
+    await _prefs.setString(
+      _kPendingUserDeletes,
+      jsonEncode(_pendingUserDeletes.toList()),
     );
   }
 
@@ -2168,6 +2240,45 @@ class RestaurantRepository extends ChangeNotifier {
       }
     } finally {
       _flushingUserCreates = false;
+    }
+  }
+
+  Future<void> _flushPendingUserUpdates() async {
+    if (!_webSyncEnabled || !isOnline || _flushingUserUpdates) return;
+    if (_pendingUserUpdates.isEmpty && _pendingUserDeletes.isEmpty) return;
+    _flushingUserUpdates = true;
+    try {
+      final deleteSnapshot = _pendingUserDeletes.toList();
+      for (final id in deleteSnapshot) {
+        final user = _users.where((u) => u.id == id).cast<AppUser?>().firstWhere(
+              (u) => true,
+              orElse: () => null,
+            );
+        final payload = user ??
+            AppUser(id: id, name: id, email: '', role: UserRole.cashier);
+        final ok = await _pushUserToServer(payload, delete: true);
+        if (ok) {
+          _pendingUserDeletes.remove(id);
+          _pendingUserUpdates.remove(id);
+        }
+      }
+
+      final updateSnapshot = Map<String, Map<String, dynamic>>.from(
+        _pendingUserUpdates,
+      );
+      for (final entry in updateSnapshot.entries) {
+        if (_pendingUserDeletes.contains(entry.key)) continue;
+        final json = entry.value;
+        final user = AppUser.fromJson(json);
+        final ok = await _pushUserToServer(user, delete: false);
+        if (ok && mapEquals(_pendingUserUpdates[entry.key], json)) {
+          _pendingUserUpdates.remove(entry.key);
+        }
+      }
+      await _persistPendingUserUpdates();
+      await _persistPendingUserDeletes();
+    } finally {
+      _flushingUserUpdates = false;
     }
   }
 
@@ -2227,7 +2338,20 @@ class RestaurantRepository extends ChangeNotifier {
     }
     await _persistUsers();
     notifyListeners();
-    await _pushUserToServer(updated, delete: false);
+    if (pendingIndex >= 0) {
+      // El alta aun no existe en servidor: la cola de creacion ya lleva el cambio.
+      _pendingUserUpdates.remove(updated.id);
+      await _persistPendingUserUpdates();
+      return updated;
+    }
+    final ok = await _pushUserToServer(updated, delete: false);
+    if (!ok) {
+      _pendingUserUpdates[updated.id] = updated.toJson();
+      await _persistPendingUserUpdates();
+    } else {
+      _pendingUserUpdates.remove(updated.id);
+      await _persistPendingUserUpdates();
+    }
     return updated;
   }
 
@@ -2255,32 +2379,47 @@ class RestaurantRepository extends ChangeNotifier {
       );
       await _persistPendingUserCreates();
     }
+    _pendingUserUpdates.remove(id);
+    await _persistPendingUserUpdates();
     await _persistUsers();
     notifyListeners();
-    if (!hadPending) await _pushUserToServer(user, delete: true);
+    if (hadPending) return;
+    final ok = await _pushUserToServer(user, delete: true);
+    if (!ok) {
+      _pendingUserDeletes.add(id);
+      await _persistPendingUserDeletes();
+    } else {
+      _pendingUserDeletes.remove(id);
+      await _persistPendingUserDeletes();
+    }
   }
 
   /// Publica el alta, edición o baja de una cuenta en `tenants/{tenant}/users`
   /// a través de la web. El cambio ya quedó guardado en el dispositivo: sin
   /// sesión Firebase o sin conexión se conserva localmente y se reenvía en la
   /// siguiente operación.
-  Future<void> _pushUserToServer(AppUser user, {required bool delete}) async {
-    if (!_webSyncEnabled || !isOnline) return;
-    if (!useDirectFirestore && _serverUrl.isEmpty) return;
-    final response = delete
-        ? await _request('DELETE', '/api/users', query: {'id': user.id})
-        : await _request(
-            'POST',
-            '/api/users',
-            body: user.toJson(),
-            query: {'id': user.id},
-          );
-    // Solo 401 (sesión) pide re-login; 403 es falta de permiso (no-admin).
-    if (response.statusCode == 401) {
-      _markNeedsFirebaseReLogin();
+  Future<bool> _pushUserToServer(AppUser user, {required bool delete}) async {
+    if (!_webSyncEnabled || !isOnline) return false;
+    if (!useDirectFirestore && _serverUrl.isEmpty) return false;
+    try {
+      final response = delete
+          ? await _request('DELETE', '/api/users', query: {'id': user.id})
+          : await _request(
+              'POST',
+              '/api/users',
+              body: user.toJson(),
+              query: {'id': user.id},
+            );
+      // Solo 401 (sesion) pide re-login; 403 es falta de permiso (no-admin).
+      if (response.statusCode == 401) {
+        _markNeedsFirebaseReLogin();
+      }
+      // all_user lo actualiza la Cloud Function syncAllUserOnUserWrite con
+      // Admin SDK: las reglas prohiben a la APK escribir/borrar ese indice.
+      return response.ok;
+    } catch (_) {
+      return false;
     }
-    // `all_user` lo actualiza la Cloud Function syncAllUserOnUserWrite con
-    // Admin SDK: las reglas prohíben a la APK escribir/borrar ese índice.
   }
 
   /// Trae las cuentas desde Firestore (directo o vía la web) y las fusiona con
@@ -2321,6 +2460,9 @@ class RestaurantRepository extends ChangeNotifier {
       if (index < 0) {
         _users = [..._users, incoming];
         changed++;
+      } else if (_pendingUserUpdates.containsKey(_users[index].id) ||
+          _pendingUserUpdates.containsKey(incoming.id)) {
+        // Cambio local pendiente: no pisar hasta confirmar sync.
       } else if (_users[index].name != incoming.name ||
           _users[index].role != incoming.role ||
           _users[index].email != incoming.email) {
@@ -2435,6 +2577,7 @@ class RestaurantRepository extends ChangeNotifier {
       _pullFastRealtimeData();
       _pullSlowData();
       unawaited(_flushPendingUserCreates());
+      unawaited(_flushPendingUserUpdates());
     }
   }
 
@@ -2458,6 +2601,7 @@ class RestaurantRepository extends ChangeNotifier {
     await _syncRestaurantConfig();
     await pullServerUsers();
     await _flushPendingUserCreates();
+    await _flushPendingUserUpdates();
     await refreshSubscriptionStatus();
     await refreshAppVersionStatus();
   }
@@ -2766,15 +2910,18 @@ class RestaurantRepository extends ChangeNotifier {
     _ordersRealtimeDebounce = null;
     _tablesRealtimeDebounce?.cancel();
     _tablesRealtimeDebounce = null;
+    _cashShiftsRealtimeDebounce?.cancel();
+    _cashShiftsRealtimeDebounce = null;
     await _ordersRealtimeSub?.cancel();
     _ordersRealtimeSub = null;
     await _tablesRealtimeSub?.cancel();
     _tablesRealtimeSub = null;
+    await _cashShiftsRealtimeSub?.cancel();
+    _cashShiftsRealtimeSub = null;
   }
 
   void _startRealtimeListeners() {
     if (!_useRealtimeOrdersTables || !useDirectFirestore || !isOnline) return;
-    if (_ordersRealtimeSub != null || _tablesRealtimeSub != null) return;
     try {
       final db = FirebaseFirestore.instance;
       final ordersRef = db
@@ -2785,32 +2932,71 @@ class RestaurantRepository extends ChangeNotifier {
           .collection('tenants')
           .doc(tenantId)
           .collection('tables');
+      final shiftsRef = db
+          .collection('tenants')
+          .doc(tenantId)
+          .collection('cashShifts');
 
-      _ordersRealtimeSub = ordersRef.snapshots().listen(
-        (_) {
-          _ordersRealtimeDebounce?.cancel();
-          _ordersRealtimeDebounce = Timer(const Duration(milliseconds: 350), () {
-            if (isOnline) unawaited(pullServerOrders());
-          });
-        },
-        onError: (_) {
-          unawaited(_stopRealtimeListeners());
-        },
-      );
+      if (_ordersRealtimeSub == null) {
+        // Escucha solo el turno actual para no leer historial completo.
+        final since = _activeShift.openedAt.toIso8601String();
+        _ordersRealtimeSub = ordersRef
+            .where('createdAt', isGreaterThanOrEqualTo: since)
+            .snapshots()
+            .listen(
+          (_) {
+            _ordersRealtimeDebounce?.cancel();
+            _ordersRealtimeDebounce =
+                Timer(const Duration(milliseconds: 350), () {
+              if (isOnline) unawaited(pullServerOrders());
+            });
+          },
+          onError: (_) {
+            _ordersRealtimeDebounce?.cancel();
+            _ordersRealtimeDebounce = null;
+            unawaited(_ordersRealtimeSub?.cancel());
+            _ordersRealtimeSub = null;
+          },
+        );
+      }
 
-      _tablesRealtimeSub = tablesRef.snapshots().listen(
-        (_) {
-          _tablesRealtimeDebounce?.cancel();
-          _tablesRealtimeDebounce = Timer(const Duration(milliseconds: 350), () {
-            if (isOnline) unawaited(pullServerTables());
-          });
-        },
-        onError: (_) {
-          unawaited(_stopRealtimeListeners());
-        },
-      );
+      if (_tablesRealtimeSub == null) {
+        _tablesRealtimeSub = tablesRef.snapshots().listen(
+          (_) {
+            _tablesRealtimeDebounce?.cancel();
+            _tablesRealtimeDebounce =
+                Timer(const Duration(milliseconds: 350), () {
+              if (isOnline) unawaited(pullServerTables());
+            });
+          },
+          onError: (_) {
+            _tablesRealtimeDebounce?.cancel();
+            _tablesRealtimeDebounce = null;
+            unawaited(_tablesRealtimeSub?.cancel());
+            _tablesRealtimeSub = null;
+          },
+        );
+      }
+
+      if (_cashShiftsRealtimeSub == null) {
+        _cashShiftsRealtimeSub = shiftsRef.snapshots().listen(
+          (_) {
+            _cashShiftsRealtimeDebounce?.cancel();
+            _cashShiftsRealtimeDebounce =
+                Timer(const Duration(milliseconds: 350), () {
+              if (isOnline) unawaited(pullCashShifts());
+            });
+          },
+          onError: (_) {
+            _cashShiftsRealtimeDebounce?.cancel();
+            _cashShiftsRealtimeDebounce = null;
+            unawaited(_cashShiftsRealtimeSub?.cancel());
+            _cashShiftsRealtimeSub = null;
+          },
+        );
+      }
     } catch (_) {
-      unawaited(_stopRealtimeListeners());
+      // Si falla la creacion, se reintenta en el siguiente ciclo.
     }
   }
 
@@ -2889,20 +3075,139 @@ class RestaurantRepository extends ChangeNotifier {
   /// gana sobre la caché local (incluido el estado y el cobro). La copia local
   /// solo se conserva para los campos que el remoto no trae y para los pedidos
   /// que aún no se han podido subir (sin sincronizar o con cambio pendiente).
+  String _lastOrdersFetchSource = '';
+  int _lastOrdersFetchCount = 0;
+  String get lastOrdersFetchSource => _lastOrdersFetchSource;
+  int get lastOrdersFetchCount => _lastOrdersFetchCount;
+
+  Future<List<dynamic>?> _fetchOrdersForSync() async {
+    // Intento 1: runQuery filtrado por status en el servidor (reduce lecturas reales en Firestore)
+    if (useDirectFirestore) {
+      try {
+        final byStatus = await _runOrdersQuery({
+          'fieldFilter': {
+            'field': {'fieldPath': 'status'},
+            'op': 'IN',
+            'value': {
+              'arrayValue': {
+                'values': [
+                  {'stringValue': 'pending'},
+                  {'stringValue': 'confirmed'},
+                  {'stringValue': 'preparing'},
+                  {'stringValue': 'ready'}
+                ]
+              }
+            }
+          }
+        });
+
+        // Aplicar filtro local para turno actual y pago pendiente sobre resultados del servidor
+        final since = _activeShift.openedAt;
+        final filtered = <dynamic>[];
+        for (final raw in byStatus) {
+          if (raw is! Map<String, dynamic>) continue;
+          final paymentStatus = (raw['paymentStatus'] as String?) ?? '';
+          final createdAt = DateTime.tryParse((raw['createdAt'] as String?) ?? '');
+          final isPendingPayment = paymentStatus == 'pending';
+          final isInCurrentShift = createdAt != null &&
+              (createdAt.isAtSameMomentAs(since) || createdAt.isAfter(since));
+          if (isInCurrentShift || isPendingPayment) {
+            filtered.add(raw);
+          }
+        }
+        _lastOrdersFetchSource = 'filtrado(turno+activos)';
+        _lastOrdersFetchCount = filtered.length;
+        return filtered;
+      } catch (e) {
+        // runQuery falló (permisos, token, etc.): caemos al fallback completo con filtro local
+        debugPrint('[orders] runQuery falló: ' + e.toString());
+      }
+    }
+
+    // Fallback: GET completo + filtro local (mismo comportamiento que la versión 2.1.1+15)
+    final response = await _request('GET', '/api/orders');
+    if (!response.ok) return null;
+    final decoded = jsonDecode(response.body);
+    final rawList = decoded is List
+        ? decoded
+        : decoded is Map<String, dynamic>
+            ? decoded['orders']
+            : null;
+    if (rawList is! List) return null;
+
+    final since = _activeShift.openedAt;
+    const activeStatuses = {
+      'pending', 'confirmed', 'preparing', 'ready'
+    };
+    final filtered = <dynamic>[];
+    for (final raw in rawList) {
+      if (raw is! Map<String, dynamic>) continue;
+      final status = (raw['status'] as String?) ?? '';
+      final paymentStatus = (raw['paymentStatus'] as String?) ?? '';
+      final createdAt = DateTime.tryParse((raw['createdAt'] as String?) ?? '');
+      final isActiveStatus = activeStatuses.contains(status);
+      final isPendingPayment = paymentStatus == 'pending';
+      final isInCurrentShift = createdAt != null &&
+          (createdAt.isAtSameMomentAs(since) || createdAt.isAfter(since));
+      if (isInCurrentShift || isActiveStatus || isPendingPayment) {
+        filtered.add(raw);
+      }
+    }
+    _lastOrdersFetchSource = 'filtrado-local(turno+activos)';
+    _lastOrdersFetchCount = filtered.length;
+    return filtered;
+  }
+
+  Future<List<Map<String, dynamic>>> _runOrdersQuery(Map<String, dynamic> where) async {
+    final token = await _authService.getIdToken();
+    final projectId = FirestoreTransport.defaultProjectId;
+    final parent = 'projects/$projectId/databases/(default)/documents/tenants/${Uri.encodeComponent(tenantId)}';
+    final uri = Uri.parse(
+      'https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents/tenants/${Uri.encodeComponent(tenantId)}:runQuery?key=${Uri.encodeQueryComponent(AuthService.firebaseApiKey)}',
+    );
+    final body = {
+      'parent': parent,
+      'structuredQuery': {
+        'from': [{'collectionId': 'orders'}],
+        'where': where,
+      },
+    };
+    final res = await http.post(
+      uri,
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode(body),
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw StateError('runQuery orders ${res.statusCode}: ${res.body}');
+    }
+    final decoded = jsonDecode(res.body);
+    if (decoded is! List) return const [];
+    final out = <Map<String, dynamic>>[];
+    for (final row in decoded) {
+      if (row is! Map<String, dynamic>) continue;
+      final doc = row['document'];
+      if (doc is! Map<String, dynamic>) continue;
+      final fields = doc['fields'];
+      if (fields is! Map<String, dynamic>) continue;
+      final data = FirestoreTransport.decodeFields(fields);
+      final name = doc['name'];
+      if (name is String && !data.containsKey('id')) {
+        data['id'] = name.split('/').last;
+      }
+      out.add(data);
+    }
+    return out;
+  }
   Future<int> pullServerOrders() async {
     if (_pullingServerOrders) return 0;
     if (!useDirectFirestore && _serverUrl.isEmpty) return 0;
     _pullingServerOrders = true;
     try {
-      final response = await _request('GET', '/api/orders');
-      if (!response.ok) return 0;
-      final decoded = jsonDecode(response.body);
-      final rawList = decoded is List
-          ? decoded
-          : decoded is Map<String, dynamic>
-          ? decoded['orders']
-          : null;
-      if (rawList is! List) return 0;
+      final rawList = await _fetchOrdersForSync();
+      if (rawList == null) return 0;
       final notifyChanges = _ordersPrimed;
       _ordersPrimed = true;
       final readyToNotify = <Order>[];
@@ -6242,6 +6547,19 @@ class RestaurantRepository extends ChangeNotifier {
     if (role?.canCloseShift != true) {
       throw StateError('Solo un administrador o cajero puede cerrar caja.');
     }
+    if (_closingShift) {
+      throw StateError('Ya hay un cierre de caja en curso.');
+    }
+    if (_activeShift.isClosed) {
+      throw StateError('Este turno ya fue cerrado. Actualiza la pantalla.');
+    }
+    if (_pendingCashShiftClosures.containsKey(_activeShift.id)) {
+      throw StateError(
+        'Este turno ya tiene un cierre pendiente de sincronización. Actualiza la pantalla.',
+      );
+    }
+    _closingShift = true;
+    try {
     final now = DateTime.now();
     final orders = paidOrdersForShift(_activeShift);
     final totals = salesByPaymentMethodFor(orders);
@@ -6267,6 +6585,9 @@ class RestaurantRepository extends ChangeNotifier {
     );
     _closedShifts = [closed, ..._closedShifts];
     _activeShift = _newCashShift(now, user: _currentUser);
+    _ordersRealtimeDebounce?.cancel();
+    unawaited(_ordersRealtimeSub?.cancel());
+    _ordersRealtimeSub = null;
     _pendingCashShiftClosures[closed.id] = closed.toJson();
     await _persistCashShifts();
     await _persistActiveShift();
@@ -6274,6 +6595,9 @@ class RestaurantRepository extends ChangeNotifier {
     notifyListeners();
     if (_webSyncEnabled) unawaited(_flushPendingCashShiftClosures());
     return closed;
+    } finally {
+      _closingShift = false;
+    }
   }
 
   Future<void> _flushPendingCashShiftClosures() async {
@@ -6361,21 +6685,82 @@ class RestaurantRepository extends ChangeNotifier {
       _shiftsPrimed = true;
       final knownClosedIds = _closedShifts.map((shift) => shift.id).toSet();
       var changed = false;
+      var pendingChanged = false;
+
+      final remoteShifts = decoded['shifts'];
+      final remoteShiftsList = remoteShifts is List<dynamic>
+          ? remoteShifts.whereType<Map<String, dynamic>>().toList()
+          : const <Map<String, dynamic>>[];
+
+      // Si el servidor ya tiene un cierre que este dispositivo tenía pendiente,
+      // lo quitamos de la cola para no bloquear la reconciliación.
+      if (_pendingCashShiftClosures.isNotEmpty && remoteShiftsList.isNotEmpty) {
+        final remoteClosedIds = <String>{};
+        for (final raw in remoteShiftsList) {
+          final parsed = CashShift.fromJson(raw);
+          if (parsed.id.isNotEmpty && parsed.status == 'closed') {
+            remoteClosedIds.add(parsed.id);
+          }
+        }
+        final before = _pendingCashShiftClosures.length;
+        _pendingCashShiftClosures.removeWhere(
+          (id, _) => remoteClosedIds.contains(id),
+        );
+        if (_pendingCashShiftClosures.length != before) {
+          pendingChanged = true;
+        }
+      }
 
       String? remoteCurrentId;
+      CashShift? remoteCurrentShift;
       final remoteCurrent = decoded['currentShift'];
       if (remoteCurrent is Map<String, dynamic>) {
-        final parsed = CashShift.fromJson(remoteCurrent);
-        remoteCurrentId = parsed.id;
-        if (_pendingCashShiftClosures.isEmpty &&
-            parsed.openedAt.isAfter(_activeShift.openedAt)) {
-          _activeShift = parsed;
+        remoteCurrentShift = CashShift.fromJson(remoteCurrent);
+        remoteCurrentId = remoteCurrentShift.id;
+      } else {
+        // Compatibilidad: si la respuesta no trae currentShift pero sí la lista,
+        // elegimos el turno abierto más reciente.
+        for (final raw in remoteShiftsList) {
+          final parsed = CashShift.fromJson(raw);
+          if (parsed.status == 'closed' || parsed.id.isEmpty) continue;
+          if (remoteCurrentShift == null ||
+              parsed.openedAt.isAfter(remoteCurrentShift.openedAt)) {
+            remoteCurrentShift = parsed;
+          }
+        }
+        remoteCurrentId = remoteCurrentShift?.id;
+      }
+
+      final localActiveClosedRemotely = remoteShiftsList.any((raw) {
+        final parsed = CashShift.fromJson(raw);
+        return parsed.id == _activeShift.id && parsed.status == 'closed';
+      });
+
+      if (remoteCurrentShift != null &&
+          remoteCurrentShift.id.isNotEmpty &&
+          !_pendingCashShiftClosures.containsKey(remoteCurrentShift.id)) {
+        final shouldAdopt =
+            remoteCurrentShift.id != _activeShift.id &&
+                (_pendingCashShiftClosures.isEmpty ||
+                    localActiveClosedRemotely ||
+                    remoteCurrentShift.openedAt.isAfter(_activeShift.openedAt));
+        final sameButNewerData =
+            remoteCurrentShift.id == _activeShift.id &&
+                remoteCurrentShift.openedAt.isAtSameMomentAs(_activeShift.openedAt) &&
+                remoteCurrentShift.status != _activeShift.status;
+        if (shouldAdopt) {
+          _activeShift = remoteCurrentShift;
+          changed = true;
+          _ordersRealtimeDebounce?.cancel();
+          unawaited(_ordersRealtimeSub?.cancel());
+          _ordersRealtimeSub = null;
+        } else if (sameButNewerData) {
+          _activeShift = remoteCurrentShift;
           changed = true;
         }
       }
 
-      final remoteShifts = decoded['shifts'];
-      if (remoteShifts is List<dynamic>) {
+      if (remoteShiftsList.isNotEmpty) {
         // Versiones anteriores guardaban el turno abierto en este historial;
         // lo descartamos también en local para que el arreglo se aplique sin
         // borrar datos del dispositivo.
@@ -6383,7 +6768,7 @@ class RestaurantRepository extends ChangeNotifier {
           for (final shift in _closedShifts)
             if (shift.isClosed && shift.id != remoteCurrentId) shift.id: shift,
         };
-        for (final raw in remoteShifts.whereType<Map<String, dynamic>>()) {
+        for (final raw in remoteShiftsList) {
           final parsed = CashShift.fromJson(raw);
           // El turno abierto es el activo, no un cierre; mostrarlo en
           // «Turnos cerrados» confundiría el historial y el detalle.
@@ -6406,6 +6791,10 @@ class RestaurantRepository extends ChangeNotifier {
           changed = true;
         }
       }
+
+      if (pendingChanged) {
+        await _persistPendingCashShiftClosures();
+      }
       if (changed) {
         await _persistCashShifts();
         await _persistActiveShift();
@@ -6415,8 +6804,8 @@ class RestaurantRepository extends ChangeNotifier {
       // a quien acaba de cerrar el turno.
       if (notifyChanges &&
           role == UserRole.admin &&
-          remoteShifts is List<dynamic>) {
-        for (final raw in remoteShifts.whereType<Map<String, dynamic>>()) {
+          remoteShiftsList.isNotEmpty) {
+        for (final raw in remoteShiftsList) {
           final parsed = CashShift.fromJson(raw);
           if (parsed.id.isEmpty ||
               parsed.status != 'closed' ||
@@ -6478,6 +6867,8 @@ class RestaurantRepository extends ChangeNotifier {
     await _prefs.remove(_kPendingConfigPatch);
     await _prefs.remove(_kPendingFeaturedItems);
     await _prefs.remove(_kPendingUserCreates);
+    await _prefs.remove(_kPendingUserUpdates);
+    await _prefs.remove(_kPendingUserDeletes);
     await clearTenantCache(await SharedPreferences.getInstance());
     try {
       await _authService.logout();

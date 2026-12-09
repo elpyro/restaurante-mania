@@ -74,10 +74,7 @@ class TablesScreen extends StatelessWidget {
           Expanded(
             child: RefreshIndicator(
               onRefresh: () async {
-                await Future.wait<void>([
-                  repository.pullServerTables(),
-                  repository.pullServerOrders(),
-                ]);
+                await repository.refreshAll();
               },
               child: LayoutBuilder(
                 builder: (context, constraints) {

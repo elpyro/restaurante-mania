@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -25,12 +26,14 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscure = true;
   bool _loading = false;
   String? _error;
+  String _appVersion = '';
 
   bool get _usesFirebase => AuthService.firebaseApiKey.isNotEmpty;
 
   @override
   void initState() {
     super.initState();
+    unawaited(_loadAppVersion());
     // El correo es una preferencia global (no por tenant): al volver al login
     // se muestra el último valor que el usuario escribió.
     unawaited(_restoreLastEmail());
@@ -56,6 +59,18 @@ class _LoginScreenState extends State<LoginScreen> {
       await prefs.setString(_lastEmailKey, email);
     } catch (_) {
       // Best-effort: no bloquear el login si no se puede persistir.
+    }
+  }
+
+  Future<void> _loadAppVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (!mounted) return;
+      setState(() {
+        _appVersion = 'v' + info.version + '+' + info.buildNumber;
+      });
+    } catch (_) {
+      // No bloquear login si no se puede leer la version.
     }
   }
 
@@ -333,6 +348,19 @@ class _LoginScreenState extends State<LoginScreen> {
                         style: TextStyle(
                           fontSize: 10.5,
                           color: Color(0xFFA8A29E),
+                        ),
+                      ),
+                    ),
+                  if (_appVersion.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Text(
+                        _appVersion,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: Color(0xFFCFCBC7),
+                          letterSpacing: 0.2,
                         ),
                       ),
                     ),

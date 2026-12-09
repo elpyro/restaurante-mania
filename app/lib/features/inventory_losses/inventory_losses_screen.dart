@@ -59,8 +59,13 @@ class _RegisterLossScreenState extends State<RegisterLossScreen> {
 
   Future<void> _pickPhoto(ImageSource source) async {
     final picker = ImagePicker();
-    // Sin imageQuality: conserva el archivo original tomado por la cámara.
-    final file = await picker.pickImage(source: source);
+    // Imagen economica para evidencia: menor peso al subir/sincronizar.
+    final file = await picker.pickImage(
+      source: source,
+      imageQuality: 80,
+      maxWidth: 1600,
+      maxHeight: 1600,
+    );
     if (file == null || !mounted) return;
     final mime = MediaUploadService.mimeTypeFromPath(file.path);
     if (mime.isEmpty || !MediaUploadService.allowedMimeTypes.contains(mime)) {

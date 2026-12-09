@@ -596,10 +596,16 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     setState(() => _uploading = true);
     try {
       final picker = ImagePicker();
-      // Sin imageQuality/maxWidth/maxHeight image_picker entrega el archivo
-      // original: comprimir un GIF conserva solo el primer frame y lo vuelve
-      // un JPEG con extensión .gif.
-      final file = await picker.pickImage(source: ImageSource.gallery);
+      // El banner animado de la web debe conservarse original (GIF animado).
+      // Las demas imagenes se comprimen/redimensionan para ahorrar Storage y datos.
+      final file = isBanner
+          ? await picker.pickImage(source: ImageSource.gallery)
+          : await picker.pickImage(
+              source: ImageSource.gallery,
+              imageQuality: 82,
+              maxWidth: 1600,
+              maxHeight: 1600,
+            );
       if (file == null) return;
       final bytes = await file.readAsBytes();
       final mime = MediaUploadService.mimeTypeFromBytes(bytes);

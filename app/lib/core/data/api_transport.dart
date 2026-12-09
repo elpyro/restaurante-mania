@@ -375,12 +375,23 @@ class FirestoreTransport implements ApiTransport {
       final documents = decodeDocuments(text);
       final body = <String, dynamic>{route.responseKey: documents};
       if (route.collection == 'cashShifts') {
+        Map<String, dynamic>? current;
+        DateTime? currentOpenedAt;
         for (final document in documents) {
-          if (document['status'] != 'closed') {
-            body['currentShift'] = document;
-            break;
+          if (document['status'] == 'closed') continue;
+          final openedAtRaw = document['openedAt'];
+          final openedAt = openedAtRaw is String
+              ? DateTime.tryParse(openedAtRaw)
+              : null;
+          if (current == null ||
+              (openedAt != null &&
+                  (currentOpenedAt == null ||
+                      openedAt.isAfter(currentOpenedAt)))) {
+            current = document;
+            currentOpenedAt = openedAt;
           }
         }
+        if (current != null) body['currentShift'] = current;
       }
       return jsonEncode(body);
     }

@@ -474,7 +474,8 @@ class _KitchenQueue extends StatelessWidget {
               order.status == OrderStatus.confirmed ||
               order.status == OrderStatus.preparing,
         )
-        .toList();
+        .toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
     if (queue.isEmpty) {
       return const EmptyState(

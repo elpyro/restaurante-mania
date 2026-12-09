@@ -677,10 +677,19 @@ class _OrdersScreenState extends State<OrdersScreen> {
           Expanded(
             child: RefreshIndicator(
               onRefresh: () async {
-                await Future.wait<void>([
-                  repository.pullServerOrders(),
-                  repository.pullServerTables(),
-                ]);
+                await repository.refreshAll();
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Actualizado: ${repository.lastOrdersFetchSource} (${repository.lastOrdersFetchCount} pedidos)',
+                      ),
+                      duration: const Duration(seconds: 2),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
               },
               child: orders.isEmpty
                   ? ListView(

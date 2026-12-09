@@ -683,13 +683,12 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
   Future<void> _pickImage(ImageSource source) async {
     try {
       final picker = ImagePicker();
-      // Calidad alta y límite de resolución: en una foto de móvil se mantiene
-      // la nitidez visible en la web y se evita subir archivos de 10+ MB.
+      // Imagen economica: buena calidad visual para web/app con menor peso.
       final file = await picker.pickImage(
         source: source,
-        imageQuality: 90,
-        maxWidth: 2048,
-        maxHeight: 2048,
+        imageQuality: 80,
+        maxWidth: 1600,
+        maxHeight: 1600,
         preferredCameraDevice: source == ImageSource.camera
             ? CameraDevice.rear
             : CameraDevice.front,
