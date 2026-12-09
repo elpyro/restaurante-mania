@@ -6,7 +6,8 @@ import { UtensilsCrossed, X } from "lucide-react";
 import { getClientTenantId, tenantStorageKey } from "@/lib/client-tenant";
 
 const TABLE_INTENT_KEY_LEGACY = "rm_table_intent_v1";
-const TABLE_INTENT_TTL_MS = 12 * 60 * 60 * 1000;
+// La asignación de mesa (QR) se conserva por 2 horas en la misma pestaña.
+const TABLE_INTENT_TTL_MS = 2 * 60 * 60 * 1000;
 
 export type TableIntent = {
   mesa: number;
@@ -37,16 +38,12 @@ function readIntent(): TableIntent | null {
       return null;
     }
     if (Date.now() - createdMs > TABLE_INTENT_TTL_MS) {
-      window.sessionStorage.removeItem(tableIntentKey());
+      clearTableIntent();
       return null;
     }
     return { mesa, createdAt };
   } catch {
-    try {
-      window.sessionStorage.removeItem(tableIntentKey());
-    } catch {
-      /* ignore */
-    }
+    clearTableIntent();
     return null;
   }
 }
@@ -82,18 +79,21 @@ export function getStoredTableIntent(): TableIntent | null {
   return readIntent();
 }
 
-export function appendTableIntent(path: string, mesa: number | null | undefined): string {
-  if (!mesa || !Number.isInteger(mesa) || mesa < 1) return path;
-  const hashIndex = path.indexOf("#");
-  const hash = hashIndex >= 0 ? path.slice(hashIndex) : "";
-  const base = hashIndex >= 0 ? path.slice(0, hashIndex) : path;
-  const qIndex = base.indexOf("?");
-  const pathname = qIndex >= 0 ? base.slice(0, qIndex) : base;
-  const query = qIndex >= 0 ? base.slice(qIndex + 1) : "";
-  const params = new URLSearchParams(query);
-  params.set("mesa", String(mesa));
-  const qs = params.toString();
-  return `${pathname}${qs ? `?${qs}` : ""}${hash}`;
+// Opción 1: la mesa se mantiene en sessionStorage con TTL; no se propaga en la URL.
+export function appendTableIntent(path: string, _mesa?: number | null): string {
+  return path;
+}
+
+function clearMesaQueryParam(): void {
+  try {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("mesa")) return;
+    url.searchParams.delete("mesa");
+    const next = url.pathname + url.search + url.hash;
+    window.history.replaceState(window.history.state, "", next);
+  } catch {
+    /* ignore */
+  }
 }
 
 export function useTableIntentMesa(): number | null {
@@ -142,6 +142,14 @@ export function TableIntentCapture() {
       const mesa = parseMesa(mesaParam);
       if (mesa === null) {
         clearTableIntent();
+        clearMesaQueryParam();
+        return;
+      }
+      const existing = readIntent();
+      if (existing && existing.mesa === mesa) {
+        // Misma mesa y sesión aún válida: no reiniciar TTL, solo limpiar URL.
+        clearMesaQueryParam();
+        showToast(mesa);
         return;
       }
       try {
@@ -152,10 +160,11 @@ export function TableIntentCapture() {
       } catch {
         /* ignore */
       }
+      clearMesaQueryParam();
       return;
     }
 
-    // Navegación normal: si ya hay intención válida, mostrar toast al abrir.
+    // Navegación normal (sin ?mesa): respetar TTL y limpiar si expiró.
     const existing = readIntent();
     if (existing) {
       showToast(existing.mesa);
