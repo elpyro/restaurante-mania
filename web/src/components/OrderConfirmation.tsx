@@ -96,7 +96,7 @@ export function OrderConfirmation({ id, whatsapp, restaurantName, googlePlaceUrl
     void fetchOrder();
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void fetchOrder();
-    }, 8000);
+    }, 25000);
 
     return () => {
       cancelled = true;
