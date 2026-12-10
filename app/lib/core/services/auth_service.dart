@@ -36,9 +36,8 @@ class AuthService {
     'FIREBASE_WEB_API_KEY',
     defaultValue: '',
   );
-  static String get firebaseApiKey => _compiledApiKey.isNotEmpty
-      ? _compiledApiKey
-      : (kReleaseMode ? _productionFirebaseApiKey : '');
+  static String get firebaseApiKey =>
+      _compiledApiKey.isNotEmpty ? _compiledApiKey : _productionFirebaseApiKey;
 
   bool get hasApiKey => firebaseApiKey.isNotEmpty;
 

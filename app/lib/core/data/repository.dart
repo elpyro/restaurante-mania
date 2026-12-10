@@ -3269,6 +3269,32 @@ class RestaurantRepository extends ChangeNotifier {
     }
     return out;
   }
+  Future<Map<String, dynamic>?> _fetchOrderByIdForReconcile(String id) async {
+    try {
+      final response = await _request(
+        'GET',
+        '/api/orders/${Uri.encodeComponent(id)}',
+      );
+      if (response.statusCode == 404) {
+        return const {'__missing__': true};
+      }
+      if (!response.ok || response.body.isEmpty) return null;
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        final order = decoded['order'];
+        if (order is Map<String, dynamic>) {
+          return Map<String, dynamic>.from(order);
+        }
+        if (decoded.containsKey('id') || decoded.containsKey('status') || decoded.containsKey('paymentStatus')) {
+          return Map<String, dynamic>.from(decoded);
+        }
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<int> pullServerOrders() async {
     if (_pullingServerOrders) return 0;
     if (!useDirectFirestore && _serverUrl.isEmpty) return 0;
@@ -3285,12 +3311,14 @@ class RestaurantRepository extends ChangeNotifier {
       final imported = <Order>[];
       final webReconcileIds = <String>[];
       var updatedExisting = false;
+      final fetchedIds = <String>{};
 
       for (final raw in rawList) {
         if (raw is! Map<String, dynamic>) continue;
         final rawMap = Map<String, dynamic>.from(raw);
         final id = (rawMap['id'] as String?)?.trim() ?? '';
         if (id.isEmpty) continue;
+        fetchedIds.add(id);
         final rawSource = (rawMap['source'] as String?)?.trim() ?? '';
         final hasSource = rawSource.isNotEmpty;
         rawMap['source'] = hasSource ? rawSource : 'web';
@@ -3412,6 +3440,121 @@ class RestaurantRepository extends ChangeNotifier {
             consumptionForOrder(effective).isNotEmpty) {
           webReconcileIds.add(id);
         }
+      }
+
+      final candidatesForReconcile = _orders
+          .where((order) =>
+              order.synced &&
+              !_pendingOrderUpdates.contains(order.id) &&
+              !fetchedIds.contains(order.id) &&
+              (order.paymentStatus == PaymentStatus.pending ||
+                  (order.status != OrderStatus.delivered &&
+                      order.status != OrderStatus.cancelled)))
+          .toList();
+      for (final local in candidatesForReconcile) {
+        final remoteRaw = await _fetchOrderByIdForReconcile(local.id);
+        if (remoteRaw == null) continue;
+        final index = _orders.indexWhere((o) => o.id == local.id);
+        if (index < 0) continue;
+        final current = _orders[index];
+        if (!current.synced || _pendingOrderUpdates.contains(current.id)) continue;
+
+        if (remoteRaw['__missing__'] == true) {
+          final tableNumber = current.tableNumber;
+          _orders.removeAt(index);
+          updatedExisting = true;
+          if (tableNumber != null) {
+            final tableIndex = _tables.indexWhere((t) => t.number == tableNumber);
+            if (tableIndex >= 0 && _tables[tableIndex].currentOrderId == current.id) {
+              _tables[tableIndex] = _tables[tableIndex].copyWith(
+                status: TableStatus.libre,
+                clearOrder: true,
+              );
+              await _persistTables();
+            }
+          }
+          continue;
+        }
+
+        final rawMap = Map<String, dynamic>.from(remoteRaw);
+        final rawSource = (rawMap['source'] as String?)?.trim() ?? '';
+        final hasSource = rawSource.isNotEmpty;
+        rawMap['source'] = hasSource ? rawSource : current.source;
+        rawMap['synced'] = true;
+        final hasRemoteAudit = rawMap['auditLog'] is List;
+        if (!hasRemoteAudit) {
+          rawMap['auditLog'] = current.auditLog.map((entry) => entry.toJson()).toList();
+        }
+        final remote = Order.fromJson(rawMap);
+        final mergedJson = <String, dynamic>{...current.toJson(), ...rawMap};
+        if (!hasSource) mergedJson['source'] = current.source;
+        mergedJson['auditLog'] = mergeOrderAudits(
+          current.auditLog,
+          remote.auditLog,
+        ).map((entry) => entry.toJson()).toList();
+        final merged = Order.fromJson(mergedJson);
+        final changed = jsonEncode(merged.toJson()) != jsonEncode(current.toJson());
+        if (!changed) continue;
+
+        final remoteIsStale =
+            merged.updatedAt.isBefore(current.updatedAt) &&
+            current.auditLog.any(
+              (entry) => !remote.auditLog.any((r) => _sameAuditEntry(entry, r)),
+            );
+        final effective = remoteIsStale ? current : merged;
+
+        if (notifyChanges &&
+            current.status != OrderStatus.ready &&
+            effective.status == OrderStatus.ready) {
+          readyToNotify.add(effective);
+        }
+        if (notifyChanges &&
+            current.paymentStatus != PaymentStatus.paid &&
+            effective.paymentStatus == PaymentStatus.paid) {
+          paidToNotify.add(effective);
+        }
+        final payerChanged =
+            (effective.paidAt != null && current.paidAt != effective.paidAt) ||
+            (effective.paidBy != null && current.paidBy != effective.paidBy) ||
+            (effective.paidByName != null &&
+                current.paidByName != effective.paidByName);
+        final audit = mergeOrderAudits(current.auditLog, effective.auditLog);
+        if (current.status != effective.status) {
+          _addRemoteAudit(
+            audit,
+            action: 'Estado actualizado desde la web',
+            timestamp: effective.updatedAt,
+            actorName: effective.source == 'web'
+                ? 'Web pǧblica'
+                : effective.updatedByName,
+            detail: '${current.status.label} → ${effective.status.label}',
+          );
+        }
+        if (current.paymentStatus != effective.paymentStatus) {
+          _addRemoteAudit(
+            audit,
+            action: 'Pago actualizado desde la web',
+            timestamp: effective.updatedAt,
+            actorName: effective.source == 'web'
+                ? 'Web pǧblica'
+                : effective.updatedByName,
+            detail:
+                '${current.paymentStatus.label} → ${effective.paymentStatus.label}',
+          );
+        }
+        if (payerChanged && effective.paidByName != null) {
+          _addRemoteAudit(
+            audit,
+            action: 'Cobrador actualizado desde la web',
+            timestamp: effective.updatedAt,
+            actorName: effective.source == 'web'
+                ? 'Web pǧblica'
+                : effective.updatedByName,
+            detail: effective.paidByName!,
+          );
+        }
+        _orders[index] = effective.copyWith(auditLog: audit);
+        updatedExisting = true;
       }
 
       if (imported.isEmpty && !updatedExisting) {
