@@ -342,8 +342,10 @@ class RestaurantRepository extends ChangeNotifier {
     return '$base/menu/restaurante-${Uri.encodeComponent(tenantId)}';
   }
 
-  static const _pollInterval = Duration(seconds: 30);
-  static const _slowPollInterval = Duration(seconds: 150);
+  // Polling más espaciado para reducir lecturas Firestore; los listeners
+  // realtime/native cubren la frescura cuando hay conexión.
+  static const _pollInterval = Duration(seconds: 90);
+  static const _slowPollInterval = Duration(seconds: 300);
   static Duration get _fastPoll => kIsWeb ? const Duration(seconds: 30) : _pollInterval;
   static Duration get _slowPoll => kIsWeb ? const Duration(seconds: 150) : _slowPollInterval;
   static const bool _useRealtimeOrdersTables = true; // reversible
