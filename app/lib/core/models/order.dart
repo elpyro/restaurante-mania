@@ -65,6 +65,35 @@ List<OrderStatus> orderStatusTimeline(OrderType type) =>
             OrderStatus.delivered,
           ];
 
+DateTime? _parseDate(dynamic value) {
+  if (value == null) return null;
+  if (value is DateTime) return value;
+  if (value is String) {
+    final raw = value.trim();
+    if (raw.isEmpty) return null;
+    return DateTime.tryParse(raw);
+  }
+  if (value is num) {
+    // Milisegundos desde epoch.
+    return DateTime.fromMillisecondsSinceEpoch(value.toInt(), isUtc: true).toLocal();
+  }
+  // Firestore Timestamp (cloud_firestore) expone toDate().
+  try {
+    final dynamic ts = value;
+    final date = ts.toDate();
+    if (date is DateTime) return date;
+  } catch (_) {}
+  if (value is Map) {
+    final seconds = value['_seconds'] ?? value['seconds'];
+    final nanos = value['_nanoseconds'] ?? value['nanoseconds'] ?? 0;
+    if (seconds is num) {
+      final ms = (seconds * 1000) + ((nanos is num ? nanos : 0) / 1000000);
+      return DateTime.fromMillisecondsSinceEpoch(ms.round(), isUtc: true).toLocal();
+    }
+  }
+  return null;
+}
+
 enum OrderType {
   pickup('Para recoger'),
   delivery('Domicilio'),
@@ -177,8 +206,7 @@ class OrderAuditEntry {
   factory OrderAuditEntry.fromJson(Map<String, dynamic> json) =>
       OrderAuditEntry(
         action: json['action'] as String? ?? '',
-        timestamp: DateTime.tryParse(json['timestamp'] as String? ?? '') ??
-            DateTime.now(),
+        timestamp: _parseDate(json['timestamp']) ?? DateTime.now(),
         actorId: json['actorId'] as String?,
         actorName: json['actorName'] as String?,
         detail: json['detail'] as String? ?? '',
@@ -472,10 +500,8 @@ class Order {
         deliveryFee: (json['deliveryFee'] as num?)?.toDouble() ?? 0,
         tip: (json['tip'] as num?)?.toDouble() ?? 0,
         notes: json['notes'] as String? ?? '',
-        createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ??
-            DateTime.now(),
-        updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? '') ??
-            DateTime.now(),
+        createdAt: _parseDate(json['createdAt']) ?? DateTime.now(),
+        updatedAt: _parseDate(json['updatedAt']) ?? DateTime.now(),
         source: json['source'] as String? ?? 'app',
         synced: json['synced'] as bool? ?? true,
         inventoryDeducted: json['inventoryDeducted'] as bool? ?? false,
@@ -483,7 +509,7 @@ class Order {
         createdByName: json['createdByName'] as String?,
         updatedBy: json['updatedBy'] as String?,
         updatedByName: json['updatedByName'] as String?,
-        paidAt: DateTime.tryParse(json['paidAt'] as String? ?? ''),
+        paidAt: _parseDate(json['paidAt']),
         paidBy: json['paidBy'] as String?,
         paidByName: json['paidByName'] as String?,
         paymentGroupId: json['paymentGroupId'] as String?,

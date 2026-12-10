@@ -7,6 +7,9 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart' hide Category;
 import 'package:cloud_firestore/cloud_firestore.dart' hide Order;
+import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
+import 'package:firebase_core/firebase_core.dart';
+import '../../firebase_options.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -386,6 +389,14 @@ class RestaurantRepository extends ChangeNotifier {
   bool _disposed = false;
   bool _pullingServerOrders = false;
   bool _flushingPendingOrderUpdates = false;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _ordersSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _ordersPendingSub;
+  bool _ordersNativeEnabled = false;
+  bool _ordersNativePrimed = false;
+  final Map<String, Order> _ordersShiftById = {};
+  final Map<String, Order> _ordersPendingById = {};
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _tablesSub;
+  bool _tablesNativeEnabled = false;
   bool _pullingServerTables = false;
   bool _flushingPendingTableUpdates = false;
   bool _flushingMenuStatuses = false;
@@ -618,7 +629,8 @@ class RestaurantRepository extends ChangeNotifier {
       Ingredient.fromJson,
     );
     final ingredients = _migrateIngredientIds(storedIngredients);
-    final orders = _readList<Order>(prefs, _kOrders, Order.fromJson);
+    // Corte limpio: pedidos se cargan desde Firestore nativo, no desde caché local.
+    final orders = <Order>[];
     final inventoryLosses = _readList<InventoryLoss>(
       prefs,
       _kInventoryLosses,
@@ -726,6 +738,27 @@ class RestaurantRepository extends ChangeNotifier {
       await prefs.remove(_kSession);
     }
 
+    // Pedidos/Firestore SDK nativo requieren sesión FirebaseAuth SDK.
+    // Si hay sesión REST restaurada pero no sesión SDK, forzar re-login
+    // para evitar estado ambiguo (lecturas/escrituras sin auth real).
+    if (mustHaveFirebaseSession && firebaseSignedIn && currentUser != null) {
+      var hasSdkUser = false;
+      try {
+        hasSdkUser = fb_auth.FirebaseAuth.instance.currentUser != null;
+      } catch (_) {}
+      if (!hasSdkUser) {
+        currentUser = null;
+        firebaseSignedIn = false;
+        await prefs.remove(_kSession);
+        try {
+          await auth.logout();
+        } catch (_) {}
+        try {
+          await fb_auth.FirebaseAuth.instance.signOut();
+        } catch (_) {}
+      }
+    }
+
     final repository = RestaurantRepository._(
       prefs: prefs,
       tenantId: activeTenantId,
@@ -810,13 +843,16 @@ class RestaurantRepository extends ChangeNotifier {
     if (ingredients.isEmpty || _hasLegacyIngredientId(storedIngredients)) {
       await repository._persistIngredients();
     }
-    if (orders.isEmpty) await repository._persistOrders();
     if (tables.isEmpty || tablesNormalized) await repository._persistTables();
     if (storedUsers.isEmpty) await repository._persistUsers();
     if (customers.isEmpty) await repository._persistCustomers();
     if (activeShiftRaw == null) await repository._persistActiveShift();
     if (appearanceRaw == null) await repository._persistAppearance();
     await repository._applyTableCount();
+
+    // Pedidos: fuente de verdad = Firestore SDK nativo (corte limpio).
+    await repository._startOrdersNativeListener();
+    await repository._startTablesNativeListener();
 
     if (watchConnectivity) {
       repository._startWebPolling();
@@ -838,6 +874,8 @@ class RestaurantRepository extends ChangeNotifier {
     _slowPollTimer?.cancel();
     _slowPollTimer = null;
     await _stopRealtimeListeners();
+    await _stopOrdersNativeListener();
+    await _stopTablesNativeListener();
     _connectivity.online.removeListener(_onConnectivityChanged);
     try {
       final next = await RestaurantRepository.load(
@@ -848,11 +886,15 @@ class RestaurantRepository extends ChangeNotifier {
         tenantId: nextId,
         functionsClient: _functionsClient,
       );
+      await next._stopOrdersNativeListener();
+      await next._stopTablesNativeListener();
       final rawPrefs = await SharedPreferences.getInstance();
       await rawPrefs.setString(tenantPreferenceKey, nextId);
       _copyTenantStateFrom(next);
     } finally {
       _connectivity.online.addListener(_onConnectivityChanged);
+      await _startOrdersNativeListener();
+      await _startTablesNativeListener();
       if (_webSyncEnabled) _startWebPolling();
       notifyListeners();
     }
@@ -1457,6 +1499,13 @@ class RestaurantRepository extends ChangeNotifier {
     _pendingLoginMemberships = const [];
     notifyListeners();
 
+    // Reiniciar listeners para activar modo nativo con la sesión FirebaseAuth SDK.
+    await _stopOrdersNativeListener();
+    await _startOrdersNativeListener();
+    await _stopTablesNativeListener();
+    await _startTablesNativeListener();
+    if (_webSyncEnabled) _startWebPolling();
+
     // El índice global ya existe (memberships), así que podemos anotar el
     // dispositivo que abre sesión para futuras notificaciones push.
     await registerDeviceId(email: normalized);
@@ -2011,6 +2060,9 @@ class RestaurantRepository extends ChangeNotifier {
     _needsFirebaseReLogin = false;
     // La UI debe volver al login aunque el almacén seguro tarde en responder.
     notifyListeners();
+    try {
+      await fb_auth.FirebaseAuth.instance.signOut();
+    } catch (_) {}
     await _authService.logout();
   }
 
@@ -2978,7 +3030,7 @@ class RestaurantRepository extends ChangeNotifier {
           .doc(tenantId)
           .collection('cashShifts');
 
-      if (_ordersRealtimeSub == null) {
+      if (_ordersRealtimeSub == null && !_ordersNativeEnabled) {
         // Escucha solo el turno actual para no leer historial completo.
         final since = _activeShift.openedAt.toIso8601String();
         _ordersRealtimeSub = ordersRef
@@ -3002,7 +3054,7 @@ class RestaurantRepository extends ChangeNotifier {
         );
       }
 
-      if (_tablesRealtimeSub == null) {
+      if (_tablesRealtimeSub == null && !_tablesNativeEnabled) {
         _tablesRealtimeSub = tablesRef.snapshots().listen(
           (_) {
             _tablesRealtimeDebounce?.cancel();
@@ -3072,6 +3124,12 @@ class RestaurantRepository extends ChangeNotifier {
     _webPollTimer?.cancel();
     _slowPollTimer?.cancel();
     unawaited(_stopRealtimeListeners());
+    unawaited(() async {
+      await _stopOrdersNativeListener();
+      await _startOrdersNativeListener();
+      await _stopTablesNativeListener();
+      await _startTablesNativeListener();
+    }());
     _webPollTimer = Timer.periodic(_fastPoll, (_) => _pullFastRealtimeData());
     _slowPollTimer = Timer.periodic(_slowPoll, (_) => _pullSlowData());
     _startRealtimeListeners();
@@ -3296,6 +3354,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   Future<int> pullServerOrders() async {
+    if (_ordersNativeEnabled) return 0;
     if (_pullingServerOrders) return 0;
     if (!useDirectFirestore && _serverUrl.isEmpty) return 0;
     _pullingServerOrders = true;
@@ -3728,26 +3787,66 @@ class RestaurantRepository extends ChangeNotifier {
     return response.ok;
   }
 
-  /// Registra un cambio local y lo publica en cuanto hay red. Si falla, el id
-  /// queda en la cola y el pull de Firestore no sobrescribe ese pedido.
+  /// Publica un cambio de pedido directo a Firestore (SDK nativo).
+  /// Offline: el SDK encola la escritura localmente y sincroniza al reconectar.
   Future<void> _publishOrderChange(Order order) async {
-    if (!useDirectFirestore && order.source != 'web') return;
-    // Un pedido todavía en la cola se sube con POST en `_runSync`, que ya
-    // aplica el estado real con PATCH después del alta. Publicar antes crearía
-    // un documento parcial y el POST posterior chocaría con él.
-    if (!order.synced) return;
-    _pendingOrderUpdates.add(order.id);
-    await _persistPendingOrderUpdates();
-    if (!isOnline || !_webSyncEnabled) return;
-    final published = await _pushOrderUpdateToServer(order);
-    if (published) {
-      _pendingOrderUpdates.remove(order.id);
+    if (!_ordersNativeEnabled) {
+      // Fallback legado (REST) si no hay sesión/SDK nativo.
+      if (!useDirectFirestore && order.source != 'web') return;
+      if (!order.synced) return;
+      _pendingOrderUpdates.add(order.id);
       await _persistPendingOrderUpdates();
+      if (!isOnline || !_webSyncEnabled) return;
+      final published = await _pushOrderUpdateToServer(order);
+      if (published) {
+        _pendingOrderUpdates.remove(order.id);
+        await _persistPendingOrderUpdates();
+      }
+      return;
+    }
+    final payload = <String, dynamic>{
+      'status': order.status.name,
+      'paymentStatus': order.paymentStatus.name,
+      'inventoryDeducted': order.inventoryDeducted,
+      'updatedAt': order.updatedAt.toIso8601String(),
+      'updatedBy': order.updatedBy,
+      'updatedByName': order.updatedByName,
+      'lastChangedBy': order.updatedBy ?? order.createdBy ?? '',
+      'auditLog': order.auditLog.map((e) => e.toJson()).toList(),
+      'items': order.items.map((e) => e.toJson()).toList(),
+      'subtotal': order.subtotal,
+      'tax': order.tax,
+      'total': order.total,
+      'notes': order.notes,
+      'type': order.type.name,
+      'tableNumber': order.tableNumber,
+      'deliveryAddress': order.deliveryAddress,
+      'customerPhone': order.customerPhone,
+      'customerName': order.customerName,
+      'paymentMethod': order.paymentMethod.name,
+      'payments': order.payments.map((e) => e.toJson()).toList(),
+      'surcharges': order.surcharges.map((e) => e.toJson()).toList(),
+      'deliveryFee': order.deliveryFee,
+      'tip': order.tip,
+    };
+    if (order.paidAt != null) {
+      payload['paidAt'] = order.paidAt!.toIso8601String();
+    }
+    if (order.paidBy != null) payload['paidBy'] = order.paidBy;
+    if (order.paidByName != null) payload['paidByName'] = order.paidByName;
+    if (order.paymentGroupId != null) {
+      payload['paymentGroupId'] = order.paymentGroupId;
+    }
+    try {
+      await _ordersCol.doc(order.id).set(payload, SetOptions(merge: true));
+    } catch (_) {
+      // El SDK mantiene la cola offline; si es error de reglas/permisos quedará en log.
     }
   }
 
-  /// Reintenta los cambios de estado/pago que no llegaron a Firestore.
+  /// Reintenta cambios de estado/pago pendientes (solo fallback legado REST).
   Future<void> _flushPendingOrderUpdates() async {
+    if (_ordersNativeEnabled) return;
     if (_flushingPendingOrderUpdates) return;
     if (!_webSyncEnabled || !isOnline || _pendingOrderUpdates.isEmpty) return;
     _flushingPendingOrderUpdates = true;
@@ -5110,6 +5209,170 @@ class RestaurantRepository extends ChangeNotifier {
     return matches.isEmpty ? null : matches.first;
   }
 
+  CollectionReference<Map<String, dynamic>> get _ordersCol =>
+      FirebaseFirestore.instance
+          .collection('tenants')
+          .doc(tenantId)
+          .collection('orders');
+
+  Future<void> _startOrdersNativeListener() async {
+    if (_ordersSub != null || _ordersPendingSub != null || _ordersNativeEnabled) {
+      return;
+    }
+    try {
+      if (Firebase.apps.isEmpty) {
+        if (kIsWeb) {
+          await Firebase.initializeApp(
+            options: DefaultFirebaseOptions.currentPlatform,
+          );
+        } else {
+          await Firebase.initializeApp();
+        }
+      }
+    } catch (_) {
+      return;
+    }
+
+    if (fb_auth.FirebaseAuth.instance.currentUser == null) {
+      _ordersNativeEnabled = false;
+      unawaited(pullServerOrders());
+      return;
+    }
+
+    _ordersNativeEnabled = true;
+    _ordersShiftById.clear();
+    _ordersPendingById.clear();
+
+    void emit() {
+      final merged = <String, Order>{}
+        ..addAll(_ordersShiftById)
+        ..addAll(_ordersPendingById);
+      final next = merged.values.toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      _orders = next;
+      _ordersNativePrimed = true;
+      _rebuildCustomersFromOrders(persist: false);
+      notifyListeners();
+    }
+
+    Order mapDoc(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
+      final data = Map<String, dynamic>.from(doc.data());
+      data['id'] = (data['id'] as String?)?.trim().isNotEmpty == true
+          ? data['id']
+          : doc.id;
+      data['synced'] = !(doc.metadata.hasPendingWrites);
+      return Order.fromJson(data);
+    }
+
+    void applySnapshot(
+      QuerySnapshot<Map<String, dynamic>> snapshot,
+      Map<String, Order> target,
+    ) {
+      target
+        ..clear()
+        ..addEntries(snapshot.docs.map((doc) => MapEntry(doc.id, mapDoc(doc))));
+      emit();
+    }
+
+    Future<void> fallback() async {
+      await _ordersSub?.cancel();
+      await _ordersPendingSub?.cancel();
+      _ordersSub = null;
+      _ordersPendingSub = null;
+      _ordersShiftById.clear();
+      _ordersPendingById.clear();
+      _ordersNativeEnabled = false;
+      _ordersNativePrimed = false;
+      unawaited(pullServerOrders());
+    }
+
+    final since = _activeShift.openedAt.toIso8601String();
+    _ordersSub = _ordersCol
+        .where('createdAt', isGreaterThanOrEqualTo: since)
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .listen(
+          (snapshot) => applySnapshot(snapshot, _ordersShiftById),
+          onError: (_) async => fallback(),
+        );
+
+    _ordersPendingSub = _ordersCol
+        .where('paymentStatus', isEqualTo: 'pending')
+        .orderBy('createdAt', descending: true)
+        .limit(120)
+        .snapshots()
+        .listen(
+          (snapshot) => applySnapshot(snapshot, _ordersPendingById),
+          onError: (_) async => fallback(),
+        );
+  }
+
+  Future<void> _stopOrdersNativeListener() async {
+    await _ordersSub?.cancel();
+    await _ordersPendingSub?.cancel();
+    _ordersSub = null;
+    _ordersPendingSub = null;
+    _ordersShiftById.clear();
+    _ordersPendingById.clear();
+    _ordersNativeEnabled = false;
+    _ordersNativePrimed = false;
+  }
+
+  CollectionReference<Map<String, dynamic>> get _tablesCol =>
+      FirebaseFirestore.instance
+          .collection('tenants')
+          .doc(tenantId)
+          .collection('tables');
+
+  Future<void> _startTablesNativeListener() async {
+    if (_tablesSub != null || _tablesNativeEnabled) return;
+    try {
+      if (Firebase.apps.isEmpty) {
+        if (kIsWeb) {
+          await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+        } else {
+          await Firebase.initializeApp();
+        }
+      }
+    } catch (_) {
+      return;
+    }
+    if (fb_auth.FirebaseAuth.instance.currentUser == null) {
+      _tablesNativeEnabled = false;
+      unawaited(pullServerTables());
+      return;
+    }
+    _tablesNativeEnabled = true;
+    _tablesSub = _tablesCol.snapshots().listen((snapshot) {
+      final next = snapshot.docs
+          .map((doc) {
+            final data = Map<String, dynamic>.from(doc.data());
+            data['id'] = (data['id'] as String?)?.trim().isNotEmpty == true
+                ? data['id']
+                : doc.id;
+            return RestaurantTable.fromJson(data);
+          })
+          .where((t) => t.number >= 1 && (_settings.tableCount <= 0 || t.number <= _settings.tableCount))
+          .toList()
+        ..sort((a, b) => a.number.compareTo(b.number));
+      if (next.isNotEmpty) {
+        _tables = next;
+        notifyListeners();
+      }
+    }, onError: (_) async {
+      await _tablesSub?.cancel();
+      _tablesSub = null;
+      _tablesNativeEnabled = false;
+      unawaited(pullServerTables());
+    });
+  }
+
+  Future<void> _stopTablesNativeListener() async {
+    await _tablesSub?.cancel();
+    _tablesSub = null;
+    _tablesNativeEnabled = false;
+  }
+
   Future<Order> createOrder({
     required List<CartLine> lines,
     String customerName = '',
@@ -5226,21 +5489,39 @@ class RestaurantRepository extends ChangeNotifier {
         ),
       ],
     );
-    _orders.insert(0, order);
+    final savedOrder = order.copyWith(synced: !isOnline);
 
-    // El inventario se descuenta solo cuando el pedido pasa a un estado
-    // descontable (confirmado/preparando/listo/entregado), nunca en Pendiente.
-    var savedOrder = _orders[0];
+    if (!_ordersNativeEnabled) {
+      _orders.insert(0, savedOrder);
+      if (savedOrder.tableNumber != null) {
+        await _setTableForOrder(savedOrder.tableNumber!, savedOrder.id);
+      }
+      _upsertCustomerFromOrder(savedOrder);
+      await _persistOrders();
+      await _persistCustomers();
+      notifyListeners();
+      if (isOnline) unawaited(syncPendingOrders());
+      return savedOrder;
+    }
+
+    if (fb_auth.FirebaseAuth.instance.currentUser == null) {
+      throw StateError(
+        'Sesión Firebase no activa. Cierra sesión e ingresa de nuevo para sincronizar pedidos.',
+      );
+    }
+
+    final payload = savedOrder.toJson();
+    payload['source'] = 'app';
+    payload.remove('synced'); // campo local, no se guarda en Firestore
+
+    await _ordersCol.doc(savedOrder.id).set(payload);
+
     if (savedOrder.tableNumber != null) {
       await _setTableForOrder(savedOrder.tableNumber!, savedOrder.id);
     }
     _upsertCustomerFromOrder(savedOrder);
-    await _persistOrders();
     await _persistCustomers();
     notifyListeners();
-    // Publicar en segundo plano: la UI no debe esperar a Firestore, pero el
-    // pedido tiene que entrar en la cola aunque se haya creado con red.
-    if (isOnline) unawaited(syncPendingOrders());
     return savedOrder;
   }
 
@@ -6095,9 +6376,12 @@ class RestaurantRepository extends ChangeNotifier {
     );
   }
 
-  /// Registra el cambio local y lo publica en cuanto hay red. Si falla, la mesa
-  /// se queda en la cola y el pull no puede revertirla.
+  /// Registra el cambio local y lo publica en cuanto hay red.
   Future<void> _queueTableChange(RestaurantTable table) async {
+    if (_tablesNativeEnabled) {
+      await _pushTableToServer(table);
+      return;
+    }
     final id = _tableDocId(table);
     _pendingTableUpdates.add(id);
     await _persistPendingTableUpdates();
@@ -6105,8 +6389,16 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   Future<void> _pushTableToServer(RestaurantTable table) async {
-    if (!useDirectFirestore || !_webSyncEnabled || !isOnline) return;
     final id = _tableDocId(table);
+    if (_tablesNativeEnabled) {
+      try {
+        await _tablesCol
+            .doc(id)
+            .set(<String, dynamic>{...table.toJson(), 'id': id}, SetOptions(merge: true));
+      } catch (_) {}
+      return;
+    }
+    if (!useDirectFirestore || !_webSyncEnabled || !isOnline) return;
     try {
       final response = await _request(
         'PATCH',
@@ -6123,6 +6415,7 @@ class RestaurantRepository extends ChangeNotifier {
 
   /// Reintenta las mesas cuyo último cambio no llegó a Firestore.
   Future<void> _flushPendingTableUpdates() async {
+    if (_tablesNativeEnabled) return;
     if (_flushingPendingTableUpdates) return;
     if (!useDirectFirestore || !_webSyncEnabled || !isOnline) return;
     if (_pendingTableUpdates.isEmpty) return;
@@ -6145,6 +6438,7 @@ class RestaurantRepository extends ChangeNotifier {
   /// Baja el estado de las mesas desde Firestore. Gana el remoto salvo que
   /// esta tablet tenga un cambio local todavía no confirmado para esa mesa.
   Future<int> pullServerTables() async {
+    if (_tablesNativeEnabled) return 0;
     if (_pullingServerTables) return 0;
     if (!useDirectFirestore || !_webSyncEnabled || !isOnline) return 0;
     _pullingServerTables = true;
@@ -7195,10 +7489,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   Future<void> _persistOrders() async {
-    await _prefs.setString(
-      _kOrders,
-      jsonEncode(_orders.map((order) => order.toJson()).toList()),
-    );
+    // Pedidos nativos Firestore: no persistimos lista local para evitar caché desactualizada.
   }
 
   Future<void> _persistPendingOrderUpdates() async {
@@ -7216,10 +7507,7 @@ class RestaurantRepository extends ChangeNotifier {
   }
 
   Future<void> _persistTables() async {
-    await _prefs.setString(
-      _kTables,
-      jsonEncode(_tables.map((table) => table.toJson()).toList()),
-    );
+    // Mesas nativas Firestore: no persistimos lista local para evitar caché desactualizada.
   }
 
   Future<void> _persistCustomers() async {
@@ -7530,6 +7818,9 @@ class RestaurantRepository extends ChangeNotifier {
     _disposed = true;
     _webPollTimer?.cancel();
     _slowPollTimer?.cancel();
+    unawaited(_ordersSub?.cancel());
+    unawaited(_ordersPendingSub?.cancel());
+    unawaited(_tablesSub?.cancel());
     unawaited(_stopRealtimeListeners());
     _connectivity.online.removeListener(_onConnectivityChanged);
     if (_ownsConnectivity) _connectivity.dispose();

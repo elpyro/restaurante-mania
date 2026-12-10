@@ -1,5 +1,7 @@
 ﻿import 'dart:convert';
 
+import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -98,6 +100,20 @@ class AuthService {
     }
   }
 
+  Future<void> _syncFirebaseAuthSdk(String email, String password) async {
+    try {
+      if (Firebase.apps.isEmpty) return;
+      final current = fb_auth.FirebaseAuth.instance.currentUser;
+      if (current != null && current.email == email.trim()) return;
+      await fb_auth.FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      );
+    } catch (_) {
+      // El SDK nativo de Firestore puede quedar sin auth; el REST sigue funcionando.
+    }
+  }
+
   Future<String> signIn(String email, String password) async {
     if (!hasApiKey) {
       throw const AuthException(
@@ -119,7 +135,9 @@ class AuthService {
         'returnSecureToken': true,
       },
     );
-    return _saveTokenResponse(body, isRefresh: false);
+    final uid = await _saveTokenResponse(body, isRefresh: false);
+    await _syncFirebaseAuthSdk(normalizedEmail, password);
+    return uid;
   }
 
   Future<String> signUp(String email, String password) async {
