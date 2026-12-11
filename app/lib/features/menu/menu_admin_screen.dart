@@ -624,6 +624,13 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
     return matches.isEmpty ? id : matches.first.name;
   }
 
+  double _recipeLineCost(RecipeIngredient line) {
+    final match = _ingredients.where((item) => item.id == line.ingredientId);
+    if (match.isEmpty) return 0;
+    final cost = match.first.cost;
+    return (cost <= 0 ? 0 : cost) * line.quantity;
+  }
+
   Future<void> _addRecipeLine() async {
     final result = await showDialog<_RecipeLineDraft>(
       context: context,
@@ -974,29 +981,92 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
                 ),
               )
             else
-              Column(
-                children: List.generate(_recipe.length, (index) {
-                  final line = _recipe[index];
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${_ingredientName(line.ingredientId)} · '
-                            '${line.quantity}',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.close_rounded, size: 16),
-                          onPressed: () => _removeRecipeLine(index),
-                        ),
-                      ],
-                    ),
+              Builder(
+                builder: (context) {
+                  final currency = context
+                      .read<RestaurantRepository>()
+                      .settings
+                      .currency;
+                  final totalCost = _recipe.fold<double>(
+                    0,
+                    (sum, line) => sum + _recipeLineCost(line),
                   );
-                }),
+                  return Column(
+                    children: [
+                      ...List.generate(_recipe.length, (index) {
+                        final line = _recipe[index];
+                        final lineCost = _recipeLineCost(line);
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${_ingredientName(line.ingredientId)} · '
+                                  '${line.quantity}',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.only(right: 4),
+                                child: Text(
+                                  formatMoney(lineCost, currency: currency),
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: Color(0xFF78716C),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                icon: const Icon(
+                                  Icons.close_rounded,
+                                  size: 16,
+                                ),
+                                onPressed: () => _removeRecipeLine(index),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFEDEAE6)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Costo total ingredientes',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.ink,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              formatMoney(totalCost, currency: currency),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.brandDark,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             const SizedBox(height: 14),
             Row(

@@ -1,4 +1,6 @@
-String formatCop(num value) {
+String formatCop(num value) => formatMoney(value, currency: 'COP');
+
+String formatMoney(num value, {String currency = 'COP'}) {
   final rounded = value.round().toString();
   final buffer = StringBuffer();
   for (var index = 0; index < rounded.length; index++) {
@@ -6,7 +8,10 @@ String formatCop(num value) {
     buffer.write(rounded[index]);
     if (remaining > 1 && remaining % 3 == 1) buffer.write('.');
   }
-  return '\$ ${buffer.toString()}';
+  final formatted = buffer.toString();
+  final code = currency.trim().isEmpty ? 'COP' : currency.trim().toUpperCase();
+  if (code == 'COP') return '\$ $formatted';
+  return '$code $formatted';
 }
 
 String twoDigits(int value) => value.toString().padLeft(2, '0');
