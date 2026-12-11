@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1c1917"/>
+      <stop offset="100%" stop-color="#431407"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#fb923c"/>
+      <stop offset="100%" stop-color="#fbbf24"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <circle cx="980" cy="120" r="260" fill="#f97316" fill-opacity="0.18"/>
+  <circle cx="180" cy="520" r="220" fill="#10b981" fill-opacity="0.10"/>
+  <text x="90" y="180" font-family="Georgia,serif" font-size="34" fill="#fdba74" font-weight="700">RESTAURANTE MANÍA</text>
+  <text x="90" y="290" font-family="Georgia,serif" font-size="78" fill="#ffffff" font-weight="700">Digitaliza tu restaurante</text>
+  <text x="90" y="370" font-family="Georgia,serif" font-size="78" fill="url(#accent)" font-weight="700">de principio a fin.</text>
+  <text x="90" y="450" font-family="Arial,sans-serif" font-size="30" fill="#d6d3d1">Menú QR · Pedidos · Cocina · Inventario · CRM · Reportes</text>
+  <rect x="90" y="500" rx="28" ry="28" width="360" height="56" fill="#25D366"/>
+  <text x="135" y="537" font-family="Arial,sans-serif" font-size="26" fill="#052e16" font-weight="700">Habla con un asesor</text>
+</svg>
