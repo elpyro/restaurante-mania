@@ -127,14 +127,14 @@ export function App() {
           <div className="overflow-hidden">
             <img
               src="/hero.jpg"
-              alt="Restaurante Man?a - Plataforma integral para restaurantes"
+              alt="Restaurante Manía - Plataforma integral para restaurantes"
               className="-ml-6 block h-[46vh] min-h-[324px] w-auto max-w-none object-cover object-[0%_center] sm:ml-0 sm:h-auto sm:min-h-0 sm:w-full sm:max-w-full sm:object-contain sm:object-left lg:object-center"
               loading="eager"
             />
           </div>
         </div>
 <div className="mx-auto flex max-w-7xl flex-col items-start gap-4 px-5 pb-10 pt-6 sm:flex-row sm:items-center sm:px-8">
-          <PrimaryCta href={startUrl()} label="Nosotros subimos tu men?" sub="Empezar ahora" />
+          <PrimaryCta href={startUrl()} label="Nosotros subimos tu menú" sub="Empezar ahora" />
         </div>
       </section>
 
@@ -149,7 +149,7 @@ export function App() {
         </Marquee>
       </div>
       {/* FEATURE: WEB + QR */}
-      <section className="section-pad relative overflow-hidden bg-white text-ink-950" id="funciones">
+      <section className="section-pad relative overflow-hidden bg-white text-ink-950" id="funciónes">
         <div className="pointer-events-none absolute right-0 top-0 h-96 w-96 rounded-full bg-mint-100/70 blur-3xl" />
         <div className="relative mx-auto max-w-7xl">
           <motion.div initial="hidden" whileInView="show" viewport={{ once: true, margin: "-80px" }} variants={stagger} className="mx-auto max-w-3xl text-center">
@@ -159,7 +159,7 @@ export function App() {
               </h2>
             </motion.div>
             <motion.p variants={fadeUp} className="mt-5 text-lg leading-relaxed text-stone-600">
-              P?gina web, pedidos, inventario y control operativo conectados en un solo sistema.
+              Página web, pedidos, inventario y control operativo conectados en un solo sistema.
             </motion.p>
           </motion.div>
 
@@ -308,7 +308,7 @@ export function App() {
               </motion.p>
 
               <motion.h3 variants={fadeUp} className="mt-8 font-display text-3xl font-extrabold leading-tight text-ink-950 sm:text-4xl">
-                ?Quiero mi <span className="text-mint-600">Restaurante Man?a!</span>
+               ¡Quiero mi Restaurante <span className="text-brand-500">Manía</span>!
               </motion.h3>
 
               <motion.div variants={fadeUp} className="mt-6 flex flex-col gap-4">
@@ -370,7 +370,7 @@ export function App() {
                           'POS, mesas y estados de pedido',
                           'Caja, reportes y CRM de clientes',
                           'Usuarios y roles de trabajo',
-                          'Nosotros te subimos tu menú',
+                          'Nosotros te subimos tu men?',
                         ],
                         notIncluded: ['Sin inventario operativo (no descuenta ni repone stock)'],
                         cta: 'Elegir Básico',

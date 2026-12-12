@@ -1,21 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#1c1917"/>
-      <stop offset="100%" stop-color="#431407"/>
+      <stop offset="0%" stop-color="#141211"/>
+      <stop offset="100%" stop-color="#221F1D"/>
     </linearGradient>
     <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#fb923c"/>
-      <stop offset="100%" stop-color="#fbbf24"/>
+      <stop offset="0%" stop-color="#E85D35"/>
+      <stop offset="100%" stop-color="#f08a6b"/>
     </linearGradient>
   </defs>
   <rect width="1200" height="630" fill="url(#bg)"/>
-  <circle cx="980" cy="120" r="260" fill="#f97316" fill-opacity="0.18"/>
-  <circle cx="180" cy="520" r="220" fill="#10b981" fill-opacity="0.10"/>
-  <text x="90" y="180" font-family="Georgia,serif" font-size="34" fill="#fdba74" font-weight="700">RESTAURANTE MANÍA</text>
-  <text x="90" y="290" font-family="Georgia,serif" font-size="78" fill="#ffffff" font-weight="700">Digitaliza tu restaurante</text>
-  <text x="90" y="370" font-family="Georgia,serif" font-size="78" fill="url(#accent)" font-weight="700">de principio a fin.</text>
-  <text x="90" y="450" font-family="Arial,sans-serif" font-size="30" fill="#d6d3d1">Menú QR · Pedidos · Cocina · Inventario · CRM · Reportes</text>
-  <rect x="90" y="500" rx="28" ry="28" width="360" height="56" fill="#25D366"/>
-  <text x="135" y="537" font-family="Arial,sans-serif" font-size="26" fill="#052e16" font-weight="700">Habla con un asesor</text>
+  <circle cx="1010" cy="110" r="260" fill="#E85D35" fill-opacity="0.14"/>
+  <circle cx="180" cy="540" r="220" fill="#E85D35" fill-opacity="0.08"/>
+  <rect x="90" y="92" rx="18" ry="18" width="72" height="72" fill="#221F1D" stroke="#36312E"/>
+  <text x="126" y="140" text-anchor="middle" font-family="Georgia,serif" font-size="34" fill="#E85D35" font-weight="700">RM</text>
+  <text x="182" y="140" font-family="Georgia,serif" font-size="34" fill="#FFFFFF" font-weight="700">Restaurante Manía</text>
+  <text x="90" y="280" font-family="Georgia,serif" font-size="76" fill="#FFFFFF" font-weight="700">De tu web</text>
+  <text x="90" y="365" font-family="Georgia,serif" font-size="76" fill="url(#accent)" font-weight="700">a la cocina.</text>
+  <text x="90" y="445" font-family="Arial,sans-serif" font-size="32" fill="#B8B3B0">Obtén tu página web y menú QR en tiempo real.</text>
+  <rect x="90" y="500" rx="28" ry="28" width="360" height="58" fill="#E85D35"/>
+  <text x="138" y="538" font-family="Arial,sans-serif" font-size="26" fill="#FFFFFF" font-weight="700">Empieza ahora</text>
 </svg>
