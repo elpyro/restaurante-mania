@@ -38,11 +38,24 @@ type RestaurantConfigFromWeb = Awaited<
 >["config"];
 
 function socialImage(config: RestaurantConfigFromWeb) {
+  const logo = config.appearance.logoUrl?.trim();
+  if (logo) {
+    return {
+      url: logo,
+      alt: `Logo de ${config.name}`,
+    };
+  }
+
   const params = new URLSearchParams({
     title: config.heroTitle,
     description: config.slogan,
   });
-  return `/api/og?${params.toString()}`;
+  return {
+    url: `/api/og?${params.toString()}`,
+    width: 1200,
+    height: 630,
+    alt: `${config.name} — ${config.slogan}`,
+  };
 }
 
 function metadataDescription(config: RestaurantConfigFromWeb) {
@@ -135,20 +148,13 @@ export async function generateMetadata(): Promise<Metadata> {
       siteName: config.name,
       title,
       description,
-      images: [
-        {
-          url: image,
-          width: 1200,
-          height: 630,
-          alt: `${config.name} — ${config.slogan}`,
-        },
-      ],
+      images: [image],
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      images: [image],
+      images: [image.url],
     },
     robots: {
       index: true,

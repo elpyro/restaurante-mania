@@ -345,37 +345,52 @@ export default async function HomePage() {
           <div className="text-center">
             <p className="eyebrow">Explora</p>
             <h2 className="section-title mt-1">Un menú para cada antojo</h2>
-            <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-ink-muted">
-              Desde entrantes para compartir hasta postres que se acaban primero.
-              Todo se prepara al momento.
-            </p>
           </div>
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {categories.map((category) => {
-              const count = items.filter(
-                (item) => item.categoryId === category.id,
-              ).length;
-              return (
-                <Link
-                  key={category.id}
-                  href={withTenant(`/menu#${category.slug}`, tenantId)}
-                  className="group rounded-3xl border border-line bg-surface p-5 transition hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-card"
-                >
-                  <span className="text-4xl transition group-hover:scale-110">
-                    {category.emoji}
-                  </span>
-                  <h3 className="mt-3 font-display text-lg font-bold text-ink">
-                    {category.name}
-                  </h3>
-                  <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-muted">
-                    {category.description}
-                  </p>
-                  <p className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-brand-strong">
-                    {count} platos <ArrowRight size={13} aria-hidden />
-                  </p>
-                </Link>
-              );
-            })}
+          <div className="mt-10 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            {categories
+              .map((category) => ({
+                category,
+                count: items.filter(
+                  (item) => item.categoryId === category.id,
+                ).length,
+              }))
+              .filter(({ count }) => count > 0)
+              .map(({ category, count }, index) => {
+                const isAltRow = Math.floor(index / 2) % 2 === 1;
+                return (
+                  <Link
+                    key={category.id}
+                    href={withTenant(`/menu#${category.slug}`, tenantId)}
+                    className={clsx(
+                      "group relative flex flex-col items-center justify-center overflow-hidden rounded-3xl border p-5 text-center shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-glow sm:p-6",
+                      isAltRow
+                        ? "border-accent/15 bg-gradient-to-br from-accent-soft/60 via-surface-raised to-hero-to hover:border-accent/30"
+                        : "border-brand-100 bg-gradient-to-br from-brand-50 via-surface-raised to-brand-100/40 hover:border-brand-300",
+                    )}
+                  >
+                    <span
+                      aria-hidden
+                      className={clsx(
+                        "pointer-events-none absolute -right-4 -top-4 h-20 w-20 rounded-full blur-2xl transition duration-300 group-hover:scale-125",
+                        isAltRow ? "bg-accent/15" : "bg-brand-200/50 group-hover:bg-brand-300/60",
+                      )}
+                    />
+                    <h3 className="font-display text-lg font-bold leading-tight text-ink sm:text-xl">
+                      {category.name}
+                    </h3>
+                    <span
+                      className={clsx(
+                        "mt-3 inline-flex items-center rounded-full px-3 py-1 text-[11px] font-bold ring-1",
+                        isAltRow
+                          ? "bg-accent-soft text-accent-strong ring-accent/20"
+                          : "bg-brand-100 text-brand-strong ring-brand-200/60",
+                      )}
+                    >
+                      {count} {count === 1 ? "plato" : "platos"}
+                    </span>
+                  </Link>
+                );
+              })}
           </div>
         </div>
       </section>
