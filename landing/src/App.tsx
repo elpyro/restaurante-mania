@@ -129,7 +129,7 @@ export function App() {
             <img
               src="/hero.jpg"
               alt="Restaurante Manía - Plataforma integral para restaurantes"
-              className="-ml-6 block h-[46vh] min-h-[324px] w-auto max-w-none object-cover object-[0%_center] sm:ml-0 sm:h-auto sm:min-h-0 sm:w-full sm:max-w-full sm:object-contain sm:object-left lg:object-center"
+              className="-ml-6 block h-[41vh] min-h-[292px] w-auto max-w-none object-cover object-[0%_center] sm:ml-0 sm:h-auto sm:min-h-0 sm:w-full sm:max-w-full sm:object-contain sm:object-left lg:object-center"
               loading="eager"
             />
           </div>
