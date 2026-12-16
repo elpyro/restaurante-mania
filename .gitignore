@@ -98,3 +98,6 @@ $RECYCLE.BIN/
 
 # Web demo order persistence
 web/.data/
+
+# Firebase landing deploy artifact
+firebase/landing-dist/
