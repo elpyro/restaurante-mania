@@ -381,7 +381,7 @@ export function App() {
                           'POS, mesas y estados de pedido',
                           'Caja, reportes y CRM de clientes',
                           'Usuarios y roles de trabajo',
-                          'Nosotros te subimos tu men?',
+                          'Nosotros te subimos tu menú',
                         ],
                         notIncluded: ['Sin inventario operativo (no descuenta ni repone stock)'],
                         cta: 'Elegir Básico',

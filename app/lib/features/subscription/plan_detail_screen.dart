@@ -52,21 +52,23 @@ class PlanDetailScreen extends StatelessWidget {
         : 'Control total de operación e inventario.';
 
     final basicFeatures = <String>[
-      'Página web del restaurante con menú, pedidos online y QR para pedir por mesa (conectado a la app).',
-      'POS y toma de pedidos: mesa, para llevar y domicilio.',
-      'Gestión de mesas y estados de pedido en tiempo real.',
-      'CRM de clientes (historial y contacto).',
-      'Caja, reportes y exportes.',
-      'Usuarios y roles de trabajo.',
-      'Sin inventario operativo: no descuenta ni repone stock (ideal si lo manejas por fuera).',
+      'Página web del restaurante con menú digital',
+      'Pedidos por QR en mesa y pedidos online',
+      'Pedidos conectados a cocina en tiempo real',
+      'POS, mesas y estados de pedido',
+      'Caja, reportes y CRM de clientes',
+      'Usuarios y roles de trabajo',
+      'Nosotros te subimos tu menú',
+      'Sin inventario operativo (no descuenta ni repone stock)',
     ];
     final premiumFeatures = <String>[
-      'Control de inventario con descuento/reposición automática de stock al confirmar o cancelar pedidos.',
-      'Activación/desactivación automática de platos según disponibilidad de ingredientes.',
-      'Alertas de stock bajo e ingredientes agotados.',
-      'Recetas por producto y registro de pérdidas de inventario.',
-      'Página web con menú, pedidos online y QR para pedir por mesa (conectado a la app).',
-      'POS, mesas, CRM de clientes, caja, reportes y usuarios/roles.',
+      'Todo lo del plan Básico',
+      'Inventario con descuento/reposición automática de stock',
+      'Recetas por producto e insumos',
+      'Alertas de stock bajo y productos agotados',
+      'Activación/desactivación automática de platos por disponibilidad',
+      'Registro de pérdidas y seguimiento de insumos',
+      'Acompañamiento prioritario',
     ];
 
     final features = _isBasic ? basicFeatures : premiumFeatures;

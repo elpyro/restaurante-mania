@@ -73,7 +73,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = 'No se pudo cargar la suscripci├│n.';
+        _error = 'No se pudo cargar la suscripción.';
         _loading = false;
       });
       unawaited(context.read<RestaurantRepository>().refreshSubscriptionStatus());
@@ -166,7 +166,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       case 'free':
         return 'Gratis';
       default:
-        return status.isEmpty ? 'Sin suscripci├│n' : status;
+        return status.isEmpty ? 'Sin suscripción' : status;
     }
   }
 
@@ -200,8 +200,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Cerrar sesi├│n'),
-        content: const Text('┬┐Deseas cerrar sesi├│n?'),
+        title: const Text('Cerrar sesión'),
+        content: const Text('¿Deseas cerrar sesión?'),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancelar')),
           FilledButton(
@@ -209,7 +209,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               Navigator.of(ctx).pop();
               repo.logout();
             },
-            child: const Text('Cerrar sesi├│n'),
+            child: const Text('Cerrar sesión'),
           ),
         ],
       ),
@@ -223,7 +223,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final locked = widget.locked;
     final blockMessage = widget.blockMessage.isNotEmpty
         ? widget.blockMessage
-        : 'Tu membres├¡a ha vencido/bloqueada. Act├¡vala para seguir disfrutando del servicio.';
+        : 'Tu membresía ha vencido/bloqueada. Actívala para seguir disfrutando del servicio.';
 
     final sub = _subscription;
     final status = (sub?['status']?.toString() ?? '').trim();
@@ -244,10 +244,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final plans = _asMap(_plansConfig?['plans']) ?? const {};
     final currency = (_plansConfig?['currency'] ?? sub?['currency'] ?? 'COP').toString();
     final tierRaw = (sub?['tier']?.toString().trim().toLowerCase() ?? 'premium');
-    final tierLabel = tierRaw == 'basic' ? 'B├ísico' : 'Premium';
+    final tierLabel = tierRaw == 'basic' ? 'Básico' : 'Premium';
     final tierDetail = tierRaw == 'basic'
-        ? 'Sin inventario operativo (stock/p├®rdidas deshabilitados).'
-        : 'Incluye inventario operativo (stock y p├®rdidas).';
+        ? 'Sin inventario operativo (stock/pérdidas deshabilitados).'
+        : 'Incluye inventario operativo (stock y pérdidas).';
     String planPrice(String key, String fallback) {
       final p = _asMap(plans[key]);
       final dynamic byTier = tierRaw == 'basic'
@@ -262,7 +262,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       if (hasSub) _InfoRow(label: 'Tier', value: tierLabel),
       if (hasSub && (sub['plan']?.toString().trim().isNotEmpty ?? false))
         _InfoRow(label: 'Plan', value: sub['plan'].toString()),
-      if (days != null) _InfoRow(label: 'D├¡as restantes', value: '$days d├¡as'),
+      if (days != null) _InfoRow(label: 'Días restantes', value: '$days días'),
       if (sub?['trialEndsAt']?.toString().trim().isNotEmpty ?? false)
         _InfoRow(label: 'Trial termina', value: _fmtDate(sub?['trialEndsAt'])),
       if (sub?['activeUntil']?.toString().trim().isNotEmpty ?? false)
@@ -280,11 +280,11 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Suscripci├│n ÔÇö $restaurantName', overflow: TextOverflow.ellipsis),
+        title: Text('Suscripción — $restaurantName', overflow: TextOverflow.ellipsis),
         automaticallyImplyLeading: !locked,
         actions: [
           IconButton(
-            tooltip: 'Cerrar sesi├│n',
+            tooltip: 'Cerrar sesión',
             icon: const Icon(Icons.logout_rounded),
             onPressed: () => _confirmLogout(repo),
           ),
@@ -316,7 +316,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           const SizedBox(height: 4),
                           Text(blockMessage, style: const TextStyle(fontSize: 12.5, color: Color(0xFF7F1D1D))),
                           const SizedBox(height: 4),
-                          const Text('Cuando el plan vuelva a estar activo, esta pantalla se desbloquear├í autom├íticamente.', style: TextStyle(fontSize: 11.5, color: Color(0xFF991B1B))),
+                          const Text('Cuando el plan vuelva a estar activo, esta pantalla se desbloqueará automáticamente.', style: TextStyle(fontSize: 11.5, color: Color(0xFF991B1B))),
                         ],
                       ),
                     ),
@@ -340,7 +340,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                       const Icon(Icons.workspace_premium_outlined, color: AppTheme.brandDark),
                       const SizedBox(width: 8),
                       const Expanded(
-                        child: Text('Tu suscripci├│n', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.ink)),
+                        child: Text('Tu suscripción', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.ink)),
                       ),
                       if (_loading)
                         const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
@@ -357,12 +357,12 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                       padding: const EdgeInsets.all(10),
                       margin: const EdgeInsets.only(bottom: 8),
                       decoration: BoxDecoration(color: const Color(0xFFFFFBEB), borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xFFFDE68A))),
-                      child: const Text('Sin suscripci├│n registrada. Contacta a Software Man├¡a para asignar prueba o plan.', style: TextStyle(fontSize: 12, color: Color(0xFF92400E))),
+                      child: const Text('Sin suscripción registrada. Contacta a Software Manía para asignar prueba o plan.', style: TextStyle(fontSize: 12, color: Color(0xFF92400E))),
                     ),
                   if (!locked)
                     const Padding(
                       padding: EdgeInsets.only(bottom: 8),
-                      child: Text('Mant├®n tu suscripci├│n activa para seguir disfrutando del servicio sin interrupciones.', style: TextStyle(fontSize: 11.5, color: Color(0xFF78716C))),
+                      child: Text('Mantén tu suscripción activa para seguir disfrutando del servicio sin interrupciones.', style: TextStyle(fontSize: 11.5, color: Color(0xFF78716C))),
                     ),
                   Row(
                     children: [
@@ -386,7 +386,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             ),
             const SizedBox(height: 8),
             _PlanCard(
-              title: 'B├ísico',
+              title: 'Básico',
               price: tierRaw == 'basic' ? 'Plan actual' : 'Sin inventario',
               detail: 'POS, pedidos, caja y reportes. Sin inventario operativo.',
               icon: Icons.inventory_2_outlined,
@@ -404,7 +404,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             _PlanCard(
               title: 'Premium',
               price: tierRaw == 'premium' ? 'Plan actual' : 'Con inventario',
-              detail: 'Todo lo de B├ísico + inventario, stock y p├®rdidas.',
+              detail: 'Todo lo de Básico + inventario, stock y pérdidas.',
               icon: Icons.workspace_premium_outlined,
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
@@ -432,7 +432,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   const Text('Contacto de soporte', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppTheme.ink)),
                   const SizedBox(height: 6),
                   const Text(
-                    'Si necesitas activar, renovar o resolver una novedad con tu suscripci├│n, escr├¡benos por WhatsApp.',
+                    'Si necesitas activar, renovar o resolver una novedad con tu suscripción, escríbenos por WhatsApp.',
                     style: TextStyle(fontSize: 12.5, color: Color(0xFF57534E)),
                   ),
                   const SizedBox(height: 12),
