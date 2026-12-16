@@ -101,3 +101,4 @@ web/.data/
 
 # Firebase landing deploy artifact
 firebase/landing-dist/
+firebase/app-web/
