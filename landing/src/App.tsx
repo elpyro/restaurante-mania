@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import Marquee from "react-fast-marquee";
 import CountUp from "react-countup";
-import LiteYouTubeEmbed from "react-lite-youtube-embed";
 import {
   ArrowRight,
   ChevronDown,
@@ -109,6 +108,8 @@ export function App() {
   const [activeRole, setActiveRole] = useState(0);
   const [billingPeriod, setBillingPeriod] = useState<'monthly' | 'quarterly' | 'annual'>('monthly');
   const [showPlans, setShowPlans] = useState(false);
+  const [lightbox, setLightbox] = useState<{src:string;alt:string}|null>(null);
+  const [downloadNotice, setDownloadNotice] = useState(false);
 
   const roles = [
     { icon: ChefHat, name: "Cocineros", color: "from-mint-500 to-teal-600", ring: "ring-mint-400/40", text: "Reciben pedidos nuevos al instante y actualizan su estado de preparación en tiempo real." },
@@ -166,28 +167,28 @@ export function App() {
           <div className="mt-12 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
             {[
               {
-                img: "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=900&q=80",
+                img: "/feature-web-qr.jpg",
                 alt: "Restaurante con menú digital y atención al cliente",
                 title: "Página web, QR y pedidos a cocina",
                 desc: "Tu restaurante con página web personalizada, menú digital y código QR por mesa para que los pedidos lleguen directo a cocina.",
                 icon: Globe,
               },
               {
-                img: "https://images.unsplash.com/photo-1606787366850-de6330128bfc?auto=format&fit=crop&w=900&q=80",
+                img: "/feature-inventario.jpg",
                 alt: "Ingredientes e inventario de cocina",
                 title: "Inventario con alertas de stock",
                 desc: "Controla insumos con recetas por plato, descuento automático, alertas de stock y avisos de platos listos y pedidos realizados.",
                 icon: Boxes,
               },
               {
-                img: "https://images.unsplash.com/photo-1600565193348-f74bd3c7ccdf?auto=format&fit=crop&w=900&q=80",
+                img: "/feature-perfiles.jpg",
                 alt: "Equipo de restaurante trabajando",
                 title: "Perfiles por cargo",
                 desc: "Asigna roles con permisos y privacidad para cada función: Administrador, Cajero, Mesero y Cocinero.",
                 icon: UserRound,
               },
               {
-                img: "https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=900&q=80",
+                img: "/feature-auditoria.jpg",
                 alt: "Pago y control de caja en restaurante",
                 title: "Auditoría de servicio en tiempo real",
                 desc: "Sigue cada pedido por estado: Confirmado, Preparación, Listo, Entregado y Cobrado, con cierre de caja auditable.",
@@ -202,8 +203,10 @@ export function App() {
                 transition={{ duration: 0.5, delay: i * 0.08 }}
                 className="group overflow-hidden rounded-[1.75rem] border border-stone-200 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-soft"
               >
-                <div className="relative h-56 overflow-hidden">
-                  <img src={card.img} alt={card.alt} className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" loading="lazy" />
+                <div className={`relative overflow-hidden ${(card as any).imgWrapClass ?? 'h-56'}`}>
+                  <button type="button" className="h-full w-full cursor-zoom-in" onClick={() => setLightbox({src: card.img, alt: card.alt})} aria-label={`Ampliar imagen: ${card.title}`}>
+                    <img src={card.img} alt={card.alt} className={`h-full w-full transition duration-500 group-hover:scale-[1.03] ${(card as any).imgClass ?? 'object-cover'}`} loading="lazy" />
+                  </button>
                   <div className="absolute inset-0 bg-gradient-to-t from-ink-950/45 via-transparent to-transparent" />
                   <div className="absolute left-4 top-4 grid h-11 w-11 place-items-center rounded-xl bg-white/90 text-ink-950 shadow">
                     <card.icon className="h-5 w-5" />
@@ -234,7 +237,15 @@ export function App() {
           <motion.div initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.6 }}
             className="mt-10 overflow-hidden rounded-[2rem] border border-white/10 bg-black shadow-soft">
             {videoId ? (
-              <LiteYouTubeEmbed id={videoId} title="Demo de Restaurante Manía" poster="maxresdefault" webp />
+              <div className="aspect-video w-full">
+                <iframe
+                  className="h-full w-full"
+                  src={`https://www.youtube.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1`}
+                  title="Demo de Restaurante Man?a"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+                  allowFullScreen
+                />
+              </div>
             ) : (
               <div className="relative grid aspect-video place-items-center bg-gradient-to-br from-ink-800 via-ink-900 to-black p-8 text-center">
                 <div className="pointer-events-none absolute inset-0 bg-hero-mesh opacity-70" />
@@ -277,7 +288,7 @@ export function App() {
             <motion.div initial={{ opacity: 0, x: -20 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} transition={{ duration: 0.6 }}
               className="relative overflow-hidden rounded-[2rem] border border-stone-200 shadow-soft">
               <img
-                src="https://images.unsplash.com/photo-1600565193348-f74bd3c7ccdf?auto=format&fit=crop&w=1200&q=80"
+                src="/promo-equipo.jpg"
                 alt="Dueño de restaurante con su equipo de trabajo"
                 className="h-full min-h-[420px] w-full object-cover"
                 loading="lazy"
@@ -444,7 +455,30 @@ export function App() {
         </div>
       </section>
 
-{/* FOOTER */}
+{/* APP CTA */}
+      <section className="section-pad bg-ink-950">
+        <div className="mx-auto max-w-4xl text-center">
+          <motion.div initial="hidden" whileInView="show" viewport={{ once: true }} variants={stagger}>
+            <motion.h2 variants={fadeUp} className="font-display text-4xl font-extrabold leading-[1.05] tracking-tight text-balance text-white sm:text-5xl">
+              Lleva tu restaurante <span className="text-brand-500">en la mano.</span>
+            </motion.h2>
+            <motion.p variants={fadeUp} className="mx-auto mt-5 max-w-2xl text-lg leading-relaxed text-stone-300">
+              Elige cómo quieres usar Restaurante Manía y empieza a gestionar tu negocio hoy.
+            </motion.p>
+            <motion.div variants={fadeUp} className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
+              <a href="https://firebasestorage.googleapis.com/v0/b/restaurante-mania-e47a0.firebasestorage.app/o/apk%2FSoftware-Mania.apk?alt=media&token=b0d1956f-61e5-4a66-8c0f-4a90f25f767c" target="_blank" rel="noopener noreferrer" onClick={() => { setDownloadNotice(true); window.setTimeout(() => setDownloadNotice(false), 4500); }} className="inline-flex min-h-[56px] w-full flex-col items-center justify-center rounded-2xl bg-brand-500 px-8 py-4 text-base font-extrabold text-white shadow-[0_12px_40px_-12px_rgba(232,93,53,.55)] transition hover:-translate-y-0.5 hover:bg-brand-600 sm:w-auto">
+                <span>Descargar App</span>
+                <span className="text-sm font-semibold opacity-90">(Recomendado)</span>
+              </a>
+              <a href="https://administracion-restaurante-mania.firebaseapp.com/" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-8 py-4 text-base font-extrabold text-white transition hover:bg-white/10 sm:w-auto">
+                Usar versión web
+              </a>
+            </motion.div>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* FOOTER */}
       <footer className="border-t border-white/10 bg-ink-950 px-5 py-10">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 sm:flex-row">
           <div className="flex items-center gap-3">
@@ -457,6 +491,22 @@ export function App() {
           </a>
         </div>
       </footer>
+
+{/* lightbox modal */}
+      {lightbox && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-4" onClick={() => setLightbox(null)} role="dialog" aria-modal="true">
+          <button type="button" className="absolute right-4 top-4 rounded-full bg-white/10 px-4 py-2 text-sm font-bold text-white hover:bg-white/20" onClick={() => setLightbox(null)}>Cerrar</button>
+          <img src={lightbox.src} alt={lightbox.alt} className="max-h-[90vh] w-auto max-w-[95vw] rounded-xl object-contain" onClick={(e)=>e.stopPropagation()} />
+        </div>
+      )}
+
+      {/* download toast */}
+      {downloadNotice && (
+        <div className="fixed bottom-24 left-1/2 z-[60] w-[min(92vw,420px)] -translate-x-1/2 rounded-2xl border border-white/10 bg-ink-950/95 px-5 py-4 text-white shadow-2xl backdrop-blur">
+          <p className="text-sm font-extrabold">Descarga iniciada</p>
+          <p className="mt-1 text-sm text-stone-300">Revisa tu carpeta de descargas para instalar la app.</p>
+        </div>
+      )}
 
       {/* Floating WhatsApp */}
       <a href={advisorUrl()} target="_blank" rel="noopener noreferrer" aria-label="Hablar con un asesor por WhatsApp"

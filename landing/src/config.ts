@@ -9,7 +9,7 @@ export const site = {
     "Hola, quiero asesoría sobre Restaurante Manía para mi restaurante.",
   whatsappStartMessage: "Hola, quiero empezar con Restaurante Manía.",
   // Pega aquí el ID o la URL de YouTube (ej: "dQw4w9WgXcQ" o "https://www.youtube.com/watch?v=...")
-  youtubeVideoId: "",
+  youtubeVideoId: "SvyPlPamZTs",
 };
 
 export function whatsappUrl(message: string) {
