@@ -87,6 +87,7 @@ export async function PATCH(
     status?: OrderStatus;
     paymentStatus?: PaymentStatus;
     inventoryDeducted?: boolean;
+    createdAt?: string;
     paidAt?: string;
     paidBy?: string;
     paidByName?: string;
@@ -101,6 +102,7 @@ export async function PATCH(
   if (typeof raw.inventoryDeducted === "boolean") {
     patch.inventoryDeducted = raw.inventoryDeducted;
   }
+  if (typeof raw.createdAt === "string") patch.createdAt = raw.createdAt;
   if (typeof raw.paidAt === "string") patch.paidAt = raw.paidAt;
   if (typeof raw.paidBy === "string") patch.paidBy = raw.paidBy;
   if (typeof raw.paidByName === "string") patch.paidByName = raw.paidByName;
@@ -115,6 +117,7 @@ export async function PATCH(
     !patch.status &&
     !patch.paymentStatus &&
     patch.inventoryDeducted === undefined &&
+    !patch.createdAt &&
     !patch.paidAt &&
     !patch.paidBy &&
     !patch.paidByName &&

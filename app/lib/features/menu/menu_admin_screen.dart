@@ -61,7 +61,6 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
         created.copyWith(
           featured: draft.featured,
           imageUrl: draft.imageUrl,
-          videoUrl: draft.videoUrl,
           recipeSteps: draft.recipeSteps,
           recipe: draft.recipe,
           ingredients: draft.ingredients,
@@ -81,7 +80,6 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
           categorySlug: category?.slug ?? item.categorySlug,
           featured: draft.featured,
           imageUrl: draft.imageUrl,
-          videoUrl: draft.videoUrl,
           recipeSteps: draft.recipeSteps,
           recipe: draft.recipe,
           ingredients: draft.ingredients,
@@ -521,7 +519,6 @@ class _MenuDraft {
     required this.categoryId,
     required this.featured,
     required this.imageUrl,
-    required this.videoUrl,
     required this.recipeSteps,
     required this.recipe,
     required this.ingredients,
@@ -536,7 +533,6 @@ class _MenuDraft {
   final String categoryId;
   final bool featured;
   final String imageUrl;
-  final String videoUrl;
   final String recipeSteps;
   final List<RecipeIngredient> recipe;
   final List<String> ingredients;
@@ -565,7 +561,6 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
   late final TextEditingController _description;
   late final TextEditingController _price;
   late final TextEditingController _imageUrl;
-  late final TextEditingController _videoUrl;
   late final TextEditingController _recipeSteps;
   late final TextEditingController _calories;
   late final TextEditingController _prepMinutes;
@@ -585,7 +580,6 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
       text: widget.item == null ? '' : widget.item!.price.toStringAsFixed(0),
     );
     _imageUrl = TextEditingController(text: widget.item?.imageUrl ?? '');
-    _videoUrl = TextEditingController(text: widget.item?.videoUrl ?? '');
     _recipeSteps = TextEditingController(text: widget.item?.recipeSteps ?? '');
     _calories = TextEditingController(
       text: widget.item == null || widget.item!.calories <= 0
@@ -614,7 +608,6 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
     _description.dispose();
     _price.dispose();
     _imageUrl.dispose();
-    _videoUrl.dispose();
     _recipeSteps.dispose();
     super.dispose();
   }
@@ -712,21 +705,6 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
     }
   }
 
-  Future<void> _pickVideo() async {
-    try {
-      final picker = ImagePicker();
-      final file = await picker.pickVideo(source: ImageSource.gallery);
-      if (file == null) return;
-      final url = await _uploadMedia(file, isVideo: true);
-      if (!mounted) return;
-      setState(() => _videoUrl.text = url);
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('No se pudo cargar el video: $e')));
-    }
-  }
 
   Future<String> _uploadMedia(XFile file, {required bool isVideo}) async {
     final repository = context.read<RestaurantRepository>();
@@ -785,7 +763,6 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
         categoryId: _categoryId,
         featured: _featured,
         imageUrl: _imageUrl.text.trim(),
-        videoUrl: _videoUrl.text.trim(),
         recipeSteps: _recipeSteps.text.trim(),
         recipe: _recipe,
         ingredients: ingredientNames.isEmpty
@@ -1112,14 +1089,7 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
               onTakePhoto: () => _pickImage(ImageSource.camera),
               onClear: () => setState(() => _imageUrl.text = ''),
             ),
-            const SizedBox(height: 10),
-            _MediaPicker(
-              label: 'Video del plato',
-              path: _videoUrl.text,
-              icon: Icons.videocam_outlined,
-              onPick: _pickVideo,
-              onClear: () => setState(() => _videoUrl.text = ''),
-            ),
+
             const SizedBox(height: 14),
             const Text(
               'Categoría',

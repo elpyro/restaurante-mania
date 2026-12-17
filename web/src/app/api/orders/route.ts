@@ -161,6 +161,7 @@ function mapOrderDocLite(doc: { id: string; data: Record<string, unknown> }): Or
     notes: String(d.notes ?? ""),
     createdAt: String(d.createdAt ?? new Date().toISOString()),
     updatedAt: String(d.updatedAt ?? d.createdAt ?? new Date().toISOString()),
+    ...(typeof d.paidAt === "string" && d.paidAt ? { paidAt: d.paidAt } : {}),
     source: d.source === "app" ? "app" : "web",
     ...(typeof d.inventoryDeducted === "boolean" ? { inventoryDeducted: d.inventoryDeducted } : {}),
   };
@@ -204,19 +205,33 @@ export async function GET(request: Request) {
         mapOrderDocLite,
         0,
       ).catch(() => [] as Order[]);
+      const paidInShift = sinceIso
+        ? await runQuery<Order>(
+            tenantPath(tenantId, "orders"),
+            {
+              where: { fieldFilter: { field: { fieldPath: "paidAt" }, op: "GREATER_THAN_OR_EQUAL", value: { stringValue: sinceIso } } },
+              orderBy: [{ field: { fieldPath: "paidAt" }, direction: "DESCENDING" }],
+              limit: capped,
+            },
+            mapOrderDocLite,
+            0,
+          ).catch(() => [] as Order[])
+        : [];
 
       const merged = new Map<string, Order>();
-      for (const o of [...byShift, ...pendingPay]) merged.set(o.id, o);
+      for (const o of [...byShift, ...pendingPay, ...paidInShift]) merged.set(o.id, o);
       let orders = [...merged.values()].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
       const activeStatuses = new Set(["pending", "confirmed", "preparing", "ready"]);
       orders = orders.filter((order) => {
         const createdAtMs = Date.parse(String(order?.createdAt ?? ""));
+        const paidAtMs = Date.parse(String((order as any)?.paidAt ?? ""));
         const inShift = sinceIso ? (Number.isFinite(createdAtMs) && createdAtMs >= Date.parse(sinceIso)) : true;
+        const inPaidShift = sinceIso ? (Number.isFinite(paidAtMs) && paidAtMs >= Date.parse(sinceIso)) : false;
         const isPendingPayment = String(order.paymentStatus) === "pending";
         // Para sync operativo: incluir todo el turno (aunque est? delivered/cancelled)
-        // + pendientes de pago. As? los cambios de estado se propagan.
-        const isRelevant = inShift || isPendingPayment || activeStatuses.has(String(order.status));
-        return activeOnly ? isRelevant : (sinceIso ? inShift : true);
+        // + pendientes de pago + cobrados en turno (aunque se hayan creado antes, ej. web).
+        const isRelevant = inShift || inPaidShift || isPendingPayment || activeStatuses.has(String(order.status));
+        return activeOnly ? isRelevant : (sinceIso ? (inShift || inPaidShift) : true);
       });
       if (limit) orders = orders.slice(0, limit);
       return NextResponse.json({ tenantId, orders }, { headers: NO_STORE });
@@ -233,10 +248,12 @@ export async function GET(request: Request) {
       const status = String(order?.status ?? "");
       const paymentStatus = String(order?.paymentStatus ?? "");
       const createdAtMs = Date.parse(String(order?.createdAt ?? ""));
+      const paidAtMs = Date.parse(String((order as any)?.paidAt ?? ""));
       const inShift = Number.isFinite(sinceMs) && Number.isFinite(createdAtMs) && createdAtMs >= sinceMs;
-      const isActive = activeStatuses.has(status) || paymentStatus === "pending" || inShift;
+      const inPaidShift = Number.isFinite(sinceMs) && Number.isFinite(paidAtMs) && paidAtMs >= sinceMs;
+      const isActive = activeStatuses.has(status) || paymentStatus === "pending" || inShift || inPaidShift;
       if (activeOnly) return isActive;
-      if (Number.isFinite(sinceMs)) return inShift;
+      if (Number.isFinite(sinceMs)) return inShift || inPaidShift;
       return true;
     });
     if (limit) orders = orders.slice(0, limit);

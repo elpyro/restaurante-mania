@@ -768,6 +768,7 @@ export async function updateOrder(
     status?: OrderStatus;
     paymentStatus?: PaymentStatus;
     inventoryDeducted?: boolean;
+    createdAt?: string;
     lastChangedBy?: string;
     updatedBy?: string;
     updatedByName?: string;
@@ -806,6 +807,8 @@ export async function updateOrder(
   if (typeof patch.inventoryDeducted === "boolean" && !patch.status) {
     next.inventoryDeducted = patch.inventoryDeducted;
   }
+  const createdAt = normalizePaidAt(patch.createdAt);
+  if (createdAt) next.createdAt = createdAt;
   const paidAt = normalizePaidAt(patch.paidAt);
   if (paidAt) next.paidAt = paidAt;
   if (typeof patch.paidBy === "string") {

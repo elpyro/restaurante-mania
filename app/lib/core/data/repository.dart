@@ -393,10 +393,12 @@ class RestaurantRepository extends ChangeNotifier {
   bool _flushingPendingOrderUpdates = false;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _ordersSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _ordersPendingSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _ordersPaidShiftSub;
   bool _ordersNativeEnabled = false;
   bool _ordersNativePrimed = false;
   final Map<String, Order> _ordersShiftById = {};
   final Map<String, Order> _ordersPendingById = {};
+  final Map<String, Order> _ordersPaidShiftById = {};
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _tablesSub;
   bool _tablesNativeEnabled = false;
   bool _pullingServerTables = false;
@@ -3222,26 +3224,43 @@ class RestaurantRepository extends ChangeNotifier {
           // Si falla esta consulta secundaria, seguimos con byShift.
         }
 
+        // 3) Cobrados en el turno actual pero creados antes (ej. pedidos web).
+        List<Map<String, dynamic>> paidInShift = const [];
+        try {
+          paidInShift = await _runOrdersQuery({
+            'fieldFilter': {
+              'field': {'fieldPath': 'paidAt'},
+              'op': 'GREATER_THAN_OR_EQUAL',
+              'value': {'stringValue': sinceIso},
+            }
+          });
+        } catch (_) {
+          // Si falla (índice/campo faltante), seguimos con las otras dos.
+        }
+
         final merged = <String, Map<String, dynamic>>{};
-        for (final raw in [...byShift, ...pendingPay]) {
+        for (final raw in [...byShift, ...pendingPay, ...paidInShift]) {
           final id = (raw['id'] as String?)?.trim() ?? '';
           if (id.isEmpty) continue;
           merged[id] = raw;
         }
 
-        // Filtro defensivo local: turno actual o pago pendiente.
+        // Filtro defensivo local: turno actual, pago pendiente o cobrado en turno.
         final filtered = <dynamic>[];
         for (final raw in merged.values) {
           final paymentStatus = (raw['paymentStatus'] as String?) ?? '';
           final createdAt = DateTime.tryParse((raw['createdAt'] as String?) ?? '');
+          final paidAt = DateTime.tryParse((raw['paidAt'] as String?) ?? '');
           final isPendingPayment = paymentStatus == 'pending';
           final isInCurrentShift = createdAt != null &&
               (createdAt.isAtSameMomentAs(since) || createdAt.isAfter(since));
-          if (isInCurrentShift || isPendingPayment) {
+          final isPaidInCurrentShift = paidAt != null &&
+              (paidAt.isAtSameMomentAs(since) || paidAt.isAfter(since));
+          if (isInCurrentShift || isPendingPayment || isPaidInCurrentShift) {
             filtered.add(raw);
           }
         }
-        _lastOrdersFetchSource = 'filtrado(turno+pago-pendiente)';
+        _lastOrdersFetchSource = 'filtrado(turno+pago-pendiente+cobrado-turno)';
         _lastOrdersFetchCount = filtered.length;
         return filtered;
       } catch (e) {
@@ -3276,11 +3295,14 @@ class RestaurantRepository extends ChangeNotifier {
       final status = (raw['status'] as String?) ?? '';
       final paymentStatus = (raw['paymentStatus'] as String?) ?? '';
       final createdAt = DateTime.tryParse((raw['createdAt'] as String?) ?? '');
+      final paidAt = DateTime.tryParse((raw['paidAt'] as String?) ?? '');
       final isActiveStatus = activeStatuses.contains(status);
       final isPendingPayment = paymentStatus == 'pending';
       final isInCurrentShift = createdAt != null &&
           (createdAt.isAtSameMomentAs(since) || createdAt.isAfter(since));
-      if (isInCurrentShift || isActiveStatus || isPendingPayment) {
+      final isPaidInCurrentShift = paidAt != null &&
+          (paidAt.isAtSameMomentAs(since) || paidAt.isAfter(since));
+      if (isInCurrentShift || isActiveStatus || isPendingPayment || isPaidInCurrentShift) {
         filtered.add(raw);
       }
     }
@@ -5371,11 +5393,10 @@ class RestaurantRepository extends ChangeNotifier {
   bool _isOrderInCurrentCashWindow(Order order) {
     if (!order.synced || _pendingOrderUpdates.contains(order.id)) return true;
     if (order.paymentStatus == PaymentStatus.pending) return true;
-    if (order.status != OrderStatus.delivered &&
-        order.status != OrderStatus.cancelled) {
+    if (order.status.isActive) {
       return true;
     }
-    final paidAt = order.paidAt ?? order.createdAt;
+    final paidAt = order.paidAtOrFallback;
     // Oculta pedidos que ya quedaron dentro de un turno cerrado (cierre de caja).
     for (final shift in _closedShifts) {
       final start = shift.openedAt;
@@ -5419,7 +5440,10 @@ class RestaurantRepository extends ChangeNotifier {
           .collection('orders');
 
   Future<void> _startOrdersNativeListener() async {
-    if (_ordersSub != null || _ordersPendingSub != null || _ordersNativeEnabled) {
+    if (_ordersSub != null ||
+        _ordersPendingSub != null ||
+        _ordersPaidShiftSub != null ||
+        _ordersNativeEnabled) {
       return;
     }
     try {
@@ -5445,11 +5469,13 @@ class RestaurantRepository extends ChangeNotifier {
     _ordersNativeEnabled = true;
     _ordersShiftById.clear();
     _ordersPendingById.clear();
+    _ordersPaidShiftById.clear();
 
     void emit() {
       final merged = <String, Order>{}
         ..addAll(_ordersShiftById)
-        ..addAll(_ordersPendingById);
+        ..addAll(_ordersPendingById)
+        ..addAll(_ordersPaidShiftById);
       final next = merged.values.toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       _orders = next;
@@ -5480,10 +5506,13 @@ class RestaurantRepository extends ChangeNotifier {
     Future<void> fallback() async {
       await _ordersSub?.cancel();
       await _ordersPendingSub?.cancel();
+      await _ordersPaidShiftSub?.cancel();
       _ordersSub = null;
       _ordersPendingSub = null;
+      _ordersPaidShiftSub = null;
       _ordersShiftById.clear();
       _ordersPendingById.clear();
+      _ordersPaidShiftById.clear();
       _ordersNativeEnabled = false;
       _ordersNativePrimed = false;
       unawaited(pullServerOrders());
@@ -5508,15 +5537,28 @@ class RestaurantRepository extends ChangeNotifier {
           (snapshot) => applySnapshot(snapshot, _ordersPendingById),
           onError: (_) async => fallback(),
         );
+
+    // Pedidos cobrados en el turno actual pero creados antes (ej. web).
+    _ordersPaidShiftSub = _ordersCol
+        .where('paidAt', isGreaterThanOrEqualTo: since)
+        .orderBy('paidAt', descending: true)
+        .snapshots()
+        .listen(
+          (snapshot) => applySnapshot(snapshot, _ordersPaidShiftById),
+          onError: (_) async => fallback(),
+        );
   }
 
   Future<void> _stopOrdersNativeListener() async {
     await _ordersSub?.cancel();
     await _ordersPendingSub?.cancel();
+    await _ordersPaidShiftSub?.cancel();
     _ordersSub = null;
     _ordersPendingSub = null;
+    _ordersPaidShiftSub = null;
     _ordersShiftById.clear();
     _ordersPendingById.clear();
+    _ordersPaidShiftById.clear();
     _ordersNativeEnabled = false;
     _ordersNativePrimed = false;
   }
@@ -8063,6 +8105,7 @@ class RestaurantRepository extends ChangeNotifier {
     _slowPollTimer?.cancel();
     unawaited(_ordersSub?.cancel());
     unawaited(_ordersPendingSub?.cancel());
+    unawaited(_ordersPaidShiftSub?.cancel());
     unawaited(_tablesSub?.cancel());
     unawaited(_stopRealtimeListeners());
     _connectivity.online.removeListener(_onConnectivityChanged);
