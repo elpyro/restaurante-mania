@@ -8,23 +8,42 @@ import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
 import 'sales_detail_screen.dart';
 
-class CashShiftDetailScreen extends StatelessWidget {
+class CashShiftDetailScreen extends StatefulWidget {
   const CashShiftDetailScreen({super.key, required this.shift});
 
   final CashShift shift;
 
   @override
+  State<CashShiftDetailScreen> createState() => _CashShiftDetailScreenState();
+}
+
+class _CashShiftDetailScreenState extends State<CashShiftDetailScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<RestaurantRepository>().ensureOrdersForShiftLoaded(widget.shift);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final repository = context.watch<RestaurantRepository>();
-    final orders = repository.paidOrdersForShift(shift);
+    final orders = repository.paidOrdersForShift(widget.shift);
     final totals = repository.salesByPaymentMethodFor(orders);
     final sorted = [...orders]
       ..sort((a, b) => b.paidAtOrFallback.compareTo(a.paidAtOrFallback));
+    final shift = widget.shift;
 
     return Scaffold(
       appBar: AppBar(title: Text(shift.label)),
       body: RefreshIndicator(
-        onRefresh: context.read<RestaurantRepository>().refreshOperational,
+        onRefresh: () async {
+          final repo = context.read<RestaurantRepository>();
+          await repo.refreshOperational();
+          await repo.ensureOrdersForShiftLoaded(widget.shift, force: true);
+        },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
@@ -188,7 +207,12 @@ class CashShiftDetailScreen extends StatelessWidget {
             ),
           ),
           SectionHeader(title: 'Ventas del turno'),
-          if (sorted.isEmpty)
+          if (repository.isLoadingHistoryOrders && sorted.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (sorted.isEmpty)
             const EmptyState(
               icon: Icons.receipt_long_outlined,
               title: 'Sin cobros en este turno',

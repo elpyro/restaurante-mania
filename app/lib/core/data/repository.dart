@@ -3186,6 +3186,11 @@ class RestaurantRepository extends ChangeNotifier {
   String get lastOrdersFetchSource => _lastOrdersFetchSource;
   int get lastOrdersFetchCount => _lastOrdersFetchCount;
 
+  final Set<String> _loadedHistoryShiftIds = {};
+  final Set<String> _loadedHistoryRanges = {};
+  bool _loadingHistoryOrders = false;
+  bool get isLoadingHistoryOrders => _loadingHistoryOrders;
+
   Future<List<dynamic>?> _fetchOrdersForSync() async {
     // Intento 1: runQuery filtrado por status en el servidor (reduce lecturas reales en Firestore)
     if (useDirectFirestore) {
@@ -3282,8 +3287,6 @@ class RestaurantRepository extends ChangeNotifier {
     _lastOrdersFetchSource = 'api-filtrado(turno+activos)';
     _lastOrdersFetchCount = filtered.length;
     return filtered;
-    _lastOrdersFetchCount = filtered.length;
-    return filtered;
   }
 
   Future<List<Map<String, dynamic>>> _runOrdersQuery(Map<String, dynamic> where) async {
@@ -3329,6 +3332,79 @@ class RestaurantRepository extends ChangeNotifier {
     }
     return out;
   }
+
+  Future<List<dynamic>?> _fetchOrdersForRange({
+    required DateTime since,
+    DateTime? until,
+  }) async {
+    if (useDirectFirestore) {
+      try {
+        final sinceIso = since.toIso8601String();
+        final Map<String, dynamic> where;
+        if (until != null) {
+          where = {
+            'compositeFilter': {
+              'op': 'AND',
+              'filters': [
+                {
+                  'fieldFilter': {
+                    'field': {'fieldPath': 'createdAt'},
+                    'op': 'GREATER_THAN_OR_EQUAL',
+                    'value': {'stringValue': sinceIso},
+                  }
+                },
+                {
+                  'fieldFilter': {
+                    'field': {'fieldPath': 'createdAt'},
+                    'op': 'LESS_THAN_OR_EQUAL',
+                    'value': {'stringValue': until.toIso8601String()},
+                  }
+                },
+              ],
+            }
+          };
+        } else {
+          where = {
+            'fieldFilter': {
+              'field': {'fieldPath': 'createdAt'},
+              'op': 'GREATER_THAN_OR_EQUAL',
+              'value': {'stringValue': sinceIso},
+            }
+          };
+        }
+        final fetched = await _runOrdersQuery(where);
+        _lastOrdersFetchSource = 'rango(${sinceIso.substring(0, 10)})';
+        _lastOrdersFetchCount = fetched.length;
+        return fetched;
+      } catch (e) {
+        debugPrint('[orders] runQuery rango falló: $e');
+      }
+    }
+    final sinceIso = since.toIso8601String();
+    final query = <String, String>{'since': sinceIso, 'limit': '500'};
+    if (until != null) query['until'] = until.toIso8601String();
+    final response = await _request('GET', '/api/orders', query: query);
+    if (!response.ok) return null;
+    final decoded = jsonDecode(response.body);
+    final rawList = decoded is List
+        ? decoded
+        : decoded is Map<String, dynamic>
+            ? decoded['orders']
+            : null;
+    if (rawList is! List) return null;
+    final out = <dynamic>[];
+    for (final raw in rawList) {
+      if (raw is! Map<String, dynamic>) continue;
+      final createdAt = DateTime.tryParse((raw['createdAt'] as String?) ?? '');
+      if (createdAt == null) continue;
+      if (createdAt.isBefore(since)) continue;
+      if (until != null && createdAt.isAfter(until)) continue;
+      out.add(raw);
+    }
+    _lastOrdersFetchSource = 'api-rango';
+    _lastOrdersFetchCount = out.length;
+    return out;
+  }
   Future<Map<String, dynamic>?> _fetchOrderByIdForReconcile(String id) async {
     try {
       final response = await _request(
@@ -3352,6 +3428,131 @@ class RestaurantRepository extends ChangeNotifier {
       return null;
     } catch (_) {
       return null;
+    }
+  }
+
+  Future<int> ensureOrdersForShiftLoaded(
+    CashShift shift, {
+    bool force = false,
+  }) async {
+    final end = shift.closedAt ?? DateTime.now();
+    return pullOrdersForRange(
+      since: shift.openedAt.subtract(const Duration(hours: 6)),
+      until: end.add(const Duration(minutes: 30)),
+      cacheKey: 'shift:${shift.id}:${shift.closedAt?.toIso8601String() ?? 'open'}',
+      force: force,
+    );
+  }
+
+  Future<int> ensureOrdersForRangeLoaded(
+    DateTime start,
+    DateTime end, {
+    bool force = false,
+  }) async {
+    final key =
+        'range:${start.toIso8601String()}-${end.toIso8601String()}';
+    return pullOrdersForRange(since: start, until: end, cacheKey: key, force: force);
+  }
+
+  Future<int> pullOrdersForRange({
+    required DateTime since,
+    DateTime? until,
+    String? cacheKey,
+    bool force = false,
+  }) async {
+    if (!useDirectFirestore && _serverUrl.isEmpty) return 0;
+    if (!force &&
+        cacheKey != null &&
+        (_loadedHistoryShiftIds.contains(cacheKey) ||
+            _loadedHistoryRanges.contains(cacheKey))) {
+      return 0;
+    }
+    if (_loadingHistoryOrders) {
+      // Evita solapamiento ruidoso, pero no bloquea un turno distinto:
+      // si el caller trae cacheKey nueva, dejamos que la carga normal continúe
+      // cuando termine (el siguiente intento lo hará) mediante retorno rápido.
+      if (cacheKey == null) return 0;
+    }
+    // Marca en curso para evitar dobles disparos del mismo key.
+    if (cacheKey != null) {
+      if (_loadedHistoryRanges.contains('loading:$cacheKey')) return 0;
+      _loadedHistoryRanges.add('loading:$cacheKey');
+    }
+    _loadingHistoryOrders = true;
+    notifyListeners();
+    try {
+      final rawList = await _fetchOrdersForRange(since: since, until: until);
+      if (rawList == null) return 0;
+      final existingIds = _orders.map((o) => o.id).toSet();
+      final imported = <Order>[];
+      var updatedExisting = false;
+      for (final raw in rawList) {
+        if (raw is! Map<String, dynamic>) continue;
+        final rawMap = Map<String, dynamic>.from(raw);
+        final id = (rawMap['id'] as String?)?.trim() ?? '';
+        if (id.isEmpty) continue;
+        final rawSource = (rawMap['source'] as String?)?.trim() ?? '';
+        final hasSource = rawSource.isNotEmpty;
+        rawMap['source'] = hasSource ? rawSource : 'web';
+        rawMap['synced'] = true;
+        final hasRemoteAudit = rawMap['auditLog'] is List;
+        if (!hasRemoteAudit) {
+          rawMap['auditLog'] = [
+            _importedOrderAudit(rawMap['createdAt'] as String?),
+          ];
+        }
+        final remote = Order.fromJson(rawMap);
+        if (!existingIds.contains(id)) {
+          existingIds.add(id);
+          imported.add(remote);
+          continue;
+        }
+        final index = _orders.indexWhere((o) => o.id == id);
+        if (index < 0) continue;
+        final local = _orders[index];
+        if (!local.synced || _pendingOrderUpdates.contains(id)) continue;
+        final mergedJson = <String, dynamic>{...local.toJson(), ...rawMap};
+        if (!hasSource) mergedJson['source'] = local.source;
+        mergedJson['auditLog'] = mergeOrderAudits(
+          local.auditLog,
+          remote.auditLog,
+        ).map((entry) => entry.toJson()).toList();
+        final merged = Order.fromJson(mergedJson);
+        final changed =
+            jsonEncode(merged.toJson()) != jsonEncode(local.toJson());
+        if (!changed) continue;
+        final remoteIsStale =
+            merged.updatedAt.isBefore(local.updatedAt) &&
+            local.auditLog.any(
+              (entry) => !remote.auditLog.any((r) => _sameAuditEntry(entry, r)),
+            );
+        final effective = remoteIsStale ? local : merged;
+        final audit = mergeOrderAudits(local.auditLog, effective.auditLog);
+        _orders[index] = effective.copyWith(auditLog: audit);
+        updatedExisting = true;
+      }
+      if (imported.isNotEmpty || updatedExisting) {
+        if (imported.isNotEmpty) {
+          _orders = [...imported, ..._orders]
+            ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        } else {
+          _orders.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        }
+        await _rebuildCustomersFromOrders(persist: false);
+        await _persistOrders();
+        await _persistCustomers();
+      }
+      if (cacheKey != null) {
+        _loadedHistoryShiftIds.add(cacheKey);
+        _loadedHistoryRanges.add(cacheKey);
+      }
+      return imported.length;
+    } finally {
+      if (cacheKey != null) {
+        _loadedHistoryRanges.remove('loading:$cacheKey');
+      }
+      _loadingHistoryOrders = false;
+      notifyListeners();
     }
   }
 
@@ -6252,8 +6453,48 @@ class RestaurantRepository extends ChangeNotifier {
     return result;
   }
 
-  Future<void> cancelOrder(String orderId) =>
-      updateOrderStatus(orderId, OrderStatus.cancelled);
+  Future<void> cancelOrder(String orderId) => deleteOrder(orderId);
+
+  /// Elimina un pedido permanentemente. Si ten��a inventario descontado, lo
+  /// repone y libera la mesa antes de borrar.
+  Future<void> deleteOrder(String orderId) async {
+    final index = _orders.indexWhere((order) => order.id == orderId);
+    if (index < 0) return;
+    final order = _orders[index];
+
+    if (order.inventoryDeducted) {
+      await _restoreInventory(order);
+    }
+    if (order.tableNumber != null) {
+      await _freeTableByNumber(order.tableNumber!);
+    }
+
+    _orders.removeAt(index);
+    _pendingOrderUpdates.remove(orderId);
+    await _persistOrders();
+    notifyListeners();
+
+    if (!_webSyncEnabled) return;
+    if (useDirectFirestore) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('tenants')
+            .doc(tenantId)
+            .collection('orders')
+            .doc(orderId)
+            .delete();
+      } catch (_) {
+        // Si falla la eliminaci��n remota, el pedido ya no queda en la app.
+      }
+      return;
+    }
+    if (_serverUrl.isEmpty) return;
+    try {
+      await _request('DELETE', '/api/orders/${Uri.encodeComponent(orderId)}');
+    } catch (_) {
+      // Best-effort: el pedido ya fue eliminado localmente.
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // Mesas

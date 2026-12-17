@@ -85,6 +85,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return 'Ventas de los últimos $_rangeDays días';
   }
 
+  void _ensureRangeLoaded({bool force = false}) {
+    if (!_historical) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context
+          .read<RestaurantRepository>()
+          .ensureOrdersForRangeLoaded(_rangeStart(), _rangeEnd(), force: force);
+    });
+  }
+
   void _selectDays(int days) {
     setState(() {
       _historical = true;
@@ -92,6 +102,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       _customStart = null;
       _customEnd = null;
     });
+    _ensureRangeLoaded();
   }
 
   Future<void> _pickCustomRange() async {
@@ -121,6 +132,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         59,
       );
     });
+    _ensureRangeLoaded();
   }
 
   Future<void> _closeShift(RestaurantRepository repository) async {
@@ -296,6 +308,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
       body: RefreshIndicator(
         onRefresh: () async {
           await repository.refreshOperational();
+          if (_showHistorical(repository)) {
+            await repository.ensureOrdersForRangeLoaded(
+              _rangeStart(),
+              _rangeEnd(),
+              force: true,
+            );
+          }
         },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -339,7 +358,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     label: const Text('Histórico'),
                     selected: historical,
                     showCheckmark: false,
-                    onSelected: (_) => setState(() => _historical = true),
+                    onSelected: (_) {
+                      setState(() => _historical = true);
+                      _ensureRangeLoaded();
+                    },
                   ),
                 ),
               ],

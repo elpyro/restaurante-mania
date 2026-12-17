@@ -1,5 +1,5 @@
-
 import 'dart:typed_data';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:excel/excel.dart' hide Border;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -10,15 +10,12 @@ import '../../core/data/repository.dart';
 import '../../core/utils/phone_utils.dart';
 import '../../core/models/customer.dart';
 import '../../core/models/order.dart';
-import '../../core/models/web_visit.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
 import '../orders/new_order_screen.dart';
 
 enum _CrmSort { recent, name, spent, orders }
-
-enum _CrmPanel { customers, visits }
 
 class CrmScreen extends StatefulWidget {
   const CrmScreen({super.key});
@@ -31,10 +28,28 @@ class _CrmScreenState extends State<CrmScreen> {
   final _search = TextEditingController();
   String _query = '';
   _CrmSort _sort = _CrmSort.recent;
-  _CrmPanel _panel = _CrmPanel.customers;
-  bool _showVisitHistory = false;
-  bool _refreshingVisits = false;
+  bool _showVisits = false;
   bool _exporting = false;
+
+  static const int _pageSize = 15;
+  bool _loadingCustomers = true;
+  bool _loadingCounts = true;
+  String? _customersError;
+  List<CustomerRecord> _allCustomers = const [];
+  int _page = 0;
+  int _totalCustomers = 0;
+
+  int _todayTotalVisits = 0;
+  int _todayRegisteredVisits = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadCustomers();
+      _loadVisitCounts();
+    });
+  }
 
   @override
   void dispose() {
@@ -42,6 +57,156 @@ class _CrmScreenState extends State<CrmScreen> {
     super.dispose();
   }
 
+  String get _tenantId => context.read<RestaurantRepository>().tenantId;
+
+  CollectionReference<Map<String, dynamic>> get _customersRef =>
+      FirebaseFirestore.instance
+          .collection('tenants')
+          .doc(_tenantId)
+          .collection('customers');
+
+  CollectionReference<Map<String, dynamic>> get _visitsRef =>
+      FirebaseFirestore.instance
+          .collection('tenants')
+          .doc(_tenantId)
+          .collection('webVisits');
+
+  String _bogotaDayKey(DateTime now) {
+    final bogota = now.toUtc().subtract(const Duration(hours: 5));
+    final y = bogota.year.toString().padLeft(4, '0');
+    final m = bogota.month.toString().padLeft(2, '0');
+    final d = bogota.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  Future<void> _loadCustomers() async {
+    setState(() {
+      _loadingCustomers = true;
+      _customersError = null;
+    });
+    try {
+      // SDK nativo Firestore (cache offline nativa). Se carga la colección y se
+      // pagina en UI (15 por página). Para restaurantes el volumen es pequeño y
+      // el SDK evita relecturas con cache.
+      final snap = await _customersRef
+          .orderBy('lastOrderAt', descending: true)
+          .get(const GetOptions(source: Source.serverAndCache));
+      final customers = snap.docs
+          .map((d) {
+            final data = Map<String, dynamic>.from(d.data());
+            data['id'] = (data['id'] as String?)?.trim().isNotEmpty == true
+                ? data['id']
+                : d.id;
+            return CustomerRecord.fromJson(data);
+          })
+          .where((c) => c.hasPhone)
+          .toList();
+      int total = customers.length;
+      try {
+        final agg = await _customersRef
+            .where('normalizedPhone', isGreaterThan: '')
+            .count()
+            .get();
+        total = agg.count ?? total;
+      } catch (_) {
+        // Si count() no está disponible, usamos el total cargado.
+      }
+      if (!mounted) return;
+      // Fallback: si el SDK no devuelve clientes (cache vacía/permisos), usa
+      // los clientes ya cargados en memoria por el repo.
+      final resolved = customers.isNotEmpty
+          ? customers
+          : context.read<RestaurantRepository>().crmCustomers;
+      setState(() {
+        _allCustomers = resolved;
+        _totalCustomers = customers.isNotEmpty ? total : resolved.length;
+        _loadingCustomers = false;
+        _page = 0;
+      });
+    } catch (e) {
+      // Fallback a cache nativa si falla servidor.
+      try {
+        final snap = await _customersRef
+            .orderBy('lastOrderAt', descending: true)
+            .get(const GetOptions(source: Source.cache));
+        final customers = snap.docs
+            .map((d) {
+              final data = Map<String, dynamic>.from(d.data());
+              data['id'] = (data['id'] as String?)?.trim().isNotEmpty == true
+                  ? data['id']
+                  : d.id;
+              return CustomerRecord.fromJson(data);
+            })
+            .where((c) => c.hasPhone)
+            .toList();
+        if (!mounted) return;
+        final resolved = customers.isNotEmpty
+            ? customers
+            : context.read<RestaurantRepository>().crmCustomers;
+        setState(() {
+          _allCustomers = resolved;
+          _totalCustomers = resolved.length;
+          _loadingCustomers = false;
+          _page = 0;
+        });
+      } catch (_) {
+        if (!mounted) return;
+        final fallback = context.read<RestaurantRepository>().crmCustomers;
+        setState(() {
+          _allCustomers = fallback;
+          _totalCustomers = fallback.length;
+          _loadingCustomers = false;
+          _customersError = fallback.isEmpty
+              ? 'No se pudieron cargar los clientes.'
+              : null;
+        });
+      }
+    }
+  }
+
+  Future<void> _loadVisitCounts() async {
+    setState(() => _loadingCounts = true);
+    try {
+      final dayKey = _bogotaDayKey(DateTime.now());
+      int? total;
+      int? registered;
+      try {
+        final totalAgg =
+            await _visitsRef.where('dayKey', isEqualTo: dayKey).count().get();
+        total = totalAgg.count;
+      } catch (_) {
+        // fallback abajo
+      }
+      try {
+        final regAgg = await _visitsRef
+            .where('dayKey', isEqualTo: dayKey)
+            .where('registered', isEqualTo: true)
+            .count()
+            .get();
+        registered = regAgg.count;
+      } catch (_) {
+        // fallback abajo
+      }
+
+      if (total == null || registered == null) {
+        // Fallback confiable: lee solo docs del día y calcula conteos.
+        final snap =
+            await _visitsRef.where('dayKey', isEqualTo: dayKey).get();
+        total ??= snap.size;
+        registered ??= snap.docs.where((d) => d.data()['registered'] == true).length;
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _todayTotalVisits = total ?? 0;
+        _todayRegisteredVisits = registered ?? 0;
+        _loadingCounts = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingCounts = false);
+    }
+  }
   List<CustomerRecord> _filtered(List<CustomerRecord> customers) {
     final q = _query.trim().toLowerCase();
     final list = customers.where((c) {
@@ -69,22 +234,41 @@ class _CrmScreenState extends State<CrmScreen> {
     return list;
   }
 
-  Future<void> _exportExcel(List<CustomerRecord> customers) async {
-    if (_exporting || customers.isEmpty) return;
+  List<CustomerRecord> get _pagedCustomers {
+    final filtered = _filtered(_allCustomers);
+    final start = (_page * _pageSize).clamp(0, filtered.length);
+    final end = (start + _pageSize).clamp(0, filtered.length);
+    return filtered.sublist(start, end);
+  }
+
+  int get _filteredCount => _filtered(_allCustomers).length;
+  int get _totalPages =>
+      _filteredCount == 0 ? 1 : ((_filteredCount - 1) ~/ _pageSize) + 1;
+
+  void _goToPage(int page) {
+    final maxPage = _totalPages - 1;
+    setState(() => _page = page.clamp(0, maxPage));
+  }
+
+  Future<void> _exportExcel() async {
+    if (_exporting) return;
     setState(() => _exporting = true);
     try {
+      // Exporta TODOS los clientes registrados (con teléfono), no solo la página.
+      final customers = [..._allCustomers.where((c) => c.hasPhone)]
+        ..sort((a, b) => b.lastOrderAt.compareTo(a.lastOrderAt));
       final excel = Excel.createExcel();
       final sheet = excel['Clientes'];
       excel.delete('Sheet1');
       sheet.appendRow([
         TextCellValue('Nombre'),
-        TextCellValue('Tel├®fono'),
-        TextCellValue('Direcci├│n'),
+        TextCellValue('Teléfono'),
+        TextCellValue('Dirección'),
         TextCellValue('Etiquetas'),
         TextCellValue('Pedidos'),
         TextCellValue('Total gastado'),
-        TextCellValue('├Ültimo pedido'),
-        TextCellValue('├Ültimo tipo'),
+        TextCellValue('Último pedido'),
+        TextCellValue('Último tipo'),
         TextCellValue('Notas'),
       ]);
       for (final c in customers) {
@@ -100,22 +284,23 @@ class _CrmScreenState extends State<CrmScreen> {
           TextCellValue(c.notes),
         ]);
       }
-            final bytes = excel.save();
+      final bytes = excel.save();
       if (bytes == null) throw Exception('No se pudo generar el archivo');
       final data = Uint8List.fromList(bytes);
       await Share.shareXFiles([
         XFile.fromData(
           data,
-          name: 'clientes_restaurante_mania_${DateTime.now().millisecondsSinceEpoch}.xlsx',
+          name:
+              'clientes_restaurante_mania_${DateTime.now().millisecondsSinceEpoch}.xlsx',
           mimeType:
               'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ),
-      ], text: 'Clientes Restaurante Mania');
+      ], text: 'Clientes Restaurante Manía');
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('No se pudo exportar: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo exportar: $e')),
+        );
       }
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -131,53 +316,50 @@ class _CrmScreenState extends State<CrmScreen> {
       body: RefreshIndicator(
         onRefresh: () async {
           await Future.wait<void>([
-            repo.pullServerCustomers(),
-            repo.pullServerVisits(),
+            _loadCustomers(),
+            _loadVisitCounts(),
           ]);
         },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
           children: [
-          const Padding(
-            padding: EdgeInsets.only(bottom: 10),
-            child: HelpHint(
-              'Esta pantalla re├║ne clientes y visitas de la web. ├Üsala para '
-              'contactar recurrentes, revisar etiquetas y medir el tr├ífico del '
-              'cat├ílogo. Tip: exporta la lista a Excel desde el bot├│n superior.',
+            const Padding(
+              padding: EdgeInsets.only(bottom: 10),
+              child: HelpHint(
+                'Esta pantalla reúne clientes y visitas de la web. Úsala para '
+                'contactar recurrentes, revisar etiquetas y medir el tráfico del '
+                'catálogo. Tip: exporta la lista completa a Excel desde el botón superior.',
+              ),
             ),
-          ),
-          Row(
-            children: [
-              Expanded(
-                child: _PanelChip(
-                  label: 'Clientes',
-                  icon: Icons.people_outline_rounded,
-                  selected: _panel == _CrmPanel.customers,
-                  onTap: () => setState(() {
-                    _panel = _CrmPanel.customers;
-                    _showVisitHistory = false;
-                  }),
+            Row(
+              children: [
+                Expanded(
+                  child: _PanelChip(
+                    label: 'Clientes',
+                    icon: Icons.people_outline_rounded,
+                    selected: !_showVisits,
+                    onTap: () => setState(() => _showVisits = false),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _PanelChip(
-                  label: 'Visitas',
-                  icon: Icons.visibility_outlined,
-                  badge: '${repo.todayWebVisitCount}',
-                  selected: _panel == _CrmPanel.visits,
-                  onTap: () => setState(() => _panel = _CrmPanel.visits),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _PanelChip(
+                    label: 'Visitas',
+                    icon: Icons.visibility_outlined,
+                    badge: _loadingCounts ? '…' : '$_todayTotalVisits',
+                    selected: _showVisits,
+                    onTap: () => setState(() => _showVisits = true),
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (_panel == _CrmPanel.customers)
-            ..._buildCustomersPanel(context, repo)
-          else
-            ..._buildVisitsPanel(repo),
-        ],
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (!_showVisits)
+              ..._buildCustomersPanel(context, repo)
+            else
+              ..._buildVisitsPanel(),
+          ],
         ),
       ),
     );
@@ -187,14 +369,20 @@ class _CrmScreenState extends State<CrmScreen> {
     BuildContext context,
     RestaurantRepository repo,
   ) {
-    final customers = _filtered(repo.crmCustomers);
-    final total = repo.crmCustomers.where((c) => c.hasPhone).length;
-    final repeat = repo.crmCustomers
+    final total = _allCustomers.where((c) => c.hasPhone).length;
+    final repeat = _allCustomers
         .where((c) => c.hasPhone && c.orderCount > 1)
         .length;
-    final withTags = repo.crmCustomers
+    final withTags = _allCustomers
         .where((c) => c.hasPhone && c.tags.isNotEmpty)
         .length;
+    final filteredCount = _filteredCount;
+    final pageItems = _pagedCustomers;
+    final totalPages = _totalPages;
+    final from = filteredCount == 0 ? 0 : (_page * _pageSize) + 1;
+    final to = filteredCount == 0
+        ? 0
+        : ((_page * _pageSize) + pageItems.length);
 
     return [
       GridView.count(
@@ -203,7 +391,7 @@ class _CrmScreenState extends State<CrmScreen> {
         physics: const NeverScrollableScrollPhysics(),
         mainAxisSpacing: 10,
         crossAxisSpacing: 10,
-        childAspectRatio: 1.25,
+        childAspectRatio: 0.78,
         children: [
           StatCard(
             label: 'Clientes',
@@ -231,16 +419,22 @@ class _CrmScreenState extends State<CrmScreen> {
           Expanded(
             child: TextField(
               controller: _search,
-              onChanged: (v) => setState(() => _query = v.trim()),
+              onChanged: (v) => setState(() {
+                _query = v.trim();
+                _page = 0;
+              }),
               decoration: InputDecoration(
-                hintText: 'Buscar nombre, tel├®fono, etiqueta...',
+                hintText: 'Buscar nombre, teléfono, etiqueta...',
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: _query.isEmpty
                     ? null
                     : IconButton(
                         onPressed: () {
                           _search.clear();
-                          setState(() => _query = '');
+                          setState(() {
+                            _query = '';
+                            _page = 0;
+                          });
                         },
                         icon: const Icon(Icons.close_rounded),
                       ),
@@ -261,15 +455,18 @@ class _CrmScreenState extends State<CrmScreen> {
           PopupMenuButton<_CrmSort>(
             tooltip: 'Ordenar',
             initialValue: _sort,
-            onSelected: (v) => setState(() => _sort = v),
+            onSelected: (v) => setState(() {
+              _sort = v;
+              _page = 0;
+            }),
             itemBuilder: (_) => const [
               PopupMenuItem(
                 value: _CrmSort.recent,
-                child: Text('M├ís recientes'),
+                child: Text('Más recientes'),
               ),
               PopupMenuItem(value: _CrmSort.name, child: Text('Nombre')),
               PopupMenuItem(value: _CrmSort.spent, child: Text('Mayor gasto')),
-              PopupMenuItem(value: _CrmSort.orders, child: Text('M├ís pedidos')),
+              PopupMenuItem(value: _CrmSort.orders, child: Text('Más pedidos')),
             ],
             child: Container(
               height: 52,
@@ -284,7 +481,7 @@ class _CrmScreenState extends State<CrmScreen> {
           ),
           const SizedBox(width: 8),
           InkWell(
-            onTap: _exporting ? null : () => _exportExcel(customers),
+            onTap: _exporting ? null : _exportExcel,
             borderRadius: BorderRadius.circular(14),
             child: Container(
               height: 52,
@@ -304,16 +501,27 @@ class _CrmScreenState extends State<CrmScreen> {
           ),
         ],
       ),
-      const SectionHeader(title: 'Clientes con tel├®fono'),
-      if (customers.isEmpty)
+      const SectionHeader(title: 'Clientes registrados (con teléfono)'),
+      if (_loadingCustomers)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 32),
+          child: Center(child: CircularProgressIndicator()),
+        )
+      else if (_customersError != null)
+        EmptyState(
+          icon: Icons.error_outline_rounded,
+          title: 'No se pudo cargar',
+          message: _customersError!,
+        )
+      else if (pageItems.isEmpty)
         const EmptyState(
           icon: Icons.person_search_outlined,
           title: 'Sin clientes',
           message:
-              'Solo aparecen clientes con n├║mero telef├│nico registrado en pedidos.',
+              'Aparecen los clientes con número telefónico registrado, de todos los tiempos.',
         )
-      else
-        ...customers.map(
+      else ...[
+        ...pageItems.map(
           (c) => Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: _CustomerCard(
@@ -322,20 +530,82 @@ class _CrmScreenState extends State<CrmScreen> {
             ),
           ),
         ),
+        const SizedBox(height: 6),
+        _PaginationBar(
+          from: from,
+          to: to,
+          total: filteredCount,
+          page: _page + 1,
+          totalPages: totalPages,
+          onPrevious: _page > 0 ? () => _goToPage(_page - 1) : null,
+          onNext:
+              (_page + 1) < totalPages ? () => _goToPage(_page + 1) : null,
+        ),
+      ],
     ];
   }
 
-  List<Widget> _buildVisitsPanel(RestaurantRepository repo) {
-    if (_showVisitHistory) return _buildVisitHistory(repo);
-
-    final today = repo.todayWebVisits;
-    final registered = today.where((v) => v.registered).toList();
-    final anonymous = today.where((v) => !v.registered).toList();
-
+  List<Widget> _buildVisitsPanel() {
+    final anonymous = (_todayTotalVisits - _todayRegisteredVisits)
+        .clamp(0, _todayTotalVisits);
     return [
-      _VisitCounterCard(
-        count: today.length,
-        onTap: () => setState(() => _showVisitHistory = true),
+      Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: AppTheme.brand,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Icon(Icons.visibility_rounded, color: Colors.white),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Visitas de hoy',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white.withValues(alpha: 0.85),
+                    ),
+                  ),
+                  Text(
+                    _loadingCounts ? '…' : '$_todayTotalVisits',
+                    style: const TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                      height: 1.1,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              onPressed: _loadingCounts ? null : _loadVisitCounts,
+              icon: _loadingCounts
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.refresh_rounded, color: Colors.white),
+              tooltip: 'Actualizar conteo',
+            ),
+          ],
+        ),
       ),
       const SizedBox(height: 10),
       GridView.count(
@@ -344,153 +614,22 @@ class _CrmScreenState extends State<CrmScreen> {
         physics: const NeverScrollableScrollPhysics(),
         mainAxisSpacing: 10,
         crossAxisSpacing: 10,
-        childAspectRatio: 1.5,
+        childAspectRatio: 1.25,
         children: [
           StatCard(
             label: 'Registrados hoy',
-            value: '${registered.length}',
+            value: _loadingCounts ? '…' : '$_todayRegisteredVisits',
             icon: Icons.verified_user_outlined,
             accent: const Color(0xFF2563EB),
           ),
           StatCard(
-            label: 'An├│nimos hoy',
-            value: '${anonymous.length}',
+            label: 'Anónimos hoy',
+            value: _loadingCounts ? '…' : '$anonymous',
             icon: Icons.person_off_outlined,
             accent: AppTheme.brand,
           ),
         ],
       ),
-      const SizedBox(height: 14),
-      const SectionHeader(title: 'Clientes registrados'),
-      if (registered.isEmpty)
-        const EmptyState(
-          icon: Icons.verified_user_outlined,
-          title: 'Sin visitas registradas hoy',
-          message: 'Los clientes con perfil en la web aparecer├ín aqu├¡.',
-        )
-      else
-        ...registered.map(
-          (visit) => Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: _VisitTile(visit: visit),
-          ),
-        ),
-      const SizedBox(height: 8),
-      const SectionHeader(title: 'Clientes an├│nimos'),
-      if (anonymous.isEmpty)
-        const EmptyState(
-          icon: Icons.person_off_outlined,
-          title: 'Sin visitas an├│nimas hoy',
-          message: 'Las visitas sin perfil guardado aparecer├ín aqu├¡.',
-        )
-      else
-        ...anonymous.map(
-          (visit) => Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: _VisitTile(visit: visit),
-          ),
-        ),
-    ];
-  }
-
-  List<Widget> _buildVisitHistory(RestaurantRepository repo) {
-    final byDay = repo.webVisitsByDay;
-    final firstDay = byDay.keys.firstOrNull;
-    return [
-      Row(
-        children: [
-          IconButton(
-            onPressed: () => setState(() => _showVisitHistory = false),
-            icon: const Icon(Icons.arrow_back_rounded),
-            tooltip: 'Volver a visitas de hoy',
-          ),
-          const Expanded(
-            child: Text(
-              'Historial diario',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.ink,
-              ),
-            ),
-          ),
-          IconButton(
-            onPressed: _refreshingVisits
-                ? null
-                : () async {
-                    setState(() => _refreshingVisits = true);
-                    await repo.pullServerVisits();
-                    if (mounted) setState(() => _refreshingVisits = false);
-                  },
-            icon: _refreshingVisits
-                ? const SizedBox(
-                    height: 18,
-                    width: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.refresh_rounded),
-            tooltip: 'Actualizar visitas',
-          ),
-        ],
-      ),
-      const SizedBox(height: 8),
-      if (byDay.isEmpty)
-        const EmptyState(
-          icon: Icons.calendar_month_outlined,
-          title: 'Sin historial de visitas',
-          message:
-              'Las visitas realizadas en la web se agrupar├ín por d├¡a aqu├¡.',
-        )
-      else
-        ...byDay.entries.map((entry) {
-          final visits = entry.value;
-          final registered = visits.where((v) => v.registered).length;
-          return Card(
-            margin: const EdgeInsets.only(bottom: 10),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: ExpansionTile(
-              initiallyExpanded: entry.key == firstDay,
-              leading: const Icon(Icons.event_outlined, color: AppTheme.brand),
-              title: Text(
-                entry.key,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.ink,
-                ),
-              ),
-              subtitle: Text(
-                '${visits.length} visita${visits.length == 1 ? '' : 's'} ┬À $registered registrados ┬À ${visits.length - registered} an├│nimos',
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  color: Color(0xFF78716C),
-                ),
-              ),
-              children: [
-                ...visits
-                    .take(40)
-                    .map(
-                      (visit) => Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                        child: _VisitTile(visit: visit),
-                      ),
-                    ),
-                if (visits.length > 40)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Text(
-                      'Y ${visits.length - 40} visitas m├ís de este d├¡a',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: Color(0xFF78716C),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          );
-        }),
     ];
   }
 
@@ -503,7 +642,20 @@ class _CrmScreenState extends State<CrmScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => _CustomerDetailSheet(customerId: customer.id),
+      builder: (_) => _CustomerDetailSheet(
+        customer: customer,
+        tenantId: _tenantId,
+        onSaved: (updated) {
+          setState(() {
+            final idx = _allCustomers.indexWhere((c) => c.id == updated.id);
+            if (idx >= 0) {
+              final next = [..._allCustomers];
+              next[idx] = updated;
+              _allCustomers = next;
+            }
+          });
+        },
+      ),
     );
   }
 }
@@ -631,8 +783,14 @@ class _CustomerCard extends StatelessWidget {
 }
 
 class _CustomerDetailSheet extends StatefulWidget {
-  const _CustomerDetailSheet({required this.customerId});
-  final String customerId;
+  const _CustomerDetailSheet({
+    required this.customer,
+    required this.tenantId,
+    required this.onSaved,
+  });
+  final CustomerRecord customer;
+  final String tenantId;
+  final ValueChanged<CustomerRecord> onSaved;
 
   @override
   State<_CustomerDetailSheet> createState() => _CustomerDetailSheetState();
@@ -642,12 +800,32 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
   final _tagController = TextEditingController();
   final _notesController = TextEditingController();
   bool _notesDirty = false;
+  late CustomerRecord _customer;
+
+  @override
+  void initState() {
+    super.initState();
+    _customer = widget.customer;
+    _notesController.text = _customer.notes;
+  }
 
   @override
   void dispose() {
     _tagController.dispose();
     _notesController.dispose();
     super.dispose();
+  }
+
+  DocumentReference<Map<String, dynamic>> get _doc => FirebaseFirestore.instance
+      .collection('tenants')
+      .doc(widget.tenantId)
+      .collection('customers')
+      .doc(_customer.id);
+
+  Future<void> _saveCustomer(CustomerRecord updated) async {
+    setState(() => _customer = updated);
+    widget.onSaved(updated);
+    await _doc.set(updated.toJson(), SetOptions(merge: true));
   }
 
   Future<void> _openWhatsApp(
@@ -685,21 +863,14 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
   @override
   Widget build(BuildContext context) {
     final repo = context.watch<RestaurantRepository>();
-    final customer = repo.crmCustomers
-        .where((c) => c.id == widget.customerId)
-        .firstOrNull;
-    if (customer == null) {
-      return const Padding(
-        padding: EdgeInsets.all(24),
-        child: Text('Cliente no disponible'),
-      );
-    }
+    final customer = _customer;
     if (!_notesDirty) _notesController.text = customer.notes;
 
     final normalized = customer.normalizedPhone;
     final orders = repo.orders.where((o) {
       return o.customerPhone.replaceAll(RegExp(r'\D'), '') == normalized;
-    }).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    }).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
     final name = customer.name.trim().isNotEmpty ? customer.name : 'Cliente';
 
@@ -804,13 +975,13 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                     ),
                     _InfoChip(
                       icon: Icons.calendar_today_outlined,
-                      label: '├Ültimo: ${formatDateTime(customer.lastOrderAt)}',
+                      label: 'Último: ${formatDateTime(customer.lastOrderAt)}',
                     ),
                   ],
                 ),
                 _InfoRow(
                   icon: Icons.location_on_outlined,
-                  label: 'Direcci├│n',
+                  label: 'Dirección',
                   value: customer.address.isNotEmpty
                       ? customer.address
                       : 'No registrada',
@@ -835,7 +1006,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                     (a) => Padding(
                       padding: const EdgeInsets.only(bottom: 2),
                       child: Text(
-                        'ÔÇó $a',
+                        '• $a',
                         style: const TextStyle(
                           fontSize: 12,
                           color: Color(0xFF78716C),
@@ -855,7 +1026,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                         label: Text(t),
                         onDeleted: () {
                           final next = [...customer.tags]..remove(t);
-                          repo.updateCustomer(customer.copyWith(tags: next));
+                          _saveCustomer(customer.copyWith(tags: next));
                         },
                       ),
                     ),
@@ -884,12 +1055,12 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                             ),
                           ),
                         ),
-                        onSubmitted: (_) => _addTag(repo, customer),
+                        onSubmitted: (_) => _addTag(),
                       ),
                     ),
                     const SizedBox(width: 8),
                     IconButton.filled(
-                      onPressed: () => _addTag(repo, customer),
+                      onPressed: _addTag,
                       icon: const Icon(Icons.add_rounded),
                     ),
                   ],
@@ -919,8 +1090,8 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                   alignment: Alignment.centerRight,
                   child: FilledButton.tonal(
                     onPressed: () async {
-                      await repo.updateCustomer(
-                        customer.copyWith(notes: _notesController.text.trim()),
+                      await _saveCustomer(
+                        _customer.copyWith(notes: _notesController.text.trim()),
                       );
                       _notesDirty = false;
                       if (context.mounted) {
@@ -963,7 +1134,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                                   ),
                                 ),
                                 Text(
-                                  '${formatDateTime(o.createdAt)} ┬À ${o.status.label}',
+                                  '${formatDateTime(o.createdAt)} · ${o.status.label}',
                                   style: const TextStyle(
                                     fontSize: 11,
                                     color: Color(0xFF78716C),
@@ -991,15 +1162,75 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
     );
   }
 
-  void _addTag(RestaurantRepository repo, CustomerRecord customer) {
+  void _addTag() {
     final tag = _tagController.text.trim();
     if (tag.isEmpty) return;
-    if (customer.tags.any((t) => t.toLowerCase() == tag.toLowerCase())) {
+    if (_customer.tags.any((t) => t.toLowerCase() == tag.toLowerCase())) {
       _tagController.clear();
       return;
     }
-    repo.updateCustomer(customer.copyWith(tags: [...customer.tags, tag]));
+    _saveCustomer(_customer.copyWith(tags: [..._customer.tags, tag]));
     _tagController.clear();
+  }
+}
+
+class _PaginationBar extends StatelessWidget {
+  const _PaginationBar({
+    required this.from,
+    required this.to,
+    required this.total,
+    required this.page,
+    required this.totalPages,
+    required this.onPrevious,
+    required this.onNext,
+  });
+
+  final int from;
+  final int to;
+  final int total;
+  final int page;
+  final int totalPages;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFEDEAE6)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Mostrando $from-$to de $total',
+              style: const TextStyle(fontSize: 11.5, color: Color(0xFF57534E)),
+            ),
+          ),
+          IconButton(
+            onPressed: onPrevious,
+            icon: const Icon(Icons.chevron_left_rounded),
+            tooltip: 'Anterior',
+          ),
+          Text(
+            '$page / $totalPages',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.ink,
+            ),
+          ),
+          IconButton(
+            onPressed: onNext,
+            icon: const Icon(Icons.chevron_right_rounded),
+            tooltip: 'Siguiente',
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -1153,191 +1384,6 @@ class _PanelChip extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-class _VisitCounterCard extends StatelessWidget {
-  const _VisitCounterCard({required this.count, required this.onTap});
-
-  final int count;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: AppTheme.brand,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(
-                  Icons.visibility_rounded,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Visitas de hoy',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white.withValues(alpha: 0.85),
-                      ),
-                    ),
-                    Text(
-                      '$count',
-                      style: const TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                        height: 1.1,
-                      ),
-                    ),
-                    Text(
-                      'Toca para ver el historial diario',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: Colors.white.withValues(alpha: 0.8),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right_rounded, color: Colors.white),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _VisitTile extends StatelessWidget {
-  const _VisitTile({required this.visit});
-
-  final WebVisit visit;
-
-  @override
-  Widget build(BuildContext context) {
-    final canOpen = visit.safeReferenceUrl.isNotEmpty;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFEDEAE6)),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 19,
-            backgroundColor: visit.registered
-                ? const Color(0xFF2563EB).withValues(alpha: 0.12)
-                : AppTheme.brand.withValues(alpha: 0.12),
-            child: Icon(
-              visit.registered
-                  ? Icons.verified_user_outlined
-                  : Icons.person_outline_rounded,
-              size: 18,
-              color: visit.registered
-                  ? const Color(0xFF2563EB)
-                  : AppTheme.brandDark,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  visit.displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.ink,
-                  ),
-                ),
-                if (visit.registered && visit.customerPhone.isNotEmpty)
-                  Text(
-                    visit.customerPhone,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF78716C),
-                    ),
-                  ),
-                Text(
-                  formatDateTime(visit.occurredAt),
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Color(0xFF78716C),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                InkWell(
-                  onTap: canOpen
-                      ? () => _launchReference(visit.referenceUrl)
-                      : null,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.link_rounded,
-                        size: 13,
-                        color: canOpen
-                            ? AppTheme.brandDark
-                            : const Color(0xFFA8A29E),
-                      ),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          visit.referenceLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: canOpen
-                                ? AppTheme.brandDark
-                                : const Color(0xFFA8A29E),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-Future<void> _launchReference(String url) async {
-  final uri = Uri.tryParse(url);
-  if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) return;
-  if (await canLaunchUrl(uri)) {
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 }
 

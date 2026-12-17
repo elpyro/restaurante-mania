@@ -41,6 +41,7 @@ class _AppShellState extends State<AppShell> {
   DateTime? _lastBackAt;
   Timer? _subscriptionTimer;
   StreamSubscription<NotificationEvent>? _notificationEventsSub;
+  bool _initialRefreshDone = false;
 
   @override
   void didChangeDependencies() {
@@ -55,6 +56,13 @@ class _AppShellState extends State<AppShell> {
     target.addListener(_onNotificationTarget);
     _notificationEventsSub ??=
         NotificationService.instance.events.listen(_onNotificationEvent);
+    if (!_initialRefreshDone) {
+      _initialRefreshDone = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(repository.refreshOperational());
+      });
+    }
     final pending = target.value;
     if (pending != null) {
       target.value = null;
