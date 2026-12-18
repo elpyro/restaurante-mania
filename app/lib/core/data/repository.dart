@@ -2484,6 +2484,110 @@ class RestaurantRepository extends ChangeNotifier {
   /// `tenants/{tenantId}/users` solo puede listarlo un administrador del
   /// tenant (reglas de Firestore + rol en la web): para cualquier otro rol se
   /// omite silenciosamente, nunca se interpreta un 403 como sesión vencida.
+  /// Verifica que la sesión actual siga teniendo acceso al restaurante.
+  /// Aplica a todos los roles. Solo cierra sesión cuando el servidor confirma
+  /// que el usuario ya no tiene membresía/acceso; errores de red no bloquean.
+  Future<void> validateCurrentSessionAccess() async {
+    final current = _currentUser;
+    if (current == null) return;
+    if (!_webSyncEnabled || !isOnline) return;
+    if (!useDirectFirestore && _serverUrl.isEmpty) return;
+
+    try {
+      final uid = await _authService.currentUid();
+      // Confirmación positiva por callable (cualquier rol).
+      final callable = await _functionsClient.call('getMyTenantProfile', {
+        'tenantId': tenantId,
+      });
+      if (callable != null) {
+        final resolvedUid =
+            (callable['uid'] ?? callable['id'])?.toString().trim() ?? '';
+        final role = parseUserRole(callable['role']?.toString());
+        final status = callable['status']?.toString().trim().toLowerCase();
+        final isBlockedStatus =
+            status == 'deleted' || status == 'disabled' || status == 'inactive';
+        if (resolvedUid.isNotEmpty && role != null && !isBlockedStatus) {
+          await _applyValidatedSessionUser(
+            AppUser(
+              id: resolvedUid,
+              name: callable['name']?.toString() ?? current.name,
+              email:
+                  (callable['email']?.toString().trim().isNotEmpty == true
+                          ? callable['email']!.toString()
+                          : current.email)
+                      .toLowerCase(),
+              role: role,
+            ),
+          );
+          return;
+        }
+        // Respuesta explícita sin membresía válida.
+        if (resolvedUid.isEmpty || role == null || isBlockedStatus) {
+          await _forceLogoutAccessRevoked();
+          return;
+        }
+      }
+
+      // Fallback: leer el propio documento de usuario (no lista todos los usuarios).
+      if (uid == null || uid.isEmpty) return;
+      final response = await _request(
+        'GET',
+        '/api/users/${Uri.encodeComponent(uid)}',
+      );
+      if (response.statusCode == 404) {
+        await _forceLogoutAccessRevoked();
+        return;
+      }
+      if (!response.ok) return;
+      final data = response.json?['user'];
+      if (data is! Map<String, dynamic>) {
+        await _forceLogoutAccessRevoked();
+        return;
+      }
+      final role = parseUserRole(data['role']?.toString());
+      final status = data['status']?.toString().trim().toLowerCase();
+      final isBlockedStatus =
+          status == 'deleted' || status == 'disabled' || status == 'inactive';
+      if (role == null || isBlockedStatus) {
+        await _forceLogoutAccessRevoked();
+        return;
+      }
+      final profileEmail = data['email']?.toString().trim();
+      await _applyValidatedSessionUser(
+        AppUser(
+          id: uid,
+          name: data['name']?.toString() ?? current.name,
+          email: (profileEmail != null && profileEmail.isNotEmpty
+                  ? profileEmail
+                  : current.email)
+              .toLowerCase(),
+          role: role,
+        ),
+      );
+    } catch (_) {
+      // No bloquear por errores transitorios/offline.
+    }
+  }
+
+  Future<void> _applyValidatedSessionUser(AppUser fresh) async {
+    final current = _currentUser;
+    if (current == null) return;
+    final changed = fresh.id != current.id ||
+        fresh.name != current.name ||
+        fresh.email.toLowerCase() != current.email.toLowerCase() ||
+        fresh.role != current.role;
+    _currentUser = fresh;
+    if (changed) {
+      await _prefs.setString(_kSession, jsonEncode(fresh.toJson()));
+      notifyListeners();
+    }
+  }
+
+  Future<void> _forceLogoutAccessRevoked() async {
+    debugPrint('Sesión cerrada: usuario sin acceso al tenant.');
+    await logout();
+  }
+
   Future<int> pullServerUsers() async {
     if (!_webSyncEnabled || !isOnline) return 0;
     if (!useDirectFirestore && _serverUrl.isEmpty) return 0;
@@ -2693,6 +2797,8 @@ class RestaurantRepository extends ChangeNotifier {
 
   /// Refresh liviano para dashboard/reportes operativos (sin clientes/visitas/usuarios/pǸrdidas).
   Future<void> refreshOperational() async {
+    await validateCurrentSessionAccess();
+    if (_currentUser == null) return;
     await syncPendingOrders();
     await _flushPendingOrderUpdates();
     await _flushPendingTableUpdates();

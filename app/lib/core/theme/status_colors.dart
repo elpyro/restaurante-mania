@@ -28,7 +28,7 @@ Color tableStatusColor(TableStatus status) => switch (status) {
       TableStatus.libre => AppTheme.success,
       TableStatus.ocupada => const Color(0xFF2563EB),
       TableStatus.esperandoPedido => AppTheme.warning,
-      TableStatus.pidiendoCuenta => AppTheme.brand,
+      TableStatus.pidiendoCuenta => const Color(0xFF44403C),
     };
 
 IconData tableStatusIcon(TableStatus status) => switch (status) {

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/data/repository.dart';
 import '../../core/models/order.dart';
@@ -39,7 +41,7 @@ class TablesScreen extends StatelessWidget {
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: HelpHint(
-              'Esta pantalla muestra las mesas y su estado. Úsala para abrir '
+              'Esta pantalla muestra las mesas y su estado. Ãšsala para abrir '
               'una mesa, crear su pedido o liberarla al cobrar. Tip: el color '
               'indica libre, ocupada o lista para cobrar.',
             ),
@@ -95,13 +97,20 @@ class TablesScreen extends StatelessWidget {
                     itemCount: tables.length,
                     itemBuilder: (context, index) {
                       final table = tables[index];
+                      final activeOrders =
+                          repository.tableOrders(table.number, activeOnly: true);
+                      final billTotal = activeOrders.fold<double>(
+                        0,
+                        (sum, order) => sum + order.total,
+                      );
                       return _TableCard(
                         table: table,
-                        order: table.currentOrderId == null
-                            ? null
-                            : repository.orderById(table.currentOrderId!),
+                        orderCount: activeOrders.length,
+                        billTotal: billTotal,
                         onTap: () =>
                             _showTableSheet(context, repository, role, table),
+                        onShowQr: () =>
+                            _showTableQrDialog(context, repository, table.number),
                       );
                     },
                   );
@@ -210,7 +219,7 @@ class _TableSheet extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          '${order.code} · ${order.customerName}',
+                          '${order.code} Â· ${order.customerName}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -232,7 +241,7 @@ class _TableSheet extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${order.status.label} · ${order.itemCount} productos',
+                    '${order.status.label} Â· ${order.itemCount} productos',
                     style: const TextStyle(
                       fontSize: 11,
                       color: Color(0xFF78716C),
@@ -317,21 +326,138 @@ class _TableSheet extends StatelessWidget {
   }
 }
 
+void _showTableQrDialog(
+  BuildContext context,
+  RestaurantRepository repository,
+  int tableNumber,
+) {
+  final baseUrl = repository.publicWebUrl.trim();
+  if (baseUrl.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Configura WEB_PUBLIC_URL para generar el QR de la mesa.'),
+      ),
+    );
+    return;
+  }
+
+  final uri = Uri.parse(baseUrl);
+  final qp = Map<String, String>.from(uri.queryParameters);
+  qp['mesa'] = '$tableNumber';
+  final qrUrl = uri.replace(queryParameters: qp).toString();
+
+  showDialog<void>(
+    context: context,
+    builder: (dialogContext) {
+      return Dialog(
+        insetPadding: const EdgeInsets.all(16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Mesa $tableNumber',
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.ink,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFE7E5E4)),
+                  ),
+                  child: QrImageView(
+                    data: qrUrl,
+                    size: 280,
+                    backgroundColor: Colors.white,
+                    eyeStyle: const QrEyeStyle(
+                      eyeShape: QrEyeShape.square,
+                      color: AppTheme.ink,
+                    ),
+                    dataModuleStyle: const QrDataModuleStyle(
+                      dataModuleShape: QrDataModuleShape.square,
+                      color: AppTheme.ink,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Escanea este QR para abrir el menú con esta mesa seleccionada.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: Color(0xFF57534E)),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF5F5F4),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: SelectableText(
+                    qrUrl,
+                    style: const TextStyle(fontSize: 12, color: AppTheme.ink),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: qrUrl));
+                      if (!dialogContext.mounted) return;
+                      ScaffoldMessenger.of(dialogContext).showSnackBar(
+                        const SnackBar(content: Text('Enlace copiado')),
+                      );
+                    },
+                    icon: const Icon(Icons.copy_rounded, size: 18),
+                    label: const Text('Copiar enlace'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
 class _TableCard extends StatelessWidget {
   const _TableCard({
     required this.table,
-    required this.order,
+    required this.orderCount,
+    required this.billTotal,
     required this.onTap,
+    required this.onShowQr,
   });
 
   final RestaurantTable table;
-  final Order? order;
+  final int orderCount;
+  final double billTotal;
   final VoidCallback onTap;
+  final VoidCallback onShowQr;
 
   @override
   Widget build(BuildContext context) {
     final color = tableStatusColor(table.status);
-    final currentOrder = order;
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(18),
@@ -370,30 +496,58 @@ class _TableCard extends StatelessWidget {
                   Icon(tableStatusIcon(table.status), size: 18, color: color),
                 ],
               ),
-              const SizedBox(height: 2),
-              Text(
-                '${table.capacity} personas',
-                style: const TextStyle(fontSize: 10, color: Color(0xFFA8A29E)),
-              ),
-              const Spacer(),
-              StatusPill(label: table.status.label, color: color),
               const SizedBox(height: 6),
-              if (currentOrder != null)
-                Text(
-                  '${formatCop(currentOrder.total)} · ${currentOrder.itemCount} ítems',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF57534E),
+              StatusPill(label: table.status.label, color: color),
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            formatCop(billTotal),
+                            maxLines: 1,
+                            style: const TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.ink,
+                              height: 1.1,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '$orderCount ${orderCount == 1 ? 'pedido' : 'pedidos'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF78716C),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                )
-              else
-                const Text(
-                  'Sin pedido activo',
-                  style: TextStyle(fontSize: 10.5, color: Color(0xFFA8A29E)),
                 ),
+              ),
+              Align(
+                alignment: Alignment.bottomRight,
+                child: IconButton(
+                  onPressed: onShowQr,
+                  icon: const Icon(Icons.qr_code_2_rounded, size: 60),
+                  tooltip: 'Mostrar QR',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 64, minHeight: 64),
+                  style: IconButton.styleFrom(
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    foregroundColor: AppTheme.ink,
+                  ),
+                ),
+              ),
             ],
           ),
         ),

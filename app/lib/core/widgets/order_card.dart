@@ -227,10 +227,13 @@ class OrderCard extends StatelessWidget {
               const SizedBox(height: 10),
               Row(
                 children: [
-                  StatusPill(
-                    label: order.paymentStatus.label,
-                    color: paymentColor(order.paymentStatus),
-                  ),
+                  if (order.paymentStatus != PaymentStatus.pending)
+                    StatusPill(
+                      label: order.paymentStatus.label,
+                      color: paymentColor(order.paymentStatus),
+                    )
+                  else
+                    const SizedBox.shrink(),
                   const Spacer(),
                   Text(
                     formatCop(order.total),

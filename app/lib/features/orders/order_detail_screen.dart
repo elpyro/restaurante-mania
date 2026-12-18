@@ -208,7 +208,7 @@ class OrderDetailScreen extends StatelessWidget {
                       builder: (dialogContext) => AlertDialog(
                         title: const Text('Cancelar pedido'),
                         content: Text(
-                          '¿Cancelar el pedido ${order.code}? Esta acción no se puede deshacer.',
+                          '¿Cancelar el pedido ${order.code}? El pedido se eliminará permanentemente.',
                         ),
                         actions: [
                           TextButton(
@@ -229,6 +229,9 @@ class OrderDetailScreen extends StatelessWidget {
                     );
                     if (confirmed == true) {
                       await repository.cancelOrder(order.id);
+                      if (context.mounted) {
+                        Navigator.of(context).maybePop();
+                      }
                     }
                   },
                   itemBuilder: (context) {
@@ -1047,55 +1050,6 @@ class OrderDetailScreen extends StatelessWidget {
                       },
                       icon: const Icon(Icons.local_shipping_outlined, size: 17),
                       label: const Text('Marcar enviado'),
-                    ),
-                  if (order.status.isActive)
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.danger,
-                        side: BorderSide(
-                          color: AppTheme.danger.withValues(alpha: 0.55),
-                        ),
-                      ),
-                      onPressed: () async {
-                        final confirmed = await showDialog<bool>(
-                          context: context,
-                          builder: (dialogContext) => AlertDialog(
-                            title: const Text('Cancelar pedido'),
-                            content: Text(
-                              '¿Cancelar el pedido ${order.code}? '
-                              'Los ingredientes descontados volverán al inventario.',
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () =>
-                                    Navigator.of(dialogContext).pop(false),
-                                child: const Text('Volver'),
-                              ),
-                              FilledButton(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: AppTheme.danger,
-                                ),
-                                onPressed: () =>
-                                    Navigator.of(dialogContext).pop(true),
-                                child: const Text('Sí, cancelar'),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (confirmed != true || !context.mounted) return;
-                        await repository.cancelOrder(order.id);
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Pedido cancelado. Ingredientes repuestos.',
-                              ),
-                            ),
-                          );
-                        }
-                      },
-                      icon: const Icon(Icons.cancel_outlined, size: 17),
-                      label: const Text('Cancelar pedido'),
                     ),
                   if (target != null)
                     FilledButton.icon(

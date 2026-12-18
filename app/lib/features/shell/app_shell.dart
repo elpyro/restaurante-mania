@@ -106,10 +106,9 @@ class _AppShellState extends State<AppShell> {
 
   void _onNotificationEvent(NotificationEvent event) {
     if (!mounted) return;
-    if (kIsWeb) {
-      final tone = NotificationService.instance.preferences.toneFor(event.type);
-      unawaited(web_sound.playWebNotificationTone(tone.value));
-    }
+    if (!kIsWeb) return;
+    final tone = NotificationService.instance.preferences.toneFor(event.type);
+    unawaited(web_sound.playWebNotificationTone(tone.value));
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
     messenger
@@ -119,6 +118,8 @@ class _AppShellState extends State<AppShell> {
           content: Text('${event.title}: ${event.body}'),
           behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 4),
+          showCloseIcon: true,
+          closeIconColor: Colors.white,
           action: SnackBarAction(
             label: 'Ver',
             onPressed: () {
