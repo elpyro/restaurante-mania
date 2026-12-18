@@ -51,8 +51,22 @@ export function DishOrderActions({ item, whatsapp, restaurantName }: Props) {
   }
 
   return (
-    <div className="mt-4 flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-3">
+    <div className="mt-4 flex flex-wrap items-center gap-3 sm:flex-nowrap sm:justify-between">
+      <a
+        href={waHref}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="btn-secondary order-3 w-full justify-center sm:order-1 sm:w-auto"
+      >
+        <MessageCircle size={16} aria-hidden /> Pedir por WhatsApp
+      </a>
+
+      <div className="order-1 flex min-w-0 flex-1 items-center justify-center gap-2 text-center sm:order-2 sm:flex-none">
+        <span className="text-xs font-medium text-ink-muted">Total</span>
+        <span className="text-lg font-bold text-brand-strong">{multipliedPrice}</span>
+      </div>
+
+      <div className="order-2 flex shrink-0 justify-end sm:order-3">
         {qty > 0 ? (
           <div
             className="inline-flex items-center rounded-full border border-line bg-surface-raised shadow-sm"
@@ -95,21 +109,7 @@ export function DishOrderActions({ item, whatsapp, restaurantName }: Props) {
             {unavailable ? "No disponible" : "Agregar al carrito"}
           </button>
         )}
-
-        <div className="flex flex-col">
-          <span className="text-xs font-medium text-ink-muted">Total</span>
-          <span className="text-lg font-bold text-brand-strong">{multipliedPrice}</span>
-        </div>
       </div>
-
-      <a
-        href={waHref}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="btn-secondary w-full justify-center sm:w-auto"
-      >
-        <MessageCircle size={16} aria-hidden /> Pedir por WhatsApp
-      </a>
     </div>
   );
 }
