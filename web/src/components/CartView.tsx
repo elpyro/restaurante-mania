@@ -81,12 +81,14 @@ export function CartView() {
             <div className="flex flex-col items-end gap-2">
               <QuantityStepper
                 value={line.quantity}
-                max={typeof line.maxServings === "number" ? Math.max(1, line.maxServings) : 99}
+                max={99}
                 onChange={(quantity) => setQuantity(line.menuItemId, quantity)}
               />
+              {/* maxServings desactivado en web (validación de stock se hace al confirmar).
               {typeof line.maxServings === "number" && line.quantity >= line.maxServings ? (
                 <p className="text-[11px] font-medium text-brand-strong">Máx. por ingredientes</p>
               ) : null}
+              */}
               <p className="text-sm font-bold text-ink">
                 {formatCOP(line.price * line.quantity)}
               </p>

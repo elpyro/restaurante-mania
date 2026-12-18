@@ -223,24 +223,35 @@ async function loadMenu(tenantId = DEFAULT_TENANT_ID): Promise<MenuData> {
     return await seedMenu(tenantId);
   }
   try {
-    const inv = await inventoryEnabled(tenantId);
-    const [categories, ingredientDocs] = await Promise.all([
-      listDocuments(tenantPath(tenantId, "categories"), mapCategory, 30),
-      inv
-        ? listDocuments(
-            tenantPath(tenantId, "ingredients"),
-            (doc) => ({
-              id: doc.id,
-              stock: asNumber(doc.data.stock, 0),
-            }),
-            0,
-          ).catch(() => [])
-        : Promise.resolve([] as { id: string; stock: number }[]),
-    ]);
-    const stocks =
-      inv && ingredientDocs.length > 0
-        ? new Map(ingredientDocs.map((i) => [i.id, i.stock]))
-        : null;
+    // NOTE: Cálculo de stock/maxServings en web desactivado a propósito.
+    // La validación real de inventario se hace al confirmar/validar el pedido
+    // (getInsufficientItems en orders.ts / api/orders/validate). Si se quiere
+    // volver a limitar por ingredientes en la web, restaurar este bloque:
+    //
+    // const inv = await inventoryEnabled(tenantId);
+    // const [categories, ingredientDocs] = await Promise.all([
+    //   listDocuments(tenantPath(tenantId, "categories"), mapCategory, 30),
+    //   inv
+    //     ? listDocuments(
+    //         tenantPath(tenantId, "ingredients"),
+    //         (doc) => ({
+    //           id: doc.id,
+    //           stock: asNumber(doc.data.stock, 0),
+    //         }),
+    //         0,
+    //       ).catch(() => [])
+    //     : Promise.resolve([] as { id: string; stock: number }[]),
+    // ]);
+    // const stocks =
+    //   inv && ingredientDocs.length > 0
+    //     ? new Map(ingredientDocs.map((i) => [i.id, i.stock]))
+    //     : null;
+    const categories = await listDocuments(
+      tenantPath(tenantId, "categories"),
+      mapCategory,
+      30,
+    );
+    const stocks = null as Map<string, number> | null;
     const items = await listDocuments(
       tenantPath(tenantId, "menuItems"),
       (doc) => mapMenuItem(doc, categories, stocks),

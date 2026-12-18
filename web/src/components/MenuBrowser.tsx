@@ -96,7 +96,7 @@ export function MenuBrowser({
                     : "bg-surface-raised text-ink-soft hover:bg-brand-50 hover:text-brand-strong"
                 }`}
               >
-                {category.emoji} {category.name}
+                {category.name}
               </button>
             ))}
           </div>
@@ -134,7 +134,7 @@ export function MenuBrowser({
               <div className="mb-5 flex items-end justify-between gap-3">
                 <div>
                   <h2 className="font-display text-2xl font-bold text-ink">
-                    {category.emoji} {category.name}
+                    {category.name}
                   </h2>
                   <p className="mt-1 text-sm text-ink-muted">{category.description}</p>
                 </div>

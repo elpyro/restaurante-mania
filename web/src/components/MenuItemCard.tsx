@@ -1,10 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ViewTransition } from "react";
-import { ArrowUpRight, Clock, Flame } from "lucide-react";
-import { AddToCartButton } from "./AddToCartButton";
-import { CartQuantityBadge } from "./CartQuantityBadge";
-import { formatCOP } from "@/lib/format";
+import { MenuItemCartControl } from "./MenuItemCartControl";
 import { DEFAULT_TENANT_ID, withTenant } from "@/lib/tenants";
 import type { MenuItem } from "@/lib/types";
 
@@ -45,7 +42,9 @@ export function MenuItemCard({
           )}
         </ViewTransition>
         <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/35 to-transparent" />
+        {/* CartQuantityBadge desactivado (el contador +/- ya muestra la cantidad).
         <CartQuantityBadge menuItemId={item.id} />
+        */}
 
         {item.featured ? (
           <span className="absolute left-3 top-3 rounded-full bg-surface-raised/90 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-brand-strong shadow-sm">
@@ -60,31 +59,19 @@ export function MenuItemCard({
       </Link>
 
       <div className="flex flex-1 flex-col p-3 sm:p-5">
-        <div className="flex items-start justify-between gap-3">
-          <h3 className="font-display text-base font-bold leading-tight text-ink sm:text-lg">
-            <Link
-              href={detailHref}
-              className="transition hover:text-brand-strong"
-            >
-              {item.name}
-            </Link>
-          </h3>
-          <p className="whitespace-nowrap text-xs font-bold text-brand-strong sm:text-sm">
-            {formatCOP(item.price)}
-          </p>
-        </div>
+        <MenuItemCartControl item={item} />
+
+        <h3 className="mt-2 font-display text-base font-bold leading-tight text-ink sm:text-lg">
+          <Link
+            href={detailHref}
+            className="transition hover:text-brand-strong"
+          >
+            {item.name}
+          </Link>
+        </h3>
         <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-ink-muted sm:mt-2 sm:text-sm">
           {item.description}
         </p>
-        <div className="mt-auto flex items-center justify-between gap-1.5 pt-3 sm:gap-2 sm:pt-5">
-          <Link
-            href={detailHref}
-            className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-ink-soft underline-offset-4 transition hover:text-brand-strong hover:underline sm:gap-1 sm:text-xs"
-          >
-            Ver detalle <ArrowUpRight size={13} aria-hidden />
-          </Link>
-          <AddToCartButton item={item} />
-        </div>
       </div>
     </article>
   );

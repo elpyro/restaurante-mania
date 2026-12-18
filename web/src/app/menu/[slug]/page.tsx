@@ -12,10 +12,9 @@ import {
   Clock,
   Flame,
   Leaf,
-  MessageCircle,
   Sparkles,
 } from "lucide-react";
-import { AddToCartButton } from "@/components/AddToCartButton";
+import { DishOrderActions } from "@/components/DishOrderActions";
 import { BillingBlockedBanner } from "@/components/BillingBlockedBanner";
 import { JsonLd } from "@/components/JsonLd";
 import { MenuItemCard } from "@/components/MenuItemCard";
@@ -24,7 +23,7 @@ import { formatCOP } from "@/lib/format";
 import { getPublicMenu } from "@/lib/menu";
 import { getRestaurantConfig } from "@/lib/restaurant-config";
 import { breadcrumbJsonLd, menuItemJsonLd } from "@/lib/seo";
-import { whatsappUrl } from "@/lib/site";
+
 import { getServerTenantId } from "@/lib/tenant-server";
 import { withTenant } from "@/lib/tenants";
 interface Props {
@@ -140,32 +139,37 @@ export default async function DishPage({ params }: Props) {
       </nav>
 
       <div className="grid gap-8 lg:grid-cols-2">
-        <ViewTransition name={`dish-${item.slug}`} share="morph" default="none">
-          <div className="relative grid min-h-[22rem] place-items-center overflow-hidden rounded-4xl border border-line bg-gradient-to-br from-brand-100 via-surface to-accent-soft shadow-card">
-            {item.imageUrl ? (
-              <ImageLightbox
-                src={item.imageUrl}
-                alt={item.name}
-                priority
-                sizes="(max-width: 1024px) 100vw, 560px"
-                className="object-cover"
-              />
-            ) : (
-              <span className="text-[10rem]">{item.emoji}</span>
-            )}
-            {item.featured ? (
-              <span className="pointer-events-none absolute left-5 top-5 inline-flex items-center gap-1.5 rounded-full bg-surface-raised/90 px-3 py-1 text-xs font-bold uppercase tracking-wide text-brand-strong shadow-sm">
-                <Sparkles size={13} aria-hidden /> Favorito de la casa
-              </span>
-            ) : null}
-          </div>
-        </ViewTransition>
+        <div>
+          <ViewTransition name={`dish-${item.slug}`} share="morph" default="none">
+            <div className="relative grid min-h-[22rem] place-items-center overflow-hidden rounded-4xl border border-line bg-gradient-to-br from-brand-100 via-surface to-accent-soft shadow-card">
+              {item.imageUrl ? (
+                <ImageLightbox
+                  src={item.imageUrl}
+                  alt={item.name}
+                  priority
+                  sizes="(max-width: 1024px) 100vw, 560px"
+                  className="object-cover"
+                />
+              ) : (
+                <span className="text-[10rem]">{item.emoji}</span>
+              )}
+              {item.featured ? (
+                <span className="pointer-events-none absolute left-5 top-5 inline-flex items-center gap-1.5 rounded-full bg-surface-raised/90 px-3 py-1 text-xs font-bold uppercase tracking-wide text-brand-strong shadow-sm">
+                  <Sparkles size={13} aria-hidden /> Favorito de la casa
+                </span>
+              ) : null}
+            </div>
+          </ViewTransition>
+
+          <DishOrderActions
+            item={item}
+            whatsapp={config.whatsapp}
+            restaurantName={config.name}
+          />
+        </div>
 
         <div className="animate-fade-up">
-          <span className="chip text-brand-strong">
-            {category.emoji} {category.name}
-          </span>
-          <h1 className="mt-3 font-display text-4xl font-bold tracking-tight text-ink">
+          <h1 className="font-display text-4xl font-bold tracking-tight text-ink">
             {item.name}
           </h1>
           <p className="mt-4 text-base leading-relaxed text-ink-soft">
@@ -197,25 +201,6 @@ export default async function DishPage({ params }: Props) {
             </span>
           </div>
 
-          <div className="mt-6 flex flex-wrap gap-3">
-            <AddToCartButton
-              item={item}
-              label="Agregar al carrito"
-              className="btn-primary"
-            />
-            <a
-              href={whatsappUrl(
-                `Hola, quiero pedir ${item.name} (${formatCOP(item.price)}).`,
-                config.whatsapp,
-                config.name,
-              )}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-secondary"
-            >
-              <MessageCircle size={16} aria-hidden /> Pedir por WhatsApp
-            </a>
-          </div>
 
           <div className="mt-8 grid gap-4 sm:grid-cols-2">
             <div className="surface-card p-4">
