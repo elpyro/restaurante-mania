@@ -7,7 +7,6 @@ import {
   ChefHat,
   CircleCheck,
   ClipboardList,
-  Clock,
   MapPin,
   MessageCircle,
   Sparkles,
@@ -38,7 +37,6 @@ export default async function HomePage() {
       getRestaurantConfig(tenantId),
       getTenantBillingBlock(tenantId),
     ]);
-  const availableCount = items.length;
   const status = openingStatus(config);
   const whatsapp = whatsappUrl(undefined, config.whatsapp, config.name);
   const bannerUrl = config.appearance.bannerUrl;
@@ -88,7 +86,7 @@ export default async function HomePage() {
 
         <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-[1.1fr_0.9fr] lg:py-24">
           <div className="animate-fade-up">
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               {logoUrl ? (
                 <Image
                   src={logoUrl}
@@ -118,6 +116,32 @@ export default async function HomePage() {
                 )}
               >
                 <Sparkles size={14} aria-hidden /> {config.heroBadge}
+              </span>
+              <span
+                className={clsx(
+                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold backdrop-blur",
+                  bannerUrl
+                    ? "border-white/20 bg-white/10 text-white/90"
+                    : "border-line bg-surface-raised/80 text-ink-soft",
+                )}
+              >
+                {status.isOpen ? (
+                  <span className="relative flex h-2 w-2 shrink-0" aria-hidden>
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-75" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
+                  </span>
+                ) : null}
+                <span>{status.isOpen ? "Abierto" : status.label}</span>
+                {status.detail ? (
+                  <span
+                    className={clsx(
+                      "font-normal",
+                      bannerUrl ? "text-white/70" : "text-ink-muted",
+                    )}
+                  >
+                    · {status.detail}
+                  </span>
+                ) : null}
               </span>
             </div>
 
@@ -164,72 +188,7 @@ export default async function HomePage() {
               </a>
             </div>
 
-            <dl
-              className={clsx(
-                "mt-10 grid max-w-lg grid-cols-3 gap-3 text-center",
-                bannerUrl ? "text-white" : "text-ink",
-              )}
-            >
-              {[
-                { icon: Clock, label: "Preparación", value: "~20 min", pulse: false as boolean },
-                {
-                  icon: CircleCheck,
-                  label: "Estado",
-                  value: status.isOpen ? "Abierto" : status.label,
-                  detail: status.detail,
-                  pulse: status.isOpen,
-                },
-                {
-                  icon: UtensilsCrossed,
-                  label: "Platos activos",
-                  value: String(availableCount),
-                },
-              ].map(({ icon: Icon, label, value, detail, pulse }) => (
-                <div
-                  key={label}
-                  className={clsx(
-                    "rounded-2xl border p-3 backdrop-blur",
-                    bannerUrl
-                      ? "border-white/20 bg-white/10"
-                      : "border-line bg-surface-raised/80",
-                  )}
-                >
-                  <Icon
-                    size={16}
-                    className={clsx(
-                      "mx-auto",
-                      bannerUrl ? "text-brand-200" : "text-brand",
-                    )}
-                    aria-hidden
-                  />
-                  <dt
-                    className={clsx(
-                      "mt-1 text-[11px] font-medium uppercase tracking-wide",
-                      bannerUrl ? "text-white/70" : "text-ink-muted",
-                    )}
-                  >
-                    {label}
-                  </dt>
-                  <dd className="mt-1 font-display text-xl font-bold">{value}</dd>
-                  {detail ? (
-                    <dd
-                      className={clsx(
-                        "mt-1 inline-flex items-center justify-center gap-1.5 text-[11px] font-semibold leading-tight",
-                        bannerUrl ? "text-white/95" : "text-ink-muted",
-                      )}
-                    >
-                      {pulse ? (
-                        <span className="relative flex h-2.5 w-2.5 shrink-0">
-                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-75" />
-                          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-accent" />
-                        </span>
-                      ) : null}
-                      {detail}
-                    </dd>
-                  ) : null}
-                </div>
-              ))}
-            </dl>
+
             <p
               className={clsx(
                 "mt-4 flex items-center gap-1.5 text-xs",
@@ -253,8 +212,7 @@ export default async function HomePage() {
       <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="eyebrow">Marcados desde la app</p>
-            <h2 className="section-title mt-1">Favoritos de la casa</h2>
+            <h2 className="section-title">Favoritos de la casa</h2>
             <p className="mt-2 text-sm text-ink-muted">
               Desliza para descubrir los platos que más se piden.
             </p>
