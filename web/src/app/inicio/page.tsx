@@ -354,8 +354,8 @@ export default async function HomePage() {
       </section>
 
       <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
-        <div className="surface-card grid gap-8 p-8 sm:p-10 lg:grid-cols-3">
-          <div>
+        <div className="surface-card grid gap-8 p-8 text-center sm:p-10">
+          <div className="mx-auto max-w-2xl">
             <p className="eyebrow">Así funciona</p>
             <h2 className="section-title mt-1 text-2xl sm:text-3xl">
               Pedir es muy fácil
@@ -365,7 +365,7 @@ export default async function HomePage() {
               encargamos del resto.
             </p>
           </div>
-          <ol className="grid gap-5 sm:grid-cols-3 lg:col-span-2">
+          <ol className="grid gap-5 sm:grid-cols-3">
             {[
               {
                 icon: ClipboardList,
@@ -384,10 +384,10 @@ export default async function HomePage() {
               },
             ].map(({ icon: Icon, title, text }, index) => (
               <li key={title} className="rounded-2xl bg-surface-muted p-4">
-                <span className="grid h-9 w-9 place-items-center rounded-full bg-brand text-sm font-bold text-white">
+                <span className="mx-auto grid h-9 w-9 place-items-center rounded-full bg-brand text-sm font-bold text-white">
                   {index + 1}
                 </span>
-                <Icon size={24} className="mt-3 text-brand-strong" aria-hidden />
+                <Icon size={24} className="mx-auto mt-3 text-brand-strong" aria-hidden />
                 <h3 className="mt-2 font-semibold text-ink">{title}</h3>
                 <p className="mt-1 text-xs leading-relaxed text-ink-muted">{text}</p>
               </li>
