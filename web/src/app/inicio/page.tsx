@@ -209,7 +209,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+      <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h2 className="section-title">Favoritos de la casa</h2>
@@ -299,7 +299,7 @@ export default async function HomePage() {
       </section>
 
       <section className="border-y border-line bg-surface-raised">
-        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+        <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
           <div className="text-center">
             <p className="eyebrow">Explora</p>
             <h2 className="section-title mt-1">Un menú para cada antojo</h2>
@@ -353,7 +353,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+      <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
         <div className="surface-card grid gap-8 p-8 sm:p-10 lg:grid-cols-3">
           <div>
             <p className="eyebrow">Así funciona</p>
@@ -396,7 +396,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 pb-24 sm:px-6">
+      <section className="mx-auto max-w-6xl px-4 pb-10 sm:px-6 sm:pb-12">
         <div className="relative overflow-hidden rounded-4xl bg-footer px-8 py-12 text-center text-footer-ink sm:px-12">
           <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-brand-400/20 blur-2xl" />
           <div className="absolute -bottom-16 -left-10 h-48 w-48 rounded-full bg-accent/20 blur-2xl" />
