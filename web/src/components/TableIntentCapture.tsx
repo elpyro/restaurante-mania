@@ -6,8 +6,8 @@ import { UtensilsCrossed, X } from "lucide-react";
 import { getClientTenantId, tenantStorageKey } from "@/lib/client-tenant";
 
 const TABLE_INTENT_KEY_LEGACY = "rm_table_intent_v1";
-// La asignación de mesa (QR) se conserva por 2 horas en la misma pestaña.
-const TABLE_INTENT_TTL_MS = 2 * 60 * 60 * 1000;
+// La asignación de mesa (QR) se conserva por 1 hora y media en la misma pestaña.
+const TABLE_INTENT_TTL_MS = 90 * 60 * 1000;
 
 export type TableIntent = {
   mesa: number;
