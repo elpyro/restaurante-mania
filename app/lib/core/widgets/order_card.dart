@@ -174,16 +174,26 @@ class OrderCard extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 8),
-              Text(
-                remaining > 0
-                    ? '$itemsSummary · +$remaining más'
-                    : itemsSummary,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: Color(0xFF57534E),
+              Text.rich(
+                TextSpan(
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF57534E),
+                  ),
+                  children: [
+                    TextSpan(text: itemsSummary),
+                    if (remaining > 0)
+                      TextSpan(
+                        text: ' · +$remaining más',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.brandDark,
+                        ),
+                      ),
+                  ],
                 ),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
               ),
               if (order.notes.trim().isNotEmpty) ...[
                 const SizedBox(height: 8),
