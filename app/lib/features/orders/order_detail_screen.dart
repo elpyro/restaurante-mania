@@ -474,7 +474,7 @@ class OrderDetailScreen extends StatelessWidget {
                               onTap: () => _showOrderItemImagePreview(
                                 context,
                                 imageUrl: item.imageUrl,
-                                title: item.name,
+                                title: item.displayName,
                                 emoji: item.emoji,
                               ),
                               child: MenuItemImage(
@@ -490,7 +490,7 @@ class OrderDetailScreen extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    '${item.quantity} × ${item.name}',
+                                    '${item.quantity} x ${item.displayName}',
                                     style: const TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
@@ -664,7 +664,7 @@ class OrderDetailScreen extends StatelessWidget {
                                 ?.hasRecipe ??
                             false)) ...[
                           Text(
-                            '${orderItem.quantity} × ${orderItem.name}',
+                            ' x ',
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,

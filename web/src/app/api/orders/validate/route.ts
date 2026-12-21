@@ -3,6 +3,7 @@ import { getMenu } from "@/lib/menu";
 import { getRestaurantConfig } from "@/lib/restaurant-config";
 import {
   getInsufficientItems,
+  resolveOrderItemOptions,
   restaurantOrderPolicy,
   validateOrderInput,
   validateOrderItems,
@@ -74,6 +75,20 @@ export async function POST(request: Request) {
   if (unavailable.length > 0) {
     return NextResponse.json(
       { ok: false, errors: unavailable, insufficientItems: [] },
+      { status: 400, headers: NO_STORE },
+    );
+  }
+
+  const optionErrors: string[] = [];
+  for (const line of items) {
+    const item = menuById.get(line.menuItemId);
+    if (!item) continue;
+    const resolved = resolveOrderItemOptions(item, line.selectedOptions);
+    if (!resolved.ok) optionErrors.push(resolved.error);
+  }
+  if (optionErrors.length > 0) {
+    return NextResponse.json(
+      { ok: false, errors: optionErrors, insufficientItems: [] },
       { status: 400, headers: NO_STORE },
     );
   }

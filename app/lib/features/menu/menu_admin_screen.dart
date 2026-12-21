@@ -13,6 +13,7 @@ import '../../core/models/role.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
+import 'categories_admin_screen.dart';
 import '../../core/widgets/file_image_stub.dart' if (dart.library.io) '../../core/widgets/file_image_io.dart' as file_image;
 import '../inventory/inventory_screen.dart';
 
@@ -274,6 +275,23 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
                         },
                       ),
               ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: Row(
+              children: [
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const CategoriesAdminScreen()),
+                    );
+                  },
+                  icon: const Icon(Icons.category_outlined, size: 18),
+                  label: const Text('Categorías'),
+                ),
+              ],
             ),
           ),
           SizedBox(
@@ -577,7 +595,7 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
     _name = TextEditingController(text: widget.item?.name ?? '');
     _description = TextEditingController(text: widget.item?.description ?? '');
     _price = TextEditingController(
-      text: widget.item == null ? '' : widget.item!.price.toStringAsFixed(0),
+      text: widget.item == null ? '' : _formatPrice(widget.item!.price),
     );
     _imageUrl = TextEditingController(text: widget.item?.imageUrl ?? '');
     _recipeSteps = TextEditingController(text: widget.item?.recipeSteps ?? '');
@@ -730,9 +748,36 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
     );
   }
 
+  double? _parseDecimal(String raw) {
+    var text = raw.trim().replaceAll(' ', '');
+    if (text.isEmpty) return null;
+    final hasComma = text.contains(',');
+    final hasDot = text.contains('.');
+    if (hasComma && hasDot) {
+      final lastComma = text.lastIndexOf(',');
+      final lastDot = text.lastIndexOf('.');
+      if (lastComma > lastDot) {
+        text = text.replaceAll('.', '').replaceAll(',', '.');
+      } else {
+        text = text.replaceAll(',', '');
+      }
+    } else if (hasComma) {
+      text = text.replaceAll(',', '.');
+    }
+    return double.tryParse(text);
+  }
+
+  String _formatPrice(double value) {
+    if (value % 1 == 0) return value.toStringAsFixed(0);
+    var t = value.toStringAsFixed(2);
+    t = t.replaceAll(RegExp(r'0+$'), '');
+    t = t.replaceAll(RegExp(r'\.$'), '');
+    return t;
+  }
+
   void _save() {
     final name = _name.text.trim();
-    final price = double.tryParse(_price.text.replaceAll('.', '').trim());
+    final price = _parseDecimal(_price.text);
     if (name.length < 2) {
       setState(() => _error = 'Escribe el nombre del producto.');
       return;
@@ -860,9 +905,10 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
             const SizedBox(height: 10),
             TextField(
               controller: _price,
-              keyboardType: TextInputType.number,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: const InputDecoration(
                 labelText: 'Precio *',
+                hintText: '0,00',
                 prefixText: '\$ ',
               ),
             ),

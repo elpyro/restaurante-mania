@@ -1,4 +1,4 @@
-import '../../core/widgets/file_image_stub.dart' if (dart.library.io) '../../core/widgets/file_image_io.dart' as file_image;
+﻿import '../../core/widgets/file_image_stub.dart' if (dart.library.io) '../../core/widgets/file_image_io.dart' as file_image;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' hide Category;
@@ -58,6 +58,7 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
   final Map<String, CartLine> _cart = {};
   final _searchController = TextEditingController();
   String _categoryId = 'all';
+  final Map<String, Map<String, List<String>>> _lastOptionSelection = {};
 
   @override
   void initState() {
@@ -65,14 +66,16 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
     final order = widget.orderToEdit;
     if (order != null) {
       for (final item in order.items) {
-        _cart[item.menuItemId] = CartLine(
+        final line = CartLine(
           menuItemId: item.menuItemId,
           name: item.name,
           price: item.price,
           quantity: item.quantity,
           emoji: item.emoji,
           imageUrl: item.imageUrl,
+          selectedOptions: item.selectedOptions,
         );
+        _cart[line.cartKey] = line;
       }
     }
   }
@@ -87,7 +90,14 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
 
   double get _total => _cart.values.fold(0, (sum, line) => sum + line.total);
 
-  bool _add(MenuItem item) {
+  int _qtyForItem(String menuItemId) => _cart.values
+      .where((l) => l.menuItemId == menuItemId)
+      .fold(0, (s, l) => s + l.quantity);
+
+  bool _hasOptions(MenuItem item) =>
+      item.optionGroups.any((g) => g.required && g.options.any((o) => o.available));
+
+  bool _add(MenuItem item, {List<OrderItemOption> selectedOptions = const []}) {
     final repository = context.read<RestaurantRepository>();
     final canAdd = repository.availableAdditionalServings(
       item.id,
@@ -103,22 +113,27 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
       );
       return false;
     }
-    final current = _cart[item.id];
-    _cart[item.id] = current == null
-        ? CartLine(
-            menuItemId: item.id,
-            name: item.name,
-            price: item.price,
-            quantity: 1,
-            emoji: item.emoji,
-            imageUrl: item.imageUrl,
-          )
-        : current.copyWith(quantity: current.quantity + 1);
+    final line = CartLine(
+      menuItemId: item.id,
+      name: item.name,
+      price: item.price,
+      quantity: 1,
+      emoji: item.emoji,
+      imageUrl: item.imageUrl,
+      selectedOptions: selectedOptions,
+    );
+    final key = line.cartKey;
+    final current = _cart[key];
+    _cart[key] = current == null ? line : current.copyWith(quantity: current.quantity + 1);
     setState(() {});
     return true;
   }
 
   void _remove(MenuItem item) {
+    if (_hasOptions(item)) {
+      _openOptionsDialog(item);
+      return;
+    }
     final current = _cart[item.id];
     if (current == null) return;
     if (current.quantity <= 1) {
@@ -129,7 +144,30 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
     setState(() {});
   }
 
+  void _removeCartLine(String key) {
+    final current = _cart[key];
+    if (current == null) return;
+    if (current.quantity <= 1) {
+      _cart.remove(key);
+    } else {
+      _cart[key] = current.copyWith(quantity: current.quantity - 1);
+    }
+    setState(() {});
+  }
+
+  void _onAddTapped(MenuItem item) {
+    if (_hasOptions(item)) {
+      _openOptionsDialog(item);
+      return;
+    }
+    _add(item);
+  }
+
   void _showDetail(MenuItem item) {
+    if (_hasOptions(item)) {
+      _openOptionsDialog(item);
+      return;
+    }
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -140,13 +178,147 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
       ),
       builder: (_) => _MenuItemDetailSheet(
         item: item,
-        initialQuantity: _cart[item.id]?.quantity ?? 0,
+        initialQuantity: _qtyForItem(item.id),
         onAdd: () => _add(item),
         onRemove: () => _remove(item),
       ),
     );
   }
 
+
+  Future<void> _openOptionsDialog(MenuItem item) async {
+    final groups = item.optionGroups.where((g) => g.options.any((o) => o.available)).toList();
+    if (groups.isEmpty) { _add(item); return; }
+    final selection = <String, List<String>>{
+      for (final g in groups) g.id: List<String>.from(_lastOptionSelection[item.id]?[g.id] ?? const <String>[]),
+    };
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (sheetContext) {
+        return StatefulBuilder(builder: (context, setSheetState) {
+          final addedLines = _cart.values.where((l) => l.menuItemId == item.id).toList();
+          bool canAdd() {
+            for (final g in groups) {
+              final min = g.required ? (g.minSelect < 1 ? 1 : g.minSelect) : g.minSelect;
+              if ((selection[g.id] ?? const []).length < min) return false;
+            }
+            return true;
+          }
+          void toggle(String groupId, String optionId, int maxSelect) {
+            final current = List<String>.from(selection[groupId] ?? const []);
+            if (current.contains(optionId)) { current.remove(optionId); }
+            else if (maxSelect <= 1) { current..clear()..add(optionId); }
+            else { if (current.length >= maxSelect) return; current.add(optionId); }
+            setSheetState(() => selection[groupId] = current);
+            _lastOptionSelection[item.id] = { for (final g in groups) g.id: List<String>.from(selection[g.id] ?? const []) };
+          }
+          void addSelected() {
+            if (!canAdd()) return;
+            final selectedOptions = <OrderItemOption>[];
+            for (final g in groups) {
+              for (final optionId in (selection[g.id] ?? const [])) {
+                for (final opt in g.options) {
+                  if (opt.id == optionId) {
+                    selectedOptions.add(OrderItemOption(groupId: g.id, groupName: g.name, optionId: opt.id, optionName: opt.name, priceDelta: opt.priceDelta));
+                    break;
+                  }
+                }
+              }
+            }
+            final added = _add(item, selectedOptions: selectedOptions);
+            if (added) setSheetState(() {});
+          }
+          final canAddNow = canAdd();
+          const muted = Color(0xFF78716C);
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
+              child: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: const Color(0xFFD6D3D1), borderRadius: BorderRadius.circular(999)))),
+                  const SizedBox(height: 14),
+                  Row(children: [
+                    Text(item.emoji, style: const TextStyle(fontSize: 28)),
+                    const SizedBox(width: 10),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(item.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.ink)),
+                      const SizedBox(height: 2),
+                      const Text('Elige las opciones y agrega al carrito. Puedes agregar mas de uno.', style: TextStyle(fontSize: 12, color: muted)),
+                    ])),
+                    IconButton(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close_rounded)),
+                  ]),
+                  const SizedBox(height: 12),
+                  for (final g in groups) ...[
+                    Row(children: [
+                      Expanded(child: Text(g.name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.ink))),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(color: g.required ? const Color(0xFFFFF1E8) : const Color(0xFFF5F5F4), borderRadius: BorderRadius.circular(999)),
+                        child: Text(g.required ? (g.maxSelect > 1 ? 'Obligatorio (max. ${g.maxSelect})' : 'Obligatorio') : 'Opcional',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: g.required ? AppTheme.brandDark : muted)),
+                      ),
+                    ]),
+                    const SizedBox(height: 8),
+                    ...g.options.where((o) => o.available).map((o) {
+                      final selected = (selection[g.id] ?? const []).contains(o.id);
+                      return InkWell(
+                        onTap: () => toggle(g.id, o.id, g.maxSelect),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: selected ? const Color(0xFFFFF1E8) : Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: selected ? AppTheme.brand : const Color(0xFFE7E5E4), width: selected ? 1.5 : 1),
+                          ),
+                          child: Row(children: [
+                            Icon(g.maxSelect <= 1 ? (selected ? Icons.radio_button_checked : Icons.radio_button_off) : (selected ? Icons.check_box : Icons.check_box_outline_blank), color: selected ? AppTheme.brand : muted, size: 20),
+                            const SizedBox(width: 10),
+                            Expanded(child: Text(o.name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.ink))),
+                            if (o.priceDelta != 0)
+                              Text("${o.priceDelta > 0 ? '+ ' : '- '}${formatCop(o.priceDelta.abs())}", style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: muted)),
+                          ]),
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 8),
+                  ],
+                  if (addedLines.isNotEmpty) ...[
+                    const Divider(height: 20),
+                    const Text('AGREGADOS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: muted, letterSpacing: 0.4)),
+                    const SizedBox(height: 8),
+                    for (final line in addedLines)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(color: const Color(0xFFF8FAFC), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFE7E5E4))),
+                        child: Row(children: [
+                          Expanded(child: Text('${line.quantity}x ${line.selectedOptions.map((o) => o.optionName).join(', ')}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.ink))),
+                          Text(formatCop(line.total), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: muted)),
+                          const SizedBox(width: 4),
+                          IconButton(onPressed: () { _removeCartLine(line.cartKey); setSheetState(() {}); }, icon: const Icon(Icons.close_rounded, size: 18), style: IconButton.styleFrom(foregroundColor: muted), tooltip: 'Quitar uno'),
+                        ]),
+                      ),
+                  ],
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    Expanded(child: OutlinedButton(onPressed: () => Navigator.of(context).pop(), child: Text(addedLines.isNotEmpty ? 'Listo' : 'Cancelar'))),
+                    const SizedBox(width: 10),
+                    Expanded(child: FilledButton(onPressed: canAddNow ? addSelected : null, child: const Text('Agregar'))),
+                  ]),
+                ]),
+              ),
+            ),
+          );
+        });
+      },
+    );
+  }
   Future<void> _openCheckout() async {
     if (_cart.isEmpty) return;
     final order = await showModalBottomSheet<Order>(
@@ -281,11 +453,13 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
                         itemCount: items.length,
                         itemBuilder: (context, index) {
                           final item = items[index];
-                          final line = _cart[item.id];
+                          final quantity = _cart.values
+                              .where((l) => l.menuItemId == item.id)
+                              .fold<int>(0, (sum, l) => sum + l.quantity);
                           return _MenuItemGridCard(
                             item: item,
-                            quantity: line?.quantity ?? 0,
-                            onAdd: () => _add(item),
+                            quantity: quantity,
+                            onAdd: () => _onAddTapped(item),
                             onRemove: () => _remove(item),
                             onDetail: () => _showDetail(item),
                           );
@@ -803,7 +977,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                 const SizedBox(height: 4),
                 const HelpHint(
                   'Esta pantalla crea un pedido para mesa, recogida o '
-                  'domicilio. Úsala para elegir platos, cantidades y forma de '
+                  'domicilio. Ãšsala para elegir platos, cantidades y forma de '
                   'pago. Tip: los ingredientes se descuentan al pasar a '
                   'preparación, no al crear el pedido.',
                 ),
@@ -824,7 +998,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  '${line.quantity} × ${line.name}',
+                                  '${line.quantity} Ã— ${line.name}',
                                   style: const TextStyle(
                                     fontSize: 12,
                                     color: Color(0xFF57534E),
@@ -960,14 +1134,14 @@ class _MiniButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: const Color(0xFFF5F5F4),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(9),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(9),
         child: SizedBox(
-          width: 28,
-          height: 28,
-          child: Icon(icon, size: 16, color: AppTheme.ink),
+          width: 31,
+          height: 31,
+          child: Icon(icon, size: 18, color: AppTheme.ink),
         ),
       ),
     );

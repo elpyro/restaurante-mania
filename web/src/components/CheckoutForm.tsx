@@ -22,11 +22,12 @@ import {
   tenantStorageKey,
 } from "@/lib/client-tenant";
 import { formatMoney } from "@/lib/format";
+import { cartLineId, selectedOptionsLabel } from "@/lib/cart";
 import {
   DEFAULT_RESTAURANT_CONFIG,
   toPublicRestaurantConfig,
   type PublicRestaurantConfig,
-} from "@/lib/restaurant-config";
+} from "@/lib/restaurant-config.shared";
 import type { Order, OrderType, PaymentMethod } from "@/lib/types";
 import {
   getStoredTableIntent,
@@ -274,6 +275,7 @@ export function CheckoutForm() {
             items: lines.map((line) => ({
               menuItemId: line.menuItemId,
               quantity: line.quantity,
+              ...(line.selectedOptions?.length ? { selectedOptions: line.selectedOptions } : {}),
             })),
           }),
           signal: controller.signal,
@@ -403,6 +405,7 @@ export function CheckoutForm() {
       items: lines.map((line) => ({
         menuItemId: line.menuItemId,
         quantity: line.quantity,
+        ...(line.selectedOptions?.length ? { selectedOptions: line.selectedOptions } : {}),
       })),
       company,
       formStartedAt: formStartedAtRef.current,
@@ -802,16 +805,20 @@ export function CheckoutForm() {
           <ReceiptText size={18} className="text-brand" aria-hidden /> Tu pedido
         </h2>
         <ul className="mt-4 space-y-2 text-sm">
-          {lines.map((line) => (
-            <li key={line.menuItemId} className="flex justify-between gap-2">
-              <span className="text-ink-soft">
-                {line.quantity} × {line.name}
-              </span>
-              <span className="whitespace-nowrap font-medium text-ink">
-                {money(line.price * line.quantity)}
-              </span>
-            </li>
-          ))}
+          {lines.map((line) => {
+            const variant = selectedOptionsLabel(line.selectedOptions);
+            return (
+              <li key={cartLineId(line.menuItemId, line.selectedOptions)} className="flex justify-between gap-2">
+                <span className="text-ink-soft">
+                  {line.quantity} × {line.name}
+                  {variant ? <span className="text-ink-muted"> ({variant})</span> : null}
+                </span>
+                <span className="whitespace-nowrap font-medium text-ink">
+                  {money(line.price * line.quantity)}
+                </span>
+              </li>
+            );
+          })}
         </ul>
         <div className="mt-4 flex justify-between border-t border-line pt-3 text-base">
           <span className="font-bold text-ink">Total</span>

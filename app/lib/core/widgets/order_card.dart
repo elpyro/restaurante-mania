@@ -31,7 +31,7 @@ class OrderCard extends StatelessWidget {
     final isWebOrder = order.source == 'web';
     final itemsSummary = order.items
         .take(3)
-        .map((item) => '${item.quantity}× ${item.name}')
+        .map((item) => '${item.quantity}× ${item.displayName}')
         .join(' · ');
     final remaining = order.items.length - 3;
 

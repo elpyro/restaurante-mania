@@ -8,6 +8,7 @@ import { ArrowLeft, ShieldCheck, ShoppingBag, Trash2, Wallet } from "lucide-reac
 import { useCart } from "./CartProvider";
 import { QuantityStepper } from "./QuantityStepper";
 import { formatCOP } from "@/lib/format";
+import { cartLineId, selectedOptionsLabel } from "@/lib/cart";
 import { getClientTenantId } from "@/lib/client-tenant";
 import { DEFAULT_TENANT_ID, withTenant } from "@/lib/tenants";
 import { appendTableIntent, useTableIntentMesa } from "./TableIntentCapture";
@@ -49,9 +50,12 @@ export function CartView() {
   return (
     <div className="grid gap-8 lg:grid-cols-[1.6fr_1fr]">
       <div className="space-y-3">
-        {lines.map((line) => (
+        {lines.map((line) => {
+          const lineId = cartLineId(line.menuItemId, line.selectedOptions);
+          const variant = selectedOptionsLabel(line.selectedOptions);
+          return (
           <article
-            key={line.menuItemId}
+            key={lineId}
             className="surface-card flex items-center gap-4 p-4"
           >
             {line.imageUrl ? (
@@ -69,10 +73,13 @@ export function CartView() {
             )}
             <div className="min-w-0 flex-1">
               <h3 className="truncate font-semibold text-ink">{line.name}</h3>
+              {variant ? (
+                <p className="mt-0.5 text-xs font-medium text-brand-strong">{variant}</p>
+              ) : null}
               <p className="text-sm text-ink-muted">{formatCOP(line.price)} c/u</p>
               <button
                 type="button"
-                onClick={() => remove(line.menuItemId)}
+                onClick={() => remove(lineId)}
                 className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-brand-strong hover:underline"
               >
                 <Trash2 size={12} aria-hidden /> Quitar
@@ -82,7 +89,7 @@ export function CartView() {
               <QuantityStepper
                 value={line.quantity}
                 max={99}
-                onChange={(quantity) => setQuantity(line.menuItemId, quantity)}
+                onChange={(quantity) => setQuantity(lineId, quantity)}
               />
               {/* maxServings desactivado en web (validación de stock se hace al confirmar).
               {typeof line.maxServings === "number" && line.quantity >= line.maxServings ? (
@@ -94,7 +101,8 @@ export function CartView() {
               </p>
             </div>
           </article>
-        ))}
+          );
+        })}
         <div className="flex items-center justify-between pt-2">
           <Link href={appendTableIntent(withTenant("/menu", tenantId), tableMesa)} className="inline-flex items-center gap-1 text-sm font-medium text-brand-strong hover:underline">
             <ArrowLeft size={14} aria-hidden /> Seguir pidiendo

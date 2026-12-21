@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { ArrowRight, Search, SlidersHorizontal, X } from "lucide-react";
 import { MenuItemCard } from "./MenuItemCard";
-import { searchMenuItems } from "@/lib/menu";
+import { searchMenuItems } from "@/lib/menu-search";
 import type { Category, MenuItem } from "@/lib/types";
 
 interface Props {

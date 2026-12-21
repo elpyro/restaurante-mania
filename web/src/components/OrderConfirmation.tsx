@@ -16,6 +16,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { formatCOP, formatDateTime } from "@/lib/format";
+import { selectedOptionsLabel } from "@/lib/cart";
 import {
   ORDER_STATUS_LABELS,
   ORDER_TYPE_LABELS,
@@ -488,7 +489,14 @@ export function OrderConfirmation({ id, whatsapp, restaurantName, googlePlaceUrl
                     ) : item.emoji ? (
                       <span className="text-xl">{item.emoji}</span>
                     ) : null}
-                    {item.quantity} × {item.name}
+                    <span>
+                      {item.quantity} × {item.name}
+                      {selectedOptionsLabel(item.selectedOptions) ? (
+                        <span className="block text-[11px] text-ink-muted">
+                          {selectedOptionsLabel(item.selectedOptions)}
+                        </span>
+                      ) : null}
+                    </span>
                   </span>
                   <span className="whitespace-nowrap font-medium text-ink">
                     {formatCOP(item.price * item.quantity)}

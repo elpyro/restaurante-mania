@@ -104,7 +104,7 @@ class ReceiptPrintService {
             (item) => pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                _row('${item.quantity} x ${item.name}', formatCop(item.subtotal)),
+                _row('${item.quantity} x ${item.displayName}', formatCop(item.subtotal)),
                 pw.Padding(
                   padding: const pw.EdgeInsets.only(left: 2, bottom: 3),
                   child: pw.Text(
@@ -333,7 +333,7 @@ class GroupedReceiptPrintService {
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
                     _row(
-                      '${item.quantity} x ${item.name}',
+                      '${item.quantity} x ${item.displayName}',
                       formatCop(item.subtotal),
                     ),
                     pw.Padding(

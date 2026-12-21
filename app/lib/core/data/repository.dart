@@ -506,7 +506,7 @@ class RestaurantRepository extends ChangeNotifier {
           id: id,
           label: name?.isNotEmpty == true ? name! : id,
           description: (row['description'] as String?) ?? '',
-          emoji: (row['emoji'] as String?) ?? 'ðŸ½�',
+          emoji: (row['emoji'] as String?) ?? '🍽️',
         );
         registerTenant(definition);
         discovered.add(definition);
@@ -1683,7 +1683,7 @@ class RestaurantRepository extends ChangeNotifier {
         // exista un perfil en `tenants/{id}/users` (reglas de Firestore).
         'ownerUid': uid,
         'preset': 'custom',
-        'emoji': 'ðŸ½�',
+        'emoji': '🍽️',
         'orderPrefix': prefix,
         'currency': 'COP',
         'city': '',
@@ -1864,7 +1864,7 @@ class RestaurantRepository extends ChangeNotifier {
         id: chosenId,
         label: name,
         description: 'Instancia creada desde la APK.',
-        emoji: 'ðŸ½�',
+        emoji: '🍽️',
       ),
     );
 
@@ -2743,8 +2743,8 @@ class RestaurantRepository extends ChangeNotifier {
 
   /// Recarga todo desde la web: pedidos, clientes, visitas, inventario,
   /// estados del menú y turnos de caja. La usa el gesto de «actualizar».
-  /// Sincronizaci��n completa (manual). Evitar usarla en pull-to-refresh de
-  /// pantallas espec��ficas para no leer colecciones innecesarias.
+  /// Sincronización completa (manual). Evitar usarla en pull-to-refresh de
+  /// pantallas específicas para no leer colecciones innecesarias.
   Future<void> refreshAll() async {
     await validateCurrentUserAccess();
     await syncPendingOrders();
@@ -5375,7 +5375,7 @@ class RestaurantRepository extends ChangeNotifier {
     required String description,
     required double price,
     required String categoryId,
-    String emoji = 'ðŸ½�',
+    String emoji = '🍽️',
   }) async {
     final category = categoryById(categoryId);
     final item = MenuItem(
@@ -5796,6 +5796,7 @@ class RestaurantRepository extends ChangeNotifier {
             quantity: line.quantity,
             emoji: line.emoji,
             imageUrl: line.imageUrl,
+            selectedOptions: line.selectedOptions,
           ),
         )
         .toList();
@@ -6262,6 +6263,7 @@ class RestaurantRepository extends ChangeNotifier {
             quantity: line.quantity,
             emoji: line.emoji,
             imageUrl: line.imageUrl,
+            selectedOptions: line.selectedOptions,
           ),
         )
         .toList();
@@ -6360,6 +6362,12 @@ class RestaurantRepository extends ChangeNotifier {
 
   /// Agrega items a un pedido existente en preparación.
   Future<void> addItemsToOrder(String orderId, List<CartLine> lines) async {
+    String lineKey(String menuItemId, List<OrderItemOption> options) {
+      if (options.isEmpty) return menuItemId;
+      final sig = options.map((o) => '${o.groupId}:${o.optionId}').toList()..sort();
+      return '$menuItemId|${sig.join("|")}';
+    }
+
     final index = _orders.indexWhere((o) => o.id == orderId);
     if (index < 0) return;
     final order = _orders[index];
@@ -6368,18 +6376,21 @@ class RestaurantRepository extends ChangeNotifier {
     } else {
       final combined = <String, CartLine>{};
       for (final item in order.items) {
-        combined[item.menuItemId] = CartLine(
+        final key = lineKey(item.menuItemId, item.selectedOptions);
+        combined[key] = CartLine(
           menuItemId: item.menuItemId,
           name: item.name,
           price: item.price,
           quantity: item.quantity,
           emoji: item.emoji,
           imageUrl: item.imageUrl,
+          selectedOptions: item.selectedOptions,
         );
       }
       for (final line in lines) {
-        final prev = combined[line.menuItemId];
-        combined[line.menuItemId] = CartLine(
+        final key = lineKey(line.menuItemId, line.selectedOptions);
+        final prev = combined[key];
+        combined[key] = CartLine(
           menuItemId: line.menuItemId,
           name: line.name,
           price: line.price,
@@ -6388,6 +6399,7 @@ class RestaurantRepository extends ChangeNotifier {
           imageUrl: line.imageUrl.isNotEmpty
               ? line.imageUrl
               : (prev?.imageUrl ?? ''),
+          selectedOptions: line.selectedOptions,
         );
       }
       _validateCartStock(combined.values.toList());
@@ -6395,10 +6407,14 @@ class RestaurantRepository extends ChangeNotifier {
     final newItems = [...order.items];
     final addedNames = <String>[];
     for (final line in lines) {
+      final key = lineKey(line.menuItemId, line.selectedOptions);
       final existing = newItems.indexWhere(
-        (i) => i.menuItemId == line.menuItemId,
+        (i) => lineKey(i.menuItemId, i.selectedOptions) == key,
       );
-      addedNames.add('${line.quantity}Ã— ${line.name}');
+      final optionsLabel = line.selectedOptions.isEmpty
+          ? ''
+          : ' (${line.selectedOptions.map((o) => o.optionName).join(', ')})';
+      addedNames.add('${line.quantity}x ${line.name}$optionsLabel');
       if (existing >= 0) {
         newItems[existing] = OrderItem(
           menuItemId: newItems[existing].menuItemId,
@@ -6409,6 +6425,7 @@ class RestaurantRepository extends ChangeNotifier {
           imageUrl: newItems[existing].imageUrl.isNotEmpty
               ? newItems[existing].imageUrl
               : line.imageUrl,
+          selectedOptions: newItems[existing].selectedOptions,
         );
       } else {
         newItems.add(
@@ -6419,6 +6436,7 @@ class RestaurantRepository extends ChangeNotifier {
             quantity: line.quantity,
             emoji: line.emoji,
             imageUrl: line.imageUrl,
+            selectedOptions: line.selectedOptions,
           ),
         );
       }
@@ -6603,7 +6621,7 @@ class RestaurantRepository extends ChangeNotifier {
 
   Future<void> cancelOrder(String orderId) => deleteOrder(orderId);
 
-  /// Elimina un pedido permanentemente. Si ten��a inventario descontado, lo
+  /// Elimina un pedido permanentemente. Si tenía inventario descontado, lo
   /// repone y libera la mesa antes de borrar.
   Future<void> deleteOrder(String orderId) async {
     final index = _orders.indexWhere((order) => order.id == orderId);
@@ -6632,7 +6650,7 @@ class RestaurantRepository extends ChangeNotifier {
             .doc(orderId)
             .delete();
       } catch (_) {
-        // Si falla la eliminaci��n remota, el pedido ya no queda en la app.
+        // Si falla la eliminación remota, el pedido ya no queda en la app.
       }
       return;
     }
@@ -7833,6 +7851,48 @@ class RestaurantRepository extends ChangeNotifier {
         .replaceAll(RegExp('[^a-z0-9]+'), '-')
         .replaceAll(RegExp('(^-|-\$)'), '');
     return normalized.isEmpty ? 'plato' : normalized;
+  }
+
+  Future<void> saveCategory(Category category) async {
+    final normalized = Category(
+      id: category.id.isEmpty ? newId('cat') : category.id,
+      name: category.name.trim(),
+      slug: category.slug.trim().isEmpty ? _slugify(category.name) : category.slug.trim(),
+      description: category.description.trim(),
+      order: category.order,
+      emoji: category.emoji.trim().isEmpty ? '🍽️' : category.emoji.trim(),
+    );
+    final index = _categories.indexWhere((c) => c.id == normalized.id);
+    if (index >= 0) {
+      _categories[index] = normalized;
+    } else {
+      _categories = [..._categories, normalized];
+    }
+    _categories.sort((a, b) => a.order.compareTo(b.order));
+    await _persistCategories();
+    notifyListeners();
+  }
+
+  Future<void> deleteCategory(String categoryId) async {
+    _categories = _categories.where((c) => c.id != categoryId).toList();
+    await _persistCategories();
+    notifyListeners();
+  }
+
+  Future<void> reorderCategories(List<Category> ordered) async {
+    _categories = [
+      for (var i = 0; i < ordered.length; i++)
+        Category(
+          id: ordered[i].id,
+          name: ordered[i].name,
+          slug: ordered[i].slug,
+          description: ordered[i].description,
+          order: i + 1,
+          emoji: ordered[i].emoji,
+        ),
+    ];
+    await _persistCategories();
+    notifyListeners();
   }
 
   Future<void> _persistCategories() async {

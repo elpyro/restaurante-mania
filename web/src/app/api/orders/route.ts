@@ -134,14 +134,29 @@ function mapOrderDocLite(doc: { id: string; data: Record<string, unknown> }): Or
   const items = Array.isArray(d.items)
     ? d.items
         .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object")
-        .map((entry) => ({
-          menuItemId: String(entry.menuItemId ?? ""),
-          name: String(entry.name ?? ""),
-          price: Number(entry.price ?? 0),
-          quantity: Number(entry.quantity ?? 0),
-          emoji: String(entry.emoji ?? ""),
-          imageUrl: String(entry.imageUrl ?? ""),
-        }))
+        .map((entry) => {
+          const rawSelected = Array.isArray(entry.selectedOptions)
+            ? (entry.selectedOptions as unknown[])
+                .filter((o): o is Record<string, unknown> => Boolean(o) && typeof o === "object")
+                .map((o) => ({
+                  groupId: String(o.groupId ?? ""),
+                  groupName: String(o.groupName ?? ""),
+                  optionId: String(o.optionId ?? ""),
+                  optionName: String(o.optionName ?? ""),
+                  priceDelta: Number(o.priceDelta ?? 0) || 0,
+                }))
+                .filter((o) => o.groupId && o.optionId && o.optionName)
+            : [];
+          return {
+            menuItemId: String(entry.menuItemId ?? ""),
+            name: String(entry.name ?? ""),
+            price: Number(entry.price ?? 0),
+            quantity: Number(entry.quantity ?? 0),
+            emoji: String(entry.emoji ?? ""),
+            imageUrl: String(entry.imageUrl ?? ""),
+            ...(rawSelected.length > 0 ? { selectedOptions: rawSelected } : {}),
+          };
+        })
     : [];
   return {
     id: String(d.id ?? doc.id),
