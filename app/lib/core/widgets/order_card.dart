@@ -26,14 +26,77 @@ class OrderCard extends StatelessWidget {
         OrderType.table => Icons.table_restaurant_outlined,
       };
 
+  static const _itemsTextStyle = TextStyle(
+    fontSize: 12,
+    color: Color(0xFF57534E),
+  );
+
+  static const _moreItemsTextStyle = TextStyle(
+    fontWeight: FontWeight.w800,
+    color: AppTheme.brandDark,
+  );
+
+  /// Resumen de ítems con hasta [visibleCount] productos visibles y
+  /// «+N más» en negrita para los restantes.
+  ///
+  /// [lastLabelOverride] permite acortar el nombre del último ítem visible
+  /// (por ejemplo con «…») para aprovechar las 3 líneas cuando el siguiente
+  /// plato tiene un nombre muy largo.
+  TextSpan _itemsSpan(
+    List<String> labels,
+    int visibleCount, {
+    String? lastLabelOverride,
+  }) {
+    final shownLabels = labels.take(visibleCount).toList(growable: false);
+    if (lastLabelOverride != null && shownLabels.isNotEmpty) {
+      shownLabels[shownLabels.length - 1] = lastLabelOverride;
+    }
+    final shown = shownLabels.join(' · ');
+    final remaining = labels.length - visibleCount;
+    return TextSpan(
+      style: _itemsTextStyle,
+      children: [
+        if (shown.isNotEmpty) TextSpan(text: shown),
+        if (remaining > 0)
+          TextSpan(
+            text: '${shown.isEmpty ? '' : ' · '}+$remaining más',
+            style: _moreItemsTextStyle,
+          ),
+      ],
+    );
+  }
+
+  /// Indica si el resumen cabe completo en un máximo de 3 líneas.
+  /// Usa exactamente el mismo estilo efectivo y configuración que `Text.rich`
+  /// para que la medición coincida con el `RenderParagraph` real.
+  bool _summaryFits(BuildContext context, TextSpan span, double maxWidth) {
+    final defaultTextStyle = DefaultTextStyle.of(context);
+    final effectiveSpan = TextSpan(
+      style: defaultTextStyle.style,
+      children: [span],
+    );
+    final painter = TextPainter(
+      text: effectiveSpan,
+      maxLines: 3,
+      textAlign: defaultTextStyle.textAlign ?? TextAlign.start,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      textWidthBasis: defaultTextStyle.textWidthBasis,
+      textHeightBehavior: defaultTextStyle.textHeightBehavior ??
+          DefaultTextHeightBehavior.maybeOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+    )..layout(maxWidth: maxWidth);
+    final fits = !painter.didExceedMaxLines;
+    painter.dispose();
+    return fits;
+  }
+
   @override
   Widget build(BuildContext context) {
     final isWebOrder = order.source == 'web';
-    final itemsSummary = order.items
-        .take(3)
+    final itemLabels = order.items
         .map((item) => '${item.quantity}× ${item.displayName}')
-        .join(' · ');
-    final remaining = order.items.length - 3;
+        .toList(growable: false);
 
     return Material(
       color: isWebOrder ? const Color(0xFFF0F9FF) : Colors.white,
@@ -174,26 +237,70 @@ class OrderCard extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 8),
-              Text.rich(
-                TextSpan(
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF57534E),
-                  ),
-                  children: [
-                    TextSpan(text: itemsSummary),
-                    if (remaining > 0)
-                      TextSpan(
-                        text: ' · +$remaining más',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.brandDark,
-                        ),
-                      ),
-                  ],
-                ),
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final maxWidth = constraints.maxWidth;
+                  final allSpan = _itemsSpan(itemLabels, itemLabels.length);
+                  var visibleCount = itemLabels.length;
+                  String? lastLabelOverride;
+                  if (itemLabels.length > 1 &&
+                      !_summaryFits(context, allSpan, maxWidth)) {
+                    // Busca cuántos ítems completos caben en 3 líneas junto a
+                    // «+N más». Si ni uno cabe, muestra al menos «+N más».
+                    var low = 0;
+                    var high = itemLabels.length - 1;
+                    visibleCount = 0;
+                    while (low <= high) {
+                      final mid = (low + high) ~/ 2;
+                      final span = _itemsSpan(itemLabels, mid);
+                      if (_summaryFits(context, span, maxWidth)) {
+                        visibleCount = mid;
+                        low = mid + 1;
+                      } else {
+                        high = mid - 1;
+                      }
+                    }
+
+                    // Si el siguiente plato tiene un nombre largo y no cabe
+                    // completo, incluye al menos un prefijo suyo con «…»
+                    // para aprovechar las líneas disponibles.
+                    if (visibleCount < itemLabels.length - 1) {
+                      final fullLabel = itemLabels[visibleCount];
+                      var lo = 4;
+                      var hi = fullLabel.length - 1;
+                      String? found;
+                      while (lo <= hi) {
+                        final mid = (lo + hi) ~/ 2;
+                        final truncated =
+                            '${fullLabel.substring(0, mid).trimRight()}…';
+                        final span = _itemsSpan(
+                          itemLabels,
+                          visibleCount + 1,
+                          lastLabelOverride: truncated,
+                        );
+                        if (_summaryFits(context, span, maxWidth)) {
+                          found = truncated;
+                          lo = mid + 1;
+                        } else {
+                          hi = mid - 1;
+                        }
+                      }
+                      if (found != null) {
+                        visibleCount += 1;
+                        lastLabelOverride = found;
+                      }
+                    }
+                  }
+                  return Text.rich(
+                    _itemsSpan(
+                      itemLabels,
+                      visibleCount,
+                      lastLabelOverride: lastLabelOverride,
+                    ),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                  );
+                },
               ),
               if (order.notes.trim().isNotEmpty) ...[
                 const SizedBox(height: 8),
