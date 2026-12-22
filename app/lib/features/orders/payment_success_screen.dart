@@ -37,6 +37,7 @@ class PaymentSuccessScreen extends StatefulWidget {
 
 class _PaymentSuccessScreenState extends State<PaymentSuccessScreen> {
   bool _printing = false;
+  bool _sharing = false;
 
   List<Order> _resolveOrders(RestaurantRepository repo) {
     final byId = {for (final o in repo.orders) o.id: o};
@@ -71,6 +72,37 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen> {
       );
     } finally {
       if (mounted) setState(() => _printing = false);
+    }
+  }
+
+  Future<void> _share() async {
+    if (_sharing) return;
+    setState(() => _sharing = true);
+    try {
+      final repo = context.read<RestaurantRepository>();
+      final orders = _resolveOrders(repo);
+      if (orders.isEmpty) {
+        throw Exception('No se encontró el pedido para compartir.');
+      }
+      if (orders.length == 1) {
+        await ReceiptPrintService(
+          order: orders.first,
+          settings: repo.settings,
+          showCustomerPhone: repo.canShowPhoneOnTicket(),
+        ).shareReceipt();
+      } else {
+        await GroupedReceiptPrintService(
+          orders: orders,
+          settings: repo.settings,
+        ).shareReceipt();
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo compartir el ticket: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _sharing = false);
     }
   }
 
@@ -193,6 +225,21 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen> {
                       )
                     : const Icon(Icons.print_outlined),
                 label: Text(_printing ? 'Imprimiendo...' : 'Imprimir ticket'),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: _sharing ? null : _share,
+                icon: _sharing
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.share_outlined),
+                label: Text(_sharing ? 'Compartiendo...' : 'Compartir ticket'),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),

@@ -186,6 +186,14 @@ class ReceiptPrintService {
     );
   }
 
+  Future<void> shareReceipt() async {
+    final bytes = await buildBytes();
+    await Printing.sharePdf(
+      bytes: bytes,
+      filename: 'Recibo ${order.code}.pdf',
+    );
+  }
+
   static pw.Widget _row(
     String label,
     String value, {
@@ -404,6 +412,15 @@ class GroupedReceiptPrintService {
       name: table != null ? 'Recibo Mesa $table' : 'Recibo agrupado',
       format: _receiptFormat,
       dynamicLayout: false,
+    );
+  }
+
+  Future<void> shareReceipt() async {
+    final bytes = await buildBytes();
+    final table = orders.isNotEmpty ? orders.first.tableNumber : null;
+    await Printing.sharePdf(
+      bytes: bytes,
+      filename: table != null ? 'Recibo Mesa $table.pdf' : 'Recibo agrupado.pdf',
     );
   }
 

@@ -41,6 +41,26 @@ Future<void> _printOrderReceipt(
   }
 }
 
+Future<void> _shareOrderReceipt(
+  BuildContext context,
+  Order order,
+  RestaurantSettings settings, {
+  bool showCustomerPhone = true,
+}) async {
+  try {
+    await ReceiptPrintService(
+      order: order,
+      settings: settings,
+      showCustomerPhone: showCustomerPhone,
+    ).shareReceipt();
+  } catch (error) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('No se pudo compartir el recibo: $error')),
+    );
+  }
+}
+
 void _showOrderItemImagePreview(
   BuildContext context, {
   required String imageUrl,
@@ -162,6 +182,16 @@ class OrderDetailScreen extends StatelessWidget {
                 tooltip: 'Imprimir recibo',
                 icon: const Icon(Icons.print_outlined),
                 onPressed: () => _printOrderReceipt(
+                  context,
+                  order,
+                  repository.settings,
+                  showCustomerPhone: repository.canShowPhoneOnTicket(),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Compartir recibo',
+                icon: const Icon(Icons.share_outlined),
+                onPressed: () => _shareOrderReceipt(
                   context,
                   order,
                   repository.settings,
