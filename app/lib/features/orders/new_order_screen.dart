@@ -608,7 +608,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         setState(() => _error = 'Escribe el nombre del cliente.');
         return;
       }
-      if (digits.length < 7) {
+      if (digits.length <= 5) {
         setState(() => _error = 'Escribe un teléfono válido.');
         return;
       }
@@ -617,7 +617,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         setState(() => _error = 'Escribe un nombre válido.');
         return;
       }
-      if (phone.isNotEmpty && digits.length < 7) {
+      if (phone.isNotEmpty && digits.length <= 5) {
         setState(() => _error = 'Escribe un teléfono válido.');
         return;
       }

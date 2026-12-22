@@ -56,7 +56,7 @@ export function Header({
       if (!raw) return;
       const p = JSON.parse(raw) as { customerPhone?: string; customerName?: string };
       const phone = (p.customerPhone ?? "").replace(/\D/g, "");
-      if (phone.length >= 7 || (p.customerName ?? "").trim().length >= 2) setHasProfile(true);
+      if (phone.length > 5 || (p.customerName ?? "").trim().length >= 2) setHasProfile(true);
     } catch {
       /* ignore */
     }

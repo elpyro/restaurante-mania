@@ -353,14 +353,14 @@ export function CheckoutForm() {
     const isTable = type === "table";
     if (!isTable) {
       if (customerName.trim().length < 2) found.push("Escribe tu nombre completo.");
-      if (customerPhone.replace(/\D/g, "").length < 7) {
-        found.push("Escribe un teléfono válido (mínimo 7 dígitos).");
+      if (customerPhone.replace(/\D/g, "").length < 6) {
+        found.push("Escribe un teléfono válido (mínimo 6 dígitos).");
       }
     } else {
       if (customerName.trim() && customerName.trim().length < 2) {
         found.push("Escribe un nombre válido o déjalo vacío.");
       }
-      if (customerPhone.trim() && customerPhone.replace(/\D/g, "").length < 7) {
+      if (customerPhone.trim() && customerPhone.replace(/\D/g, "").length < 6) {
         found.push("Escribe un teléfono válido o déjalo vacío.");
       }
     }

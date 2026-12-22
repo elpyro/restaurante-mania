@@ -52,7 +52,7 @@ function loadProfile(): Profile | null {
     const profile = JSON.parse(raw) as Profile;
     const phone = (profile.customerPhone ?? "").replace(/\D/g, "");
     const name = (profile.customerName ?? "").trim();
-    if (phone.length < 7 && name.length < 2) return null;
+    if (phone.length <= 5 && name.length < 2) return null;
     return {
       customerName: name,
       customerPhone: (profile.customerPhone ?? "").trim(),
@@ -88,7 +88,7 @@ function identityKeyFor(profile: Profile | null, dayKey: string): string {
     return state.identityKey;
   }
   const digits = (profile?.customerPhone ?? "").replace(/\D/g, "");
-  const identityKey = digits.length >= 7 ? `phone:${digits}` : getVisitorId();
+  const identityKey = digits.length > 5 ? `phone:${digits}` : getVisitorId();
   writeJson(stateKey(), { dayKey, identityKey } satisfies VisitState);
   return identityKey;
 }

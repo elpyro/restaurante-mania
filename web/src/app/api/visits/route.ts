@@ -208,7 +208,7 @@ export async function POST(request: Request) {
     input.registered === true ||
     input.registered === "true" ||
     text(input.customerName).length >= 2 ||
-    text(input.customerPhone).replace(/\D/g, "").length >= 7;
+    text(input.customerPhone).replace(/\D/g, "").length > 5;
 
   const visitorId = text(input.visitorId, 120);
   const dayKey = normalizeDayKey(input.dayKey, occurredAt);

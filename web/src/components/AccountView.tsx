@@ -107,7 +107,7 @@ export function AccountView() {
   const phoneDigits = profile.customerPhone.replace(/\D/g, "");
   const myOrders = orders.filter((o) => {
     const oPhone = (o.customerPhone || "").replace(/\D/g, "");
-    return phoneDigits.length >= 7 && oPhone === phoneDigits;
+    return phoneDigits.length > 5 && oPhone === phoneDigits;
   });
   const displayOrders = myOrders.length > 0 ? myOrders : orders;
 

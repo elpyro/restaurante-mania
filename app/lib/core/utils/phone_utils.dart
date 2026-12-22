@@ -17,10 +17,10 @@ String? whatsappNumberForCustomer(
 
   final countryDigits =
       restaurantCountryCode.replaceAll(RegExp(r'\D'), '');
-  if (countryDigits.isEmpty) return digits.length >= 7 ? digits : null;
+  if (countryDigits.isEmpty) return digits.length > 5 ? digits : null;
 
   if (digits.startsWith(countryDigits)) {
-    return digits.length >= countryDigits.length + 7 ? digits : null;
+    return digits.length > countryDigits.length + 5 ? digits : null;
   }
 
   // Si el número comienza con 0 local (ej. 0300...), quitar ceros iniciales
@@ -29,5 +29,5 @@ String? whatsappNumberForCustomer(
   if (digits.isEmpty) return null;
 
   final normalized = '$countryDigits$digits';
-  return normalized.length >= 7 ? normalized : null;
+  return normalized.length > 5 ? normalized : null;
 }

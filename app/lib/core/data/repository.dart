@@ -4209,6 +4209,15 @@ class RestaurantRepository extends ChangeNotifier {
     );
   }
 
+  Future<void> _syncCustomerInBackground(CustomerRecord customer) async {
+    try {
+      await _pushCustomerToServer(customer);
+    } catch (_) {
+      // Best-effort: el cliente queda en local y se reintenta en la próxima
+      // sincronización/backfill si no hay red.
+    }
+  }
+
   Future<void> pullServerCustomers() async {
     if (!useDirectFirestore && _serverUrl.isEmpty) return;
     try {
@@ -5756,7 +5765,7 @@ class RestaurantRepository extends ChangeNotifier {
         throw ArgumentError('Escribe el nombre del cliente.');
       }
       final digits = trimmedPhone.replaceAll(RegExp(r'\D'), '');
-      if (digits.length < 7) {
+      if (digits.length <= 5) {
         throw ArgumentError('Escribe un teléfono válido.');
       }
     }
@@ -6195,7 +6204,7 @@ class RestaurantRepository extends ChangeNotifier {
         throw ArgumentError('Escribe el nombre del cliente.');
       }
       final digits = trimmedPhone.replaceAll(RegExp(r'\D'), '');
-      if (digits.length < 7) {
+      if (digits.length <= 5) {
         throw ArgumentError('Escribe un teléfono válido.');
       }
     }
@@ -8075,7 +8084,7 @@ class RestaurantRepository extends ChangeNotifier {
 
   CustomerRecord? customerByPhone(String phone) {
     final normalized = phone.replaceAll(RegExp(r'\D'), '');
-    if (normalized.length < 7) return null;
+    if (normalized.length <= 5) return null;
     for (final c in _customers) {
       if (c.normalizedPhone == normalized) return c;
     }
@@ -8147,33 +8156,32 @@ class RestaurantRepository extends ChangeNotifier {
     return [...existing, clean];
   }
 
-  void _upsertCustomerFromOrder(Order order) {
+  CustomerRecord? _upsertCustomerFromOrder(Order order) {
     final normalized = order.customerPhone.replaceAll(RegExp(r'\D'), '');
-    if (normalized.length < 7) return;
+    if (normalized.length <= 5) return null;
     final name = order.customerName.trim();
     final address = order.deliveryAddress.trim();
     final idx = _customers.indexWhere((c) => c.normalizedPhone == normalized);
     final now = DateTime.now();
     if (idx < 0) {
-      _customers = [
-        ..._customers,
-        CustomerRecord(
-          id: 'cus_$normalized',
-          name: name,
-          phone: order.customerPhone.trim(),
-          address: address,
-          tags: const [],
-          notes: '',
-          createdAt: order.createdAt,
-          updatedAt: now,
-          lastOrderAt: order.createdAt,
-          orderCount: 1,
-          totalSpent: order.status == OrderStatus.cancelled ? 0 : order.total,
-          lastType: order.type,
-          addresses: address.isEmpty ? const [] : [address],
-        ),
-      ];
-      return;
+      final created = CustomerRecord(
+        id: 'cus_$normalized',
+        name: name,
+        phone: order.customerPhone.trim(),
+        address: address,
+        tags: const [],
+        notes: '',
+        createdAt: order.createdAt,
+        updatedAt: now,
+        lastOrderAt: order.createdAt,
+        orderCount: 1,
+        totalSpent: order.status == OrderStatus.cancelled ? 0 : order.total,
+        lastType: order.type,
+        addresses: address.isEmpty ? const [] : [address],
+      );
+      _customers = [..._customers, created];
+      unawaited(_syncCustomerInBackground(created));
+      return created;
     }
     final current = _customers[idx];
     final orders = _orders.where((o) {
@@ -8208,6 +8216,9 @@ class RestaurantRepository extends ChangeNotifier {
       totalSpent: orderCount > 0 ? totalSpent : current.totalSpent,
       lastType: last.type,
     );
+    final updated = _customers[idx];
+    unawaited(_syncCustomerInBackground(updated));
+    return updated;
   }
 
   Future<void> _rebuildCustomersFromOrders({bool persist = false}) async {
@@ -8219,7 +8230,7 @@ class RestaurantRepository extends ChangeNotifier {
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     for (final order in sortedOrders) {
       final normalized = order.customerPhone.replaceAll(RegExp(r'\D'), '');
-      if (normalized.length < 7) continue;
+      if (normalized.length <= 5) continue;
       final current = byPhone[normalized];
       final name = order.customerName.trim();
       final address = order.deliveryAddress.trim();

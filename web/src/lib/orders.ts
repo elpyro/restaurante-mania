@@ -189,16 +189,16 @@ export function validateOrderInput(
       errors.push("El nombre debe tener entre 2 y 80 caracteres.");
     }
     const phoneDigits = customerPhone.replace(/\D/g, "");
-    if (phoneDigits.length < 7 || phoneDigits.length > 15) {
-      errors.push("El teléfono debe tener entre 7 y 15 dígitos.");
+    if (phoneDigits.length < 6 || phoneDigits.length > 15) {
+      errors.push("El teléfono debe tener entre 6 y 15 dígitos.");
     }
   } else {
     if (customerName.length > 80) {
       errors.push("El nombre no puede superar 80 caracteres.");
     }
     const phoneDigits = customerPhone.replace(/\D/g, "");
-    if (customerPhone && (phoneDigits.length < 7 || phoneDigits.length > 15)) {
-      errors.push("El teléfono debe tener entre 7 y 15 dígitos.");
+    if (customerPhone && (phoneDigits.length < 6 || phoneDigits.length > 15)) {
+      errors.push("El teléfono debe tener entre 6 y 15 dígitos.");
     }
   }
 

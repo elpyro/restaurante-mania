@@ -231,23 +231,40 @@ export async function listDocuments<T>(
 ): Promise<T[]> {
   const config = readConfig();
   if (!config) return [];
-  const url = `${baseUrl(config)}/${collection}?key=${config.apiKey}&pageSize=200`;
-  const response = await fetch(url, {
-    headers: await authHeaders(),
-    next: { revalidate },
-  });
-  if (!response.ok) {
-    throw new Error(
-      `Firestore ${collection} respondió ${response.status}: ${await response.text()}`,
-    );
-  }
-  const payload = (await response.json()) as { documents?: FirestoreDocument[] };
-  return (payload.documents ?? []).map((document) =>
-    mapper({
-      id: docId(document),
-      data: decodeFields(document.fields ?? {}),
-    }),
-  );
+  const headers = await authHeaders();
+  const results: T[] = [];
+  let pageToken: string | undefined;
+  do {
+    const params = new URLSearchParams({
+      key: config.apiKey,
+      pageSize: "200",
+    });
+    if (pageToken) params.set("pageToken", pageToken);
+    const url = `${baseUrl(config)}/${collection}?${params.toString()}`;
+    const response = await fetch(url, {
+      headers,
+      next: { revalidate },
+    });
+    if (!response.ok) {
+      throw new Error(
+        `Firestore ${collection} respondió ${response.status}: ${await response.text()}`,
+      );
+    }
+    const payload = (await response.json()) as {
+      documents?: FirestoreDocument[];
+      nextPageToken?: string;
+    };
+    for (const document of payload.documents ?? []) {
+      results.push(
+        mapper({
+          id: docId(document),
+          data: decodeFields(document.fields ?? {}),
+        }),
+      );
+    }
+    pageToken = payload.nextPageToken;
+  } while (pageToken);
+  return results;
 }
 
 export async function getDocument<T>(
