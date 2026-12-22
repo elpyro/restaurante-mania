@@ -275,13 +275,18 @@ class _CrmScreenState extends State<CrmScreen> {
       for (var i = 0; i < 15; i++) {
         final day = start.add(Duration(days: i));
         final key = _dayKeyFromDate(day);
-        series.add(byDay[key] ?? _VisitDayStat(dayKey: key, total: 0, registered: 0));
+        series.add(
+          byDay[key] ?? _VisitDayStat(dayKey: key, total: 0, registered: 0),
+        );
       }
 
       final todayKey = _dayKeyFromDate(today);
-      final yesterdayKey = _dayKeyFromDate(today.subtract(const Duration(days: 1)));
-      final todayStat = byDay[todayKey] ?? const _VisitDayStat(dayKey: '', total: 0, registered: 0);
-      final yStat = byDay[yesterdayKey] ?? const _VisitDayStat(dayKey: '', total: 0, registered: 0);
+      final yesterdayKey =
+          _dayKeyFromDate(today.subtract(const Duration(days: 1)));
+      final todayStat = byDay[todayKey] ??
+          const _VisitDayStat(dayKey: '', total: 0, registered: 0);
+      final yStat = byDay[yesterdayKey] ??
+          const _VisitDayStat(dayKey: '', total: 0, registered: 0);
 
       if (!mounted) return;
       setState(() {
@@ -675,7 +680,6 @@ class _CrmScreenState extends State<CrmScreen> {
     final last7Total = last7.fold<int>(0, (s, d) => s + d.total);
     final prev7Total = prev7.fold<int>(0, (s, d) => s + d.total);
     final last7Reg = last7.fold<int>(0, (s, d) => s + d.registered);
-    final prev7Reg = prev7.fold<int>(0, (s, d) => s + d.registered);
 
     String trendLabel(int current, int previous) {
       if (previous == 0 && current == 0) return 'Sin cambio';
