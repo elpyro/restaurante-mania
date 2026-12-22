@@ -15,6 +15,7 @@ export type CustomColorKey =
   | "brand"
   | "accent"
   | "surface"
+  | "surfaceRaised"
   | "ink"
   | "heroFrom"
   | "heroTo"
@@ -27,7 +28,7 @@ export type SocialNetwork = "instagram" | "tiktok" | "facebook";
 export type SocialLinks = Partial<Record<SocialNetwork, string | null>>;
 export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
 
-/** DÃ­as en que el restaurante recibe pedidos, en orden de la semana. */
+/** Días en que el restaurante recibe pedidos, en orden de la semana. */
 export const WEEKDAYS: Weekday[] = [
   "mon",
   "tue",
@@ -41,10 +42,10 @@ export const WEEKDAYS: Weekday[] = [
 export const WEEKDAY_LABELS: Record<Weekday, string> = {
   mon: "Lun",
   tue: "Mar",
-  wed: "MiÃ©",
+  wed: "Mié",
   thu: "Jue",
   fri: "Vie",
-  sat: "SÃ¡b",
+  sat: "Sáb",
   sun: "Dom",
 };
 
@@ -70,15 +71,17 @@ export interface AiSearchConfig {
 
 export interface AppearanceConfig {
   preset: AppearancePreset;
-  /** `null` elimina la imagen; se acepta porque Firestore lo serializa asÃ­. */
+  /** `null` elimina la imagen; se acepta porque Firestore lo serializa así. */
   bannerUrl?: string | null;
   logoUrl?: string | null;
+  /** Imagen/GIF de fondo para la sección de categorías en la portada. */
+  categoryBackgroundUrl?: string | null;
   customColors?: CustomColors;
-  /** Enlaces que se muestran en el pie solo cuando estÃ¡n publicados. */
+  /** Enlaces que se muestran en el pie solo cuando están publicados. */
   socialLinks?: SocialLinks;
-  /** Enlace al mapa (Google Maps, Waze, etc.) del pie de pÃ¡gina. */
+  /** Enlace al mapa (Google Maps, Waze, etc.) del pie de página. */
   gpsUrl?: string | null;
-  /** Enlace a la ficha/reseÃ±as de Google del restaurante. */
+  /** Enlace a la ficha/reseñas de Google del restaurante. */
   googlePlaceUrl?: string | null;
 }
 
@@ -119,6 +122,16 @@ export interface RestaurantConfig {
   closeTime: string;
   ctaTitle: string;
   ctaDescription: string;
+  homeSourceLiveText: string;
+  homeSourceDemoText: string;
+  homeFavoritesTitle: string;
+  homeFavoritesSubtitle: string;
+  homeCategoriesTitle: string;
+  menuTitle: string;
+  menuDescription: string;
+  cartSubtitle: string;
+  cartNote: string;
+  orderSubtitle: string;
   currency: string;
   showOrderTypeOptions: boolean;
   /** MÃ¡ximo de mesas configurado en la APK; `0` = sin mesas. */
@@ -191,6 +204,7 @@ export const CUSTOM_COLOR_KEYS: CustomColorKey[] = [
   "brand",
   "accent",
   "surface",
+  "surfaceRaised",
   "ink",
   "heroFrom",
   "heroTo",
@@ -210,11 +224,11 @@ export function isDynamicUsageError(error: unknown): boolean {
  */
 export const DEFAULT_RESTAURANT_CONFIG: RestaurantConfig = {
   name: siteConfig.name,
-  slogan: "Cocina colombiana hecha con calma y servida con cariÃ±o.",
+  slogan: "Cocina colombiana hecha con calma y servida con cariño.",
   heroTitle: "El sabor de casa, a un clic de distancia.",
   heroDescription:
     "Pide tu bandeja paisa, un ajiaco bien caliente o una limonada de coco. Preparamos todo al momento y lo tienes listo en minutos.",
-  heroBadge: `ðŸ‡¨ðŸ‡´ Cocina colombiana Â· ${siteConfig.city}`,
+  heroBadge: `🇨🇴 Cocina colombiana · ${siteConfig.city}`,
   appearance: { preset: "mania", socialLinks: {} },
   phone: "300 123 4567",
   countryCode: "+57",
@@ -227,9 +241,20 @@ export const DEFAULT_RESTAURANT_CONFIG: RestaurantConfig = {
   openingDays: [...DEFAULT_OPENING_DAYS],
   openTime: DEFAULT_OPEN_TIME,
   closeTime: DEFAULT_CLOSE_TIME,
-  ctaTitle: "Â¿Hambre? Tu mesa o domicilio te espera.",
+  ctaTitle: "¿Hambre? Tu mesa o domicilio te espera.",
   ctaDescription:
-    "Abrimos todos los dÃ­as de Lunâ€“SÃ¡b 11:30â€“20:30. Haz tu pedido en lÃ­nea o escrÃ­benos por WhatsApp.",
+    "Abrimos todos los días de Lun–Sáb 11:30–20:30. Haz tu pedido en línea o escríbenos por WhatsApp.",
+  homeSourceLiveText: "Menú sincronizado en tiempo real",
+  homeSourceDemoText: "Modo demo con datos semilla",
+  homeFavoritesTitle: "Favoritos de la casa",
+  homeFavoritesSubtitle: "Desliza para descubrir los platos que más se piden.",
+  homeCategoriesTitle: "Un menú para cada antojo",
+  menuTitle: "Nuestro menú",
+  menuDescription:
+    "Todo se prepara al momento con ingredientes frescos. Busca por nombre o filtra por categoría; agrega tus favoritos al carrito y confirma en segundos.",
+  cartSubtitle: "Ajusta cantidades y continúa cuando estés listo.",
+  cartNote: "Pago contra entrega o en el restaurante.",
+  orderSubtitle: "Actualizamos el estado automáticamente.",
   currency: siteConfig.currency,
   showOrderTypeOptions: true,
   tableCount: 0,
@@ -242,31 +267,42 @@ export const DEFAULT_RESTAURANT_CONFIG: RestaurantConfig = {
 
 /**
  * Plantilla inicial de cualquier restaurante creado desde la APK o abierto por
- * un `?tenant=` nuevo. No incluye ciudad, paÃ­s ni platos tÃ­picos: el dueÃ±o la
+ * un `?tenant=` nuevo. No incluye ciudad, país ni platos típicos: el dueño la
  * reemplaza con sus propios datos desde el POS o el panel web.
  */
 export const GENERIC_RESTAURANT_CONFIG: RestaurantConfig = {
   name: "Restaurante de ejemplo",
-  slogan: "Comida lista para compartir, todos los dÃ­as.",
-  heroTitle: "Tu prÃ³xima comida empieza aquÃ­.",
+  slogan: "Comida lista para compartir, todos los días.",
+  heroTitle: "Tu próxima comida empieza aquí.",
   heroDescription:
-    "Explora el menÃº, elige tu platillo favorito y recÃ­belo en la mesa o en la puerta. Cada pedido se prepara al momento.",
-  heroBadge: "ðŸ½ï¸ MenÃº para todos",
+    "Explora el menú, elige tu platillo favorito y recíbelo en la mesa o en la puerta. Cada pedido se prepara al momento.",
+  heroBadge: "🍽️ Menú para todos",
   appearance: { preset: "tierra", socialLinks: {} },
   phone: "000 000 0000",
   countryCode: "+00",
   whatsapp: "+000000000000",
-  address: "DirecciÃ³n por definir",
+  address: "Dirección por definir",
   city: "Ciudad por definir",
-  hours: "Lunâ€“SÃ¡b 11:30â€“20:30",
+  hours: "Lun–Sáb 11:30–20:30",
   isOpen: true,
   timeZone: DEFAULT_TIME_ZONE,
   openingDays: [...DEFAULT_OPENING_DAYS],
   openTime: DEFAULT_OPEN_TIME,
   closeTime: DEFAULT_CLOSE_TIME,
-  ctaTitle: "Â¿Listo para pedir?",
+  ctaTitle: "¿Listo para pedir?",
   ctaDescription:
     "Elige tus platillos, confirma tu pedido y nosotros nos encargamos del resto.",
+  homeSourceLiveText: "Menú sincronizado en tiempo real",
+  homeSourceDemoText: "Modo demo con datos semilla",
+  homeFavoritesTitle: "Favoritos de la casa",
+  homeFavoritesSubtitle: "Desliza para descubrir los platos que más se piden.",
+  homeCategoriesTitle: "Un menú para cada antojo",
+  menuTitle: "Nuestro menú",
+  menuDescription:
+    "Todo se prepara al momento con ingredientes frescos. Busca por nombre o filtra por categoría; agrega tus favoritos al carrito y confirma en segundos.",
+  cartSubtitle: "Ajusta cantidades y continúa cuando estés listo.",
+  cartNote: "Pago contra entrega o en el restaurante.",
+  orderSubtitle: "Actualizamos el estado automáticamente.",
   currency: "USD",
   showOrderTypeOptions: true,
   tableCount: 0,
@@ -276,9 +312,9 @@ export const GENERIC_RESTAURANT_CONFIG: RestaurantConfig = {
   paymentMethodLabels: { cash: "Efectivo", card: "Tarjeta" },
   aiSearch: {
     description:
-      "Restaurante con pedidos en lÃ­nea, menÃº actualizado y atenciÃ³n cercana.",
-    keywords: "restaurante, menÃº, pedidos en lÃ­nea, comida",
-    serviceArea: "Zona de atenciÃ³n por definir",
+      "Restaurante con pedidos en línea, menú actualizado y atención cercana.",
+    keywords: "restaurante, menú, pedidos en línea, comida",
+    serviceArea: "Zona de atención por definir",
     highlights:
       "Platillos preparados al momento, pedidos sencillos, servicio amable",
   },
@@ -597,6 +633,7 @@ export function buildCustomTheme(colors: CustomColors): ThemePreset {
   const brand = colors.brand;
   const accent = colors.accent;
   const surface = colors.surface;
+  const surfaceRaised = colors.surfaceRaised;
   const ink = colors.ink;
   const footerInk =
     relativeLuminance(colors.footer) > 0.45 ? black : white;
@@ -604,8 +641,8 @@ export function buildCustomTheme(colors: CustomColors): ThemePreset {
   return {
     ...base,
     surface,
-    "surface-raised": mixColor(surface, white, 0.65),
-    "surface-muted": mixColor(surface, ink, 0.05),
+    "surface-raised": surfaceRaised,
+    "surface-muted": mixColor(surfaceRaised, ink, 0.05),
     ink,
     "ink-soft": mixColor(ink, surface, 0.25),
     "ink-muted": mixColor(ink, surface, 0.45),
@@ -677,6 +714,23 @@ function nonEmptyString(value: unknown, fallback: string): string {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : fallback;
 }
 
+/**
+ * Para textos editables de apariencia: si el campo no existe (config vieja) usa
+ * el fallback; si existe pero está vacío, respeta el vacío intencional ("sin
+ * semilla / no mostrar").
+ */
+function optionalAppearanceText(
+  raw: Record<string, unknown>,
+  key: string,
+  fallback: string,
+): string {
+  if (!(key in raw)) return fallback;
+  const value = raw[key];
+  if (typeof value !== "string") return fallback;
+  const text = value.trim();
+  return text;
+}
+
 function normalizeCountryCode(
   value: unknown,
   fallback: RestaurantConfig,
@@ -711,13 +765,17 @@ function normalizePhone(
 function normalizeCustomColors(value: unknown): CustomColors | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const raw = value as Record<string, unknown>;
-  const result = {} as CustomColors;
+  const result = {} as Partial<CustomColors>;
   for (const key of CUSTOM_COLOR_KEYS) {
     const color = normalizeHex(raw[key]);
     if (color) result[key] = color;
   }
-  return Object.keys(result).length === CUSTOM_COLOR_KEYS.length
-    ? result
+  // Compatibilidad: configs viejas (7 colores) no traían surfaceRaised.
+  if (!result.surfaceRaised && result.surface) {
+    result.surfaceRaised = mixColor(result.surface, "#ffffff", 0.65);
+  }
+  return CUSTOM_COLOR_KEYS.every((key) => typeof result[key] === "string")
+    ? (result as CustomColors)
     : undefined;
 }
 
@@ -782,12 +840,18 @@ function normalizeAppearance(
     typeof raw.logoUrl === "string" && isAllowedAssetUrl(raw.logoUrl)
       ? raw.logoUrl
       : undefined;
+  const categoryBackgroundUrl =
+    typeof raw.categoryBackgroundUrl === "string" &&
+    isAllowedAssetUrl(raw.categoryBackgroundUrl)
+      ? raw.categoryBackgroundUrl
+      : undefined;
   const gpsUrl = normalizeExternalUrl(raw.gpsUrl, 500);
   const googlePlaceUrl = normalizeExternalUrl(raw.googlePlaceUrl, 500);
   return {
     preset,
     ...(bannerUrl ? { bannerUrl } : {}),
     ...(logoUrl ? { logoUrl } : {}),
+    ...(categoryBackgroundUrl ? { categoryBackgroundUrl } : {}),
     ...(preset === "custom" && customColors ? { customColors } : {}),
     socialLinks: normalizeSocialLinks(raw.socialLinks),
     ...(gpsUrl ? { gpsUrl } : {}),
@@ -920,7 +984,7 @@ export function formatOpeningHours(config: Pick<
   const days = config.openingDays;
   let dayText: string;
   if (days.length === 7) {
-    dayText = "Todos los dÃ­as";
+    dayText = "Todos los días";
   } else if (days.length === 0) {
     return "Cerrado";
   } else {
@@ -929,10 +993,10 @@ export function formatOpeningHours(config: Pick<
       indices.every((index, i) => i === 0 || index === indices[i - 1] + 1) &&
       indices.length > 1;
     dayText = consecutive
-      ? `${WEEKDAY_LABELS[WEEKDAYS[indices[0]]]}â€“${WEEKDAY_LABELS[WEEKDAYS[indices[indices.length - 1]]]}`
+      ? `${WEEKDAY_LABELS[WEEKDAYS[indices[0]]]}–${WEEKDAY_LABELS[WEEKDAYS[indices[indices.length - 1]]]}`
       : indices.map((index) => WEEKDAY_LABELS[WEEKDAYS[index]]).join(", ");
   }
-  return `${dayText} ${config.openTime}â€“${config.closeTime}`;
+  return `${dayText} ${config.openTime}–${config.closeTime}`;
 }
 
 export function normalizeConfig(
@@ -955,13 +1019,14 @@ export function normalizeConfig(
   return {
     ...fallback,
     name: nonEmptyString(raw.name, fallback.name),
-    slogan: nonEmptyString(raw.slogan, fallback.slogan),
-    heroTitle: nonEmptyString(raw.heroTitle, fallback.heroTitle),
-    heroDescription: nonEmptyString(
-      raw.heroDescription,
+    slogan: optionalAppearanceText(raw, "slogan", fallback.slogan),
+    heroTitle: optionalAppearanceText(raw, "heroTitle", fallback.heroTitle),
+    heroDescription: optionalAppearanceText(
+      raw,
+      "heroDescription",
       fallback.heroDescription,
     ),
-    heroBadge: nonEmptyString(raw.heroBadge, fallback.heroBadge),
+    heroBadge: optionalAppearanceText(raw, "heroBadge", fallback.heroBadge),
     appearance: normalizeAppearance(raw.appearance, fallback),
     phone,
     countryCode,
@@ -975,11 +1040,46 @@ export function normalizeConfig(
     openingDays,
     openTime,
     closeTime,
-    ctaTitle: nonEmptyString(raw.ctaTitle, fallback.ctaTitle),
-    ctaDescription: nonEmptyString(
-      raw.ctaDescription,
+    ctaTitle: optionalAppearanceText(raw, "ctaTitle", fallback.ctaTitle),
+    ctaDescription: optionalAppearanceText(
+      raw,
+      "ctaDescription",
       fallback.ctaDescription,
     ),
+    homeSourceLiveText: optionalAppearanceText(
+      raw,
+      "homeSourceLiveText",
+      fallback.homeSourceLiveText,
+    ),
+    homeSourceDemoText: optionalAppearanceText(
+      raw,
+      "homeSourceDemoText",
+      fallback.homeSourceDemoText,
+    ),
+    homeFavoritesTitle: optionalAppearanceText(
+      raw,
+      "homeFavoritesTitle",
+      fallback.homeFavoritesTitle,
+    ),
+    homeFavoritesSubtitle: optionalAppearanceText(
+      raw,
+      "homeFavoritesSubtitle",
+      fallback.homeFavoritesSubtitle,
+    ),
+    homeCategoriesTitle: optionalAppearanceText(
+      raw,
+      "homeCategoriesTitle",
+      fallback.homeCategoriesTitle,
+    ),
+    menuTitle: optionalAppearanceText(raw, "menuTitle", fallback.menuTitle),
+    menuDescription: optionalAppearanceText(
+      raw,
+      "menuDescription",
+      fallback.menuDescription,
+    ),
+    cartSubtitle: optionalAppearanceText(raw, "cartSubtitle", fallback.cartSubtitle),
+    cartNote: optionalAppearanceText(raw, "cartNote", fallback.cartNote),
+    orderSubtitle: optionalAppearanceText(raw, "orderSubtitle", fallback.orderSubtitle),
     currency,
     showOrderTypeOptions:
       typeof raw.showOrderTypeOptions === "boolean"
@@ -1053,7 +1153,7 @@ const TEXT_LIMITS: Record<
 > = {
   name: { min: 2, max: 80 },
   slogan: { min: 0, max: 160 },
-  heroTitle: { min: 2, max: 120 },
+  heroTitle: { min: 0, max: 120 },
   heroDescription: { min: 0, max: 500 },
   heroBadge: { min: 0, max: 80 },
   phone: { min: 5, max: 40 },
@@ -1062,8 +1162,18 @@ const TEXT_LIMITS: Record<
   address: { min: 5, max: 160 },
   city: { min: 2, max: 80 },
   hours: { min: 2, max: 80 },
-  ctaTitle: { min: 2, max: 120 },
-  ctaDescription: { min: 2, max: 300 },
+  ctaTitle: { min: 0, max: 120 },
+  ctaDescription: { min: 0, max: 300 },
+  homeSourceLiveText: { min: 0, max: 120 },
+  homeSourceDemoText: { min: 0, max: 120 },
+  homeFavoritesTitle: { min: 0, max: 120 },
+  homeFavoritesSubtitle: { min: 0, max: 200 },
+  homeCategoriesTitle: { min: 0, max: 120 },
+  menuTitle: { min: 0, max: 120 },
+  menuDescription: { min: 0, max: 400 },
+  cartSubtitle: { min: 0, max: 200 },
+  cartNote: { min: 0, max: 200 },
+  orderSubtitle: { min: 0, max: 200 },
   currency: { min: 3, max: 3 },
 };
 
@@ -1310,7 +1420,7 @@ export function sanitizeConfigPatch(body: unknown): RestaurantConfigPatch {
           next.preset = appearance.preset;
         }
       }
-      for (const field of ["bannerUrl", "logoUrl"] as const) {
+      for (const field of ["bannerUrl", "logoUrl", "categoryBackgroundUrl"] as const) {
         if (!(field in appearance)) continue;
         const asset = appearance[field];
         if (asset === null || asset === "") {
@@ -1327,7 +1437,7 @@ export function sanitizeConfigPatch(body: unknown): RestaurantConfigPatch {
         const colors = normalizeCustomColors(appearance.customColors);
         if (!colors) {
           errors.push(
-            "appearance.customColors debe incluir los 7 colores en formato hexadecimal.",
+            "appearance.customColors debe incluir los 8 colores en formato hexadecimal.",
           );
         } else {
           next.customColors = colors;

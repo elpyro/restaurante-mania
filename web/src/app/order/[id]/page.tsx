@@ -26,9 +26,11 @@ export default async function OrderPage({
           <QrCode size={14} aria-hidden /> Pedido en curso
         </span>
         <h1 className="section-title mt-4">Sigue tu pedido</h1>
-        <p className="mt-2 flex items-center gap-1.5 text-sm text-ink-muted">
-          <Bell size={14} aria-hidden /> Actualizamos el estado automáticamente.
-        </p>
+        {config.orderSubtitle.trim() ? (
+          <p className="mt-2 flex items-center gap-1.5 text-sm text-ink-muted">
+            <Bell size={14} aria-hidden /> {config.orderSubtitle}
+          </p>
+        ) : null}
       </header>
       <OrderConfirmation
         id={id}

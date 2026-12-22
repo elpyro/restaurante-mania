@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, ShieldCheck, ShoppingBag, Trash2, Wallet } from "lucide-react";
+import { ArrowLeft, ShieldCheck, ShoppingBag, Trash2 } from "lucide-react";
 import { useCart } from "./CartProvider";
 import { QuantityStepper } from "./QuantityStepper";
 import { formatCOP } from "@/lib/format";
@@ -13,7 +13,11 @@ import { getClientTenantId } from "@/lib/client-tenant";
 import { DEFAULT_TENANT_ID, withTenant } from "@/lib/tenants";
 import { appendTableIntent, useTableIntentMesa } from "./TableIntentCapture";
 
-export function CartView() {
+export function CartView({
+  cartNote = "Pago contra entrega o en el restaurante.",
+}: {
+  cartNote?: string;
+}) {
   const { lines, totals, ready, setQuantity, remove, clear } = useCart();
   const [tenantId, setTenantId] = useState(DEFAULT_TENANT_ID);
   const tableMesa = useTableIntentMesa();
@@ -118,23 +122,8 @@ export function CartView() {
       </div>
 
       <aside className="surface-card h-fit p-5 lg:sticky lg:top-24">
-        <h2 className="inline-flex items-center gap-2 font-display text-xl font-bold text-ink">
-          <Wallet size={18} className="text-brand" aria-hidden /> Resumen
-        </h2>
-        <dl className="mt-4 space-y-2 text-sm">
-          <div className="flex justify-between">
-            <dt className="text-ink-muted">
-              Subtotal ({totals.count} producto{totals.count === 1 ? "" : "s"})
-            </dt>
-            <dd className="font-medium text-ink">{formatCOP(totals.subtotal)}</dd>
-          </div>
-          <div className="flex justify-between">
-            <dt className="text-ink-muted">Impuestos</dt>
-            <dd className="font-medium text-ink">
-              {totals.tax === 0 ? "Incluidos" : formatCOP(totals.tax)}
-            </dd>
-          </div>
-          <div className="flex justify-between border-t border-line pt-3 text-base">
+        <dl className="space-y-2 text-sm">
+          <div className="flex justify-between text-base">
             <dt className="font-bold text-ink">Total</dt>
             <dd className="font-bold text-brand-strong">{formatCOP(totals.total)}</dd>
           </div>
@@ -142,10 +131,12 @@ export function CartView() {
         <Link href={appendTableIntent(withTenant("/checkout", tenantId), tableMesa)} className="btn-primary mt-5 w-full">
           Continuar con el pedido <ArrowLeft size={15} className="rotate-180" aria-hidden />
         </Link>
-        <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs text-ink-muted">
-          <ShieldCheck size={13} className="text-accent" aria-hidden />
-          Pago contra entrega o en el restaurante.
-        </p>
+        {cartNote.trim() ? (
+          <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs text-ink-muted">
+            <ShieldCheck size={13} className="text-accent" aria-hidden />
+            {cartNote}
+          </p>
+        ) : null}
       </aside>
     </div>
   );

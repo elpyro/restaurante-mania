@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowRight, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowRight, Search, X } from "lucide-react";
 import { MenuItemCard } from "./MenuItemCard";
 import { searchMenuItems } from "@/lib/menu-search";
 import type { Category, MenuItem } from "@/lib/types";
@@ -20,25 +20,18 @@ export function MenuBrowser({
   initialQuery = "",
 }: Props) {
   const [query, setQuery] = useState(initialQuery);
-  const [activeCategory, setActiveCategory] = useState<string>("all");
 
-  const visible = useMemo(() => {
-    const byCategory =
-      activeCategory === "all"
-        ? items
-        : items.filter((item) => item.categorySlug === activeCategory);
-    return searchMenuItems(byCategory, query);
-  }, [items, activeCategory, query]);
+  const visible = useMemo(() => searchMenuItems(items, query), [items, query]);
 
   const grouped = useMemo(() => {
-    if (activeCategory !== "all" || query.trim()) return null;
+    if (query.trim()) return null;
     return categories
       .map((category) => ({
         category,
         items: items.filter((item) => item.categoryId === category.id),
       }))
       .filter((group) => group.items.length > 0);
-  }, [categories, items, activeCategory, query]);
+  }, [categories, items, query]);
 
   return (
     <div>
@@ -68,38 +61,6 @@ export function MenuBrowser({
               </button>
             ) : null}
           </label>
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
-            <span className="hidden shrink-0 text-ink-muted sm:block" aria-hidden>
-              <SlidersHorizontal size={17} />
-            </span>
-            <button
-              type="button"
-              onClick={() => setActiveCategory("all")}
-              aria-pressed={activeCategory === "all"}
-              className={`whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold transition ${
-                activeCategory === "all"
-                  ? "bg-ink text-surface"
-                  : "bg-surface-raised text-ink-soft hover:bg-brand-50 hover:text-brand-strong"
-              }`}
-            >
-              Todo
-            </button>
-            {categories.map((category) => (
-              <button
-                key={category.id}
-                type="button"
-                onClick={() => setActiveCategory(category.slug)}
-                aria-pressed={activeCategory === category.slug}
-                className={`whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold transition ${
-                  activeCategory === category.slug
-                    ? "bg-ink text-surface"
-                    : "bg-surface-raised text-ink-soft hover:bg-brand-50 hover:text-brand-strong"
-                }`}
-              >
-                {category.name}
-              </button>
-            ))}
-          </div>
         </div>
         <p className="mt-2 text-xs text-ink-muted" aria-live="polite">
           {visible.length} producto{visible.length === 1 ? "" : "s"} encontrado
@@ -118,10 +79,7 @@ export function MenuBrowser({
           </p>
           <button
             type="button"
-            onClick={() => {
-              setQuery("");
-              setActiveCategory("all");
-            }}
+            onClick={() => setQuery("")}
             className="btn-primary mt-5"
           >
             Ver todo el menú <ArrowRight size={15} aria-hidden />

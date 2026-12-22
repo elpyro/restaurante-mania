@@ -353,8 +353,8 @@ export function OrderConfirmation({ id, whatsapp, restaurantName, googlePlaceUrl
               ¡Gracias, {firstName}!
             </h2>
             <p className="mt-2 text-sm text-ink-soft">
-              Tu pedido <strong>{order.code}</strong> quedó registrado. La cocina
-              lo verá en tiempo real en la app administrativa.
+              Tu pedido <strong>{order.code}</strong> quedó registrado. Activa las
+              notificaciones para avisarte en tiempo real.
             </p>
           </div>
           <div className="rounded-2xl border border-accent-soft bg-surface-raised p-4 text-sm">
@@ -402,7 +402,7 @@ export function OrderConfirmation({ id, whatsapp, restaurantName, googlePlaceUrl
               </span>
             )}
             {soundEnabled ? <Bell size={16} aria-hidden /> : <Bell size={16} aria-hidden />}
-            {soundEnabled ? "Sonido activado" : "Activar avisos"}
+            {soundEnabled ? "Sonido activado" : "Activar notificaciones"}
           </button>
         </div>
         {cancelled ? (

@@ -1,5 +1,4 @@
 ﻿import type { Metadata } from "next";
-import { Sparkles } from "lucide-react";
 import { BillingBlockedBanner } from "@/components/BillingBlockedBanner";
 import { JsonLd } from "@/components/JsonLd";
 import { MenuBrowser } from "@/components/MenuBrowser";
@@ -73,15 +72,14 @@ export default async function MenuPage({
       />
 
       <header className="mb-8 max-w-3xl animate-fade-up">
-        <span className="chip border border-brand-200 bg-surface-raised text-brand-strong">
-          <Sparkles size={14} aria-hidden /> Catálogo
-        </span>
-        <h1 className="section-title mt-4">Nuestro menú</h1>
-        <p className="mt-3 text-sm leading-relaxed text-ink-muted sm:text-base">
-          Todo se prepara al momento con ingredientes frescos. Busca por nombre
-          o filtra por categoría; agrega tus favoritos al carrito y confirma en
-          segundos.
-        </p>
+        {config.menuTitle.trim() ? (
+          <h1 className="section-title">{config.menuTitle}</h1>
+        ) : null}
+        {config.menuDescription.trim() ? (
+          <p className="mt-3 text-sm leading-relaxed text-ink-muted sm:text-base">
+            {config.menuDescription}
+          </p>
+        ) : null}
       </header>
 
       <MenuBrowser

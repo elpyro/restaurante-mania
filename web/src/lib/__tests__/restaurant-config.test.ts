@@ -34,6 +34,7 @@ describe("configuración del restaurante", () => {
       brand: "#123456",
       accent: "#abcdef",
       surface: "#ffffff",
+      surfaceRaised: "#f8f8f8",
       ink: "#101010",
       heroFrom: "#eeeeee",
       heroTo: "#dddddd",
