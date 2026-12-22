@@ -94,8 +94,14 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
       .where((l) => l.menuItemId == menuItemId)
       .fold(0, (s, l) => s + l.quantity);
 
-  bool _hasOptions(MenuItem item) =>
+  bool _hasRequiredOptions(MenuItem item) =>
       item.optionGroups.any((g) => g.required && g.options.any((o) => o.available));
+
+  bool _hasAnyOptions(MenuItem item) =>
+      item.optionGroups.any((g) => g.options.any((o) => o.available));
+
+  bool _hasOptionalOnly(MenuItem item) =>
+      _hasAnyOptions(item) && !_hasRequiredOptions(item);
 
   bool _add(MenuItem item, {List<OrderItemOption> selectedOptions = const []}) {
     final repository = context.read<RestaurantRepository>();
@@ -130,7 +136,7 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
   }
 
   void _remove(MenuItem item) {
-    if (_hasOptions(item)) {
+    if (_hasRequiredOptions(item)) {
       _openOptionsDialog(item);
       return;
     }
@@ -156,7 +162,7 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
   }
 
   void _onAddTapped(MenuItem item) {
-    if (_hasOptions(item)) {
+    if (_hasRequiredOptions(item)) {
       _openOptionsDialog(item);
       return;
     }
@@ -164,7 +170,7 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
   }
 
   void _showDetail(MenuItem item) {
-    if (_hasOptions(item)) {
+    if (_hasRequiredOptions(item)) {
       _openOptionsDialog(item);
       return;
     }
@@ -181,6 +187,12 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
         initialQuantity: _qtyForItem(item.id),
         onAdd: () => _add(item),
         onRemove: () => _remove(item),
+        onPickOptions: _hasOptionalOnly(item)
+            ? () {
+                Navigator.of(context).pop();
+                _openOptionsDialog(item);
+              }
+            : null,
       ),
     );
   }
@@ -1317,12 +1329,14 @@ class _MenuItemDetailSheet extends StatefulWidget {
     required this.initialQuantity,
     required this.onAdd,
     required this.onRemove,
+    this.onPickOptions,
   });
 
   final MenuItem item;
   final int initialQuantity;
   final bool Function() onAdd;
   final void Function() onRemove;
+  final VoidCallback? onPickOptions;
 
   @override
   State<_MenuItemDetailSheet> createState() => _MenuItemDetailSheetState();
@@ -1581,6 +1595,20 @@ class _MenuItemDetailSheetState extends State<_MenuItemDetailSheet> {
                     onPressed: _openVideo,
                     icon: const Icon(Icons.play_circle_outline_rounded),
                     label: const Text('Ver video del plato'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(50),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                ],
+                if (widget.onPickOptions != null) ...[
+                  const SizedBox(height: 18),
+                  OutlinedButton.icon(
+                    onPressed: widget.onPickOptions,
+                    icon: const Icon(Icons.tune_rounded),
+                    label: const Text('Elegir opciones'),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(50),
                       shape: RoundedRectangleBorder(

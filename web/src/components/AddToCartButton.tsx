@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CircleCheck, Plus } from "lucide-react";
 import { useCart } from "./CartProvider";
-import { ItemOptionsDialog, hasRequiredOptionGroups, type SelectionState } from "./ItemOptionsDialog";
+import { ItemOptionsDialog, hasOptionGroups, hasRequiredOptionGroups, type SelectionState } from "./ItemOptionsDialog";
 import { cartLineId } from "@/lib/cart";
 import type { MenuItem, SelectedOption } from "@/lib/types";
 
@@ -28,7 +28,7 @@ export function AddToCartButton({
   const [limitedMsg, setLimitedMsg] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
   const [lastSelection, setLastSelection] = useState<SelectionState | undefined>(undefined);
-  const hasOptions = hasRequiredOptionGroups(item);
+  const hasOptions = hasOptionGroups(item);
   const matching = lines.filter((l) => l.menuItemId === item.id);
   const totalQty = matching.reduce((sum, l) => sum + l.quantity, 0);
   const line = !hasOptions ? matching[0] : undefined;

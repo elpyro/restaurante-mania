@@ -223,7 +223,7 @@ export function ItemOptionsDialog({ item, initialSelection, onSelectionChange, o
               {addedLines.map((line) => {
                 const key = cartLineId(line.menuItemId, line.selectedOptions);
                 const label = (line.selectedOptions ?? []).map((o) => o.optionName).join(", ") || line.name;
-                const unit = line.price + (line.selectedOptions ?? []).reduce((sum, o) => sum + (Number(o.priceDelta) || 0), 0);
+                const unit = line.price;
                 return (
                   <li key={key} className="flex items-center justify-between gap-3 text-sm">
                     <span className="min-w-0 text-ink">
@@ -273,6 +273,12 @@ export function ItemOptionsDialog({ item, initialSelection, onSelectionChange, o
 
   if (typeof document === "undefined") return null;
   return createPortal(dialog, document.body);
+}
+
+export function hasOptionGroups(item: Pick<MenuItem, "optionGroups">): boolean {
+  return (item.optionGroups ?? []).some((group) =>
+    (group.options ?? []).some((o) => o.available !== false),
+  );
 }
 
 export function hasRequiredOptionGroups(item: Pick<MenuItem, "optionGroups">): boolean {

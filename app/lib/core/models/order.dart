@@ -264,7 +264,12 @@ class OrderItem {
   final String imageUrl;
   final List<OrderItemOption> selectedOptions;
 
-  double get subtotal => price * quantity;
+  double get optionsDelta =>
+      selectedOptions.fold<double>(0, (sum, o) => sum + o.priceDelta);
+
+  double get unitPrice => price + optionsDelta;
+
+  double get subtotal => unitPrice * quantity;
 
   String get optionsLabel =>
       selectedOptions.map((o) => o.optionName).where((n) => n.isNotEmpty).join(', ');

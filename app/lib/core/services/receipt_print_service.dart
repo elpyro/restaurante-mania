@@ -108,7 +108,7 @@ class ReceiptPrintService {
                 pw.Padding(
                   padding: const pw.EdgeInsets.only(left: 2, bottom: 3),
                   child: pw.Text(
-                    '${formatCop(item.price)} c/u',
+                    '${formatCop(item.unitPrice)} c/u',
                     style: _small,
                   ),
                 ),
@@ -347,7 +347,7 @@ class GroupedReceiptPrintService {
                     pw.Padding(
                       padding: const pw.EdgeInsets.only(left: 2, bottom: 2),
                       child: pw.Text(
-                        '${formatCop(item.price)} c/u',
+                        '${formatCop(item.unitPrice)} c/u',
                         style: _small,
                       ),
                     ),

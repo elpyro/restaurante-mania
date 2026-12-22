@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { MessageCircle, Minus, Plus, ShoppingCart } from "lucide-react";
 import { useCart } from "./CartProvider";
-import { ItemOptionsDialog, hasRequiredOptionGroups, type SelectionState } from "./ItemOptionsDialog";
+import { ItemOptionsDialog, hasOptionGroups, hasRequiredOptionGroups, type SelectionState } from "./ItemOptionsDialog";
 import { cartLineId } from "@/lib/cart";
 import { formatCOP } from "@/lib/format";
 import { whatsappUrl } from "@/lib/site";
@@ -23,7 +23,9 @@ export function DishOrderActions({ item, whatsapp, restaurantName }: Props) {
   const [showOptions, setShowOptions] = useState(false);
   const [lastSelection, setLastSelection] = useState<SelectionState | undefined>(undefined);
 
-  const hasOptions = hasRequiredOptionGroups(item);
+  const hasRequiredOptions = hasRequiredOptionGroups(item);
+  const hasOptionalOptions = hasOptionGroups(item) && !hasRequiredOptions;
+  const hasOptions = hasRequiredOptions; // flujo principal (obligatorias)
   const matchingLines = lines.filter((l) => l.menuItemId === item.id);
   const qty = matchingLines.reduce((sum, l) => sum + l.quantity, 0);
   const singleLine = !hasOptions ? matchingLines[0] : undefined;
@@ -78,7 +80,16 @@ export function DishOrderActions({ item, whatsapp, restaurantName }: Props) {
           <span className="text-lg font-bold text-brand-strong">{multipliedPrice}</span>
         </div>
 
-        <div className="order-2 flex shrink-0 justify-end sm:order-3">
+        <div className="order-2 flex shrink-0 items-center justify-end gap-2 sm:order-3">
+          {hasOptionalOptions && !unavailable ? (
+            <button
+              type="button"
+              onClick={() => setShowOptions(true)}
+              className="inline-flex items-center justify-center rounded-full border border-line bg-surface-raised px-4 py-3 text-sm font-semibold text-ink-soft transition hover:bg-brand-50 active:scale-[0.98]"
+            >
+              Opciones
+            </button>
+          ) : null}
           {qty > 0 && !hasOptions ? (
             <div
               className="inline-flex items-center rounded-full border border-line bg-surface-raised shadow-sm"
