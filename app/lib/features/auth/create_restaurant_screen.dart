@@ -376,7 +376,7 @@ class _CreateRestaurantScreenState extends State<CreateRestaurantScreen> {
                                       RegExp(r'\D'),
                                       '',
                                     );
-                                    if (digits.length < 7) {
+                                    if (digits.length <= 5) {
                                       return 'Escribe un teléfono válido.';
                                     }
                                     return null;

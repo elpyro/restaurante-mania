@@ -27,12 +27,25 @@ enum AppearancePreset {
 const defaultCtaTitle = '¿Hambre? Tu mesa o domicilio te espera.';
 const defaultCtaDescription =
     'Abrimos todos los días de Lun–Sáb 11:30–20:30. Haz tu pedido en línea o escríbenos por WhatsApp.';
+const defaultHomeSourceLiveText = 'Menú sincronizado en tiempo real';
+const defaultHomeSourceDemoText = 'Modo demo con datos semilla';
+const defaultHomeFavoritesTitle = 'Favoritos de la casa';
+const defaultHomeFavoritesSubtitle =
+    'Desliza para descubrir los platos que más se piden.';
+const defaultHomeCategoriesTitle = 'Un menú para cada antojo';
+const defaultMenuTitle = 'Nuestro menú';
+const defaultMenuDescription =
+    'Todo se prepara al momento con ingredientes frescos. Busca por nombre o filtra por categoría; agrega tus favoritos al carrito y confirma en segundos.';
+const defaultCartSubtitle = 'Ajusta cantidades y continúa cuando estés listo.';
+const defaultCartNote = 'Pago contra entrega o en el restaurante.';
+const defaultOrderSubtitle = 'Actualizamos el estado automáticamente.';
 
 /// Colores base del estilo propio. La web deriva el resto de la paleta.
 const customColorKeys = <String>[
   'brand',
   'accent',
   'surface',
+  'surfaceRaised',
   'ink',
   'heroFrom',
   'heroTo',
@@ -43,6 +56,7 @@ const defaultCustomColors = <String, String>{
   'brand': '#fe7f12',
   'accent': '#059669',
   'surface': '#fffaf5',
+  'surfaceRaised': '#ffffff',
   'ink': '#1c1917',
   'heroFrom': '#fff8ed',
   'heroTo': '#ecfdf5',
@@ -63,9 +77,20 @@ class RestaurantAppearance {
     required this.heroBadge,
     this.ctaTitle = defaultCtaTitle,
     this.ctaDescription = defaultCtaDescription,
+    this.homeSourceLiveText = defaultHomeSourceLiveText,
+    this.homeSourceDemoText = defaultHomeSourceDemoText,
+    this.homeFavoritesTitle = defaultHomeFavoritesTitle,
+    this.homeFavoritesSubtitle = defaultHomeFavoritesSubtitle,
+    this.homeCategoriesTitle = defaultHomeCategoriesTitle,
+    this.menuTitle = defaultMenuTitle,
+    this.menuDescription = defaultMenuDescription,
+    this.cartSubtitle = defaultCartSubtitle,
+    this.cartNote = defaultCartNote,
+    this.orderSubtitle = defaultOrderSubtitle,
     this.preset = AppearancePreset.mania,
     this.bannerUrl,
     this.logoUrl,
+    this.categoryBackgroundUrl,
     this.customColors = defaultCustomColors,
     this.instagramUrl,
     this.tiktokUrl,
@@ -118,9 +143,20 @@ class RestaurantAppearance {
   final String heroBadge;
   final String ctaTitle;
   final String ctaDescription;
+  final String homeSourceLiveText;
+  final String homeSourceDemoText;
+  final String homeFavoritesTitle;
+  final String homeFavoritesSubtitle;
+  final String homeCategoriesTitle;
+  final String menuTitle;
+  final String menuDescription;
+  final String cartSubtitle;
+  final String cartNote;
+  final String orderSubtitle;
   final AppearancePreset preset;
   final String? bannerUrl;
   final String? logoUrl;
+  final String? categoryBackgroundUrl;
   final Map<String, String> customColors;
   final String? instagramUrl;
   final String? tiktokUrl;
@@ -135,11 +171,23 @@ class RestaurantAppearance {
     String? heroBadge,
     String? ctaTitle,
     String? ctaDescription,
+    String? homeSourceLiveText,
+    String? homeSourceDemoText,
+    String? homeFavoritesTitle,
+    String? homeFavoritesSubtitle,
+    String? homeCategoriesTitle,
+    String? menuTitle,
+    String? menuDescription,
+    String? cartSubtitle,
+    String? cartNote,
+    String? orderSubtitle,
     AppearancePreset? preset,
     String? bannerUrl,
     bool clearBanner = false,
     String? logoUrl,
     bool clearLogo = false,
+    String? categoryBackgroundUrl,
+    bool clearCategoryBackground = false,
     Map<String, String>? customColors,
     String? instagramUrl,
     bool clearInstagramUrl = false,
@@ -159,9 +207,23 @@ class RestaurantAppearance {
       heroBadge: heroBadge ?? this.heroBadge,
       ctaTitle: ctaTitle ?? this.ctaTitle,
       ctaDescription: ctaDescription ?? this.ctaDescription,
+      homeSourceLiveText: homeSourceLiveText ?? this.homeSourceLiveText,
+      homeSourceDemoText: homeSourceDemoText ?? this.homeSourceDemoText,
+      homeFavoritesTitle: homeFavoritesTitle ?? this.homeFavoritesTitle,
+      homeFavoritesSubtitle:
+          homeFavoritesSubtitle ?? this.homeFavoritesSubtitle,
+      homeCategoriesTitle: homeCategoriesTitle ?? this.homeCategoriesTitle,
+      menuTitle: menuTitle ?? this.menuTitle,
+      menuDescription: menuDescription ?? this.menuDescription,
+      cartSubtitle: cartSubtitle ?? this.cartSubtitle,
+      cartNote: cartNote ?? this.cartNote,
+      orderSubtitle: orderSubtitle ?? this.orderSubtitle,
       preset: preset ?? this.preset,
       bannerUrl: clearBanner ? null : bannerUrl ?? this.bannerUrl,
       logoUrl: clearLogo ? null : logoUrl ?? this.logoUrl,
+      categoryBackgroundUrl: clearCategoryBackground
+          ? null
+          : categoryBackgroundUrl ?? this.categoryBackgroundUrl,
       customColors: customColors ?? this.customColors,
       instagramUrl:
           clearInstagramUrl ? null : instagramUrl ?? this.instagramUrl,
@@ -182,10 +244,21 @@ class RestaurantAppearance {
         'heroBadge': heroBadge,
         'ctaTitle': ctaTitle,
         'ctaDescription': ctaDescription,
+        'homeSourceLiveText': homeSourceLiveText,
+        'homeSourceDemoText': homeSourceDemoText,
+        'homeFavoritesTitle': homeFavoritesTitle,
+        'homeFavoritesSubtitle': homeFavoritesSubtitle,
+        'homeCategoriesTitle': homeCategoriesTitle,
+        'menuTitle': menuTitle,
+        'menuDescription': menuDescription,
+        'cartSubtitle': cartSubtitle,
+        'cartNote': cartNote,
+        'orderSubtitle': orderSubtitle,
         'appearance': {
           'preset': preset.name,
           'bannerUrl': bannerUrl,
           'logoUrl': logoUrl,
+          'categoryBackgroundUrl': categoryBackgroundUrl,
           if (preset == AppearancePreset.custom)
             'customColors': Map<String, String>.from(customColors),
           'socialLinks': {
@@ -234,6 +307,10 @@ class RestaurantAppearance {
         }
       }
     }
+    // Compatibilidad: configs viejas (7 colores) no traían surfaceRaised.
+    if (!colors.containsKey('surfaceRaised') && colors.containsKey('surface')) {
+      colors['surfaceRaised'] = '#ffffff';
+    }
 
     return RestaurantAppearance(
       slogan: text('slogan', defaults.slogan),
@@ -242,11 +319,27 @@ class RestaurantAppearance {
       heroBadge: text('heroBadge', defaults.heroBadge),
       ctaTitle: text('ctaTitle', defaults.ctaTitle),
       ctaDescription: text('ctaDescription', defaults.ctaDescription),
+      homeSourceLiveText:
+          text('homeSourceLiveText', defaults.homeSourceLiveText),
+      homeSourceDemoText:
+          text('homeSourceDemoText', defaults.homeSourceDemoText),
+      homeFavoritesTitle:
+          text('homeFavoritesTitle', defaults.homeFavoritesTitle),
+      homeFavoritesSubtitle:
+          text('homeFavoritesSubtitle', defaults.homeFavoritesSubtitle),
+      homeCategoriesTitle:
+          text('homeCategoriesTitle', defaults.homeCategoriesTitle),
+      menuTitle: text('menuTitle', defaults.menuTitle),
+      menuDescription: text('menuDescription', defaults.menuDescription),
+      cartSubtitle: text('cartSubtitle', defaults.cartSubtitle),
+      cartNote: text('cartNote', defaults.cartNote),
+      orderSubtitle: text('orderSubtitle', defaults.orderSubtitle),
       preset: AppearancePreset.fromName(
         json['preset'] ?? nested['preset'] ?? defaults.preset.name,
       ),
       bannerUrl: asset('bannerUrl'),
       logoUrl: asset('logoUrl'),
+      categoryBackgroundUrl: asset('categoryBackgroundUrl'),
       customColors: colors.length == customColorKeys.length
           ? colors
           : Map<String, String>.from(defaultCustomColors),
@@ -285,9 +378,20 @@ class RestaurantAppearance {
           heroBadge == other.heroBadge &&
           ctaTitle == other.ctaTitle &&
           ctaDescription == other.ctaDescription &&
+          homeSourceLiveText == other.homeSourceLiveText &&
+          homeSourceDemoText == other.homeSourceDemoText &&
+          homeFavoritesTitle == other.homeFavoritesTitle &&
+          homeFavoritesSubtitle == other.homeFavoritesSubtitle &&
+          homeCategoriesTitle == other.homeCategoriesTitle &&
+          menuTitle == other.menuTitle &&
+          menuDescription == other.menuDescription &&
+          cartSubtitle == other.cartSubtitle &&
+          cartNote == other.cartNote &&
+          orderSubtitle == other.orderSubtitle &&
           preset == other.preset &&
           bannerUrl == other.bannerUrl &&
           logoUrl == other.logoUrl &&
+          categoryBackgroundUrl == other.categoryBackgroundUrl &&
           instagramUrl == other.instagramUrl &&
           tiktokUrl == other.tiktokUrl &&
           facebookUrl == other.facebookUrl &&
@@ -296,21 +400,32 @@ class RestaurantAppearance {
           jsonEncode(customColors) == jsonEncode(other.customColors);
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
         slogan,
         heroTitle,
         heroDescription,
         heroBadge,
         ctaTitle,
         ctaDescription,
+        homeSourceLiveText,
+        homeSourceDemoText,
+        homeFavoritesTitle,
+        homeFavoritesSubtitle,
+        homeCategoriesTitle,
+        menuTitle,
+        menuDescription,
+        cartSubtitle,
+        cartNote,
+        orderSubtitle,
         preset,
         bannerUrl,
         logoUrl,
+        categoryBackgroundUrl,
         instagramUrl,
         tiktokUrl,
         facebookUrl,
         gpsUrl,
         googlePlaceUrl,
         jsonEncode(customColors),
-      );
+      ]);
 }

@@ -16,6 +16,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { formatCOP, formatDateTime } from "@/lib/format";
+import { selectedOptionsLabel } from "@/lib/cart";
 import {
   ORDER_STATUS_LABELS,
   ORDER_TYPE_LABELS,
@@ -352,8 +353,8 @@ export function OrderConfirmation({ id, whatsapp, restaurantName, googlePlaceUrl
               ¡Gracias, {firstName}!
             </h2>
             <p className="mt-2 text-sm text-ink-soft">
-              Tu pedido <strong>{order.code}</strong> quedó registrado. La cocina
-              lo verá en tiempo real en la app administrativa.
+              Tu pedido <strong>{order.code}</strong> quedó registrado. Activa las
+              notificaciones para avisarte en tiempo real.
             </p>
           </div>
           <div className="rounded-2xl border border-accent-soft bg-surface-raised p-4 text-sm">
@@ -401,7 +402,7 @@ export function OrderConfirmation({ id, whatsapp, restaurantName, googlePlaceUrl
               </span>
             )}
             {soundEnabled ? <Bell size={16} aria-hidden /> : <Bell size={16} aria-hidden />}
-            {soundEnabled ? "Sonido activado" : "Activar avisos"}
+            {soundEnabled ? "Sonido activado" : "Activar notificaciones"}
           </button>
         </div>
         {cancelled ? (
@@ -488,7 +489,14 @@ export function OrderConfirmation({ id, whatsapp, restaurantName, googlePlaceUrl
                     ) : item.emoji ? (
                       <span className="text-xl">{item.emoji}</span>
                     ) : null}
-                    {item.quantity} × {item.name}
+                    <span>
+                      {item.quantity} × {item.name}
+                      {selectedOptionsLabel(item.selectedOptions) ? (
+                        <span className="block text-[11px] text-ink-muted">
+                          {selectedOptionsLabel(item.selectedOptions)}
+                        </span>
+                      ) : null}
+                    </span>
                   </span>
                   <span className="whitespace-nowrap font-medium text-ink">
                     {formatCOP(item.price * item.quantity)}

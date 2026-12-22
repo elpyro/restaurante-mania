@@ -84,6 +84,7 @@ const _presetCustomColors = <AppearancePreset, Map<String, String>>{
     'brand': '#fe7f12',
     'accent': '#059669',
     'surface': '#fffaf5',
+    'surfaceRaised': '#ffffff',
     'ink': '#1c1917',
     'heroFrom': '#fff8ed',
     'heroTo': '#ecfdf5',
@@ -93,6 +94,7 @@ const _presetCustomColors = <AppearancePreset, Map<String, String>>{
     'brand': '#e11d48',
     'accent': '#ea580c',
     'surface': '#fff8f5',
+    'surfaceRaised': '#ffffff',
     'ink': '#291312',
     'heroFrom': '#fff1f2',
     'heroTo': '#fff7ed',
@@ -102,6 +104,7 @@ const _presetCustomColors = <AppearancePreset, Map<String, String>>{
     'brand': '#16a34a',
     'accent': '#65a30d',
     'surface': '#f8fcf7',
+    'surfaceRaised': '#ffffff',
     'ink': '#10281c',
     'heroFrom': '#f0fdf4',
     'heroTo': '#f7fee7',
@@ -111,6 +114,7 @@ const _presetCustomColors = <AppearancePreset, Map<String, String>>{
     'brand': '#6366f1',
     'accent': '#22d3ee',
     'surface': '#0b1120',
+    'surfaceRaised': '#111827',
     'ink': '#f8fafc',
     'heroFrom': '#111827',
     'heroTo': '#0f172a',
@@ -120,6 +124,7 @@ const _presetCustomColors = <AppearancePreset, Map<String, String>>{
     'brand': '#b86a35',
     'accent': '#78716c',
     'surface': '#fbf7f2',
+    'surfaceRaised': '#ffffff',
     'ink': '#2b2118',
     'heroFrom': '#fdf8f3',
     'heroTo': '#f5f5f4',
@@ -129,6 +134,7 @@ const _presetCustomColors = <AppearancePreset, Map<String, String>>{
     'brand': '#05c7c7',
     'accent': '#0284c7',
     'surface': '#f4fbfb',
+    'surfaceRaised': '#ffffff',
     'ink': '#132a2e',
     'heroFrom': '#effefd',
     'heroTo': '#e0f2fe',
@@ -138,6 +144,7 @@ const _presetCustomColors = <AppearancePreset, Map<String, String>>{
     'brand': '#a855f7',
     'accent': '#db2777',
     'surface': '#fbf7ff',
+    'surfaceRaised': '#ffffff',
     'ink': '#24162f',
     'heroFrom': '#faf5ff',
     'heroTo': '#fce7f3',
@@ -162,6 +169,7 @@ const _colorLabels = <String, String>{
   'brand': 'Principal',
   'accent': 'Acento',
   'surface': 'Fondo',
+  'surfaceRaised': 'Fondo de tarjetas/secciones',
   'ink': 'Texto',
   'heroFrom': 'Portada inicio',
   'heroTo': 'Portada fin',
@@ -175,6 +183,16 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   final _heroBadgeController = TextEditingController();
   final _ctaTitleController = TextEditingController();
   final _ctaDescriptionController = TextEditingController();
+  final _homeSourceLiveController = TextEditingController();
+  final _homeSourceDemoController = TextEditingController();
+  final _homeFavoritesTitleController = TextEditingController();
+  final _homeFavoritesSubtitleController = TextEditingController();
+  final _homeCategoriesTitleController = TextEditingController();
+  final _menuTitleController = TextEditingController();
+  final _menuDescriptionController = TextEditingController();
+  final _cartSubtitleController = TextEditingController();
+  final _cartNoteController = TextEditingController();
+  final _orderSubtitleController = TextEditingController();
   final _instagramController = TextEditingController();
   final _tiktokController = TextEditingController();
   final _facebookController = TextEditingController();
@@ -183,6 +201,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   AppearancePreset _preset = AppearancePreset.mania;
   String? _bannerUrl;
   String? _logoUrl;
+  String? _categoryBackgroundUrl;
   Map<String, String> _customColors = Map<String, String>.from(
     defaultCustomColors,
   );
@@ -202,6 +221,16 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     _heroBadgeController.dispose();
     _ctaTitleController.dispose();
     _ctaDescriptionController.dispose();
+    _homeSourceLiveController.dispose();
+    _homeSourceDemoController.dispose();
+    _homeFavoritesTitleController.dispose();
+    _homeFavoritesSubtitleController.dispose();
+    _homeCategoriesTitleController.dispose();
+    _menuTitleController.dispose();
+    _menuDescriptionController.dispose();
+    _cartSubtitleController.dispose();
+    _cartNoteController.dispose();
+    _orderSubtitleController.dispose();
     _instagramController.dispose();
     _tiktokController.dispose();
     _facebookController.dispose();
@@ -217,6 +246,16 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     _heroBadgeController.text = appearance.heroBadge;
     _ctaTitleController.text = appearance.ctaTitle;
     _ctaDescriptionController.text = appearance.ctaDescription;
+    _homeSourceLiveController.text = appearance.homeSourceLiveText;
+    _homeSourceDemoController.text = appearance.homeSourceDemoText;
+    _homeFavoritesTitleController.text = appearance.homeFavoritesTitle;
+    _homeFavoritesSubtitleController.text = appearance.homeFavoritesSubtitle;
+    _homeCategoriesTitleController.text = appearance.homeCategoriesTitle;
+    _menuTitleController.text = appearance.menuTitle;
+    _menuDescriptionController.text = appearance.menuDescription;
+    _cartSubtitleController.text = appearance.cartSubtitle;
+    _cartNoteController.text = appearance.cartNote;
+    _orderSubtitleController.text = appearance.orderSubtitle;
     _instagramController.text = appearance.instagramUrl ?? '';
     _tiktokController.text = appearance.tiktokUrl ?? '';
     _facebookController.text = appearance.facebookUrl ?? '';
@@ -225,6 +264,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     _preset = appearance.preset;
     _bannerUrl = appearance.bannerUrl;
     _logoUrl = appearance.logoUrl;
+    _categoryBackgroundUrl = appearance.categoryBackgroundUrl;
     _customColors = Map<String, String>.from(appearance.customColors);
     setState(() {});
   }
@@ -236,9 +276,20 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     heroBadge: _heroBadgeController.text.trim(),
     ctaTitle: _ctaTitleController.text.trim(),
     ctaDescription: _ctaDescriptionController.text.trim(),
+    homeSourceLiveText: _homeSourceLiveController.text.trim(),
+    homeSourceDemoText: _homeSourceDemoController.text.trim(),
+    homeFavoritesTitle: _homeFavoritesTitleController.text.trim(),
+    homeFavoritesSubtitle: _homeFavoritesSubtitleController.text.trim(),
+    homeCategoriesTitle: _homeCategoriesTitleController.text.trim(),
+    menuTitle: _menuTitleController.text.trim(),
+    menuDescription: _menuDescriptionController.text.trim(),
+    cartSubtitle: _cartSubtitleController.text.trim(),
+    cartNote: _cartNoteController.text.trim(),
+    orderSubtitle: _orderSubtitleController.text.trim(),
     preset: _preset,
     bannerUrl: _bannerUrl,
     logoUrl: _logoUrl,
+    categoryBackgroundUrl: _categoryBackgroundUrl,
     customColors: Map<String, String>.from(_customColors),
     instagramUrl: _publishedUrl(_instagramController),
     tiktokUrl: _publishedUrl(_tiktokController),
@@ -345,10 +396,10 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           subtitle: 'JPG, PNG, WEBP o GIF. Se muestra debajo del texto.',
           url: _bannerUrl,
           uploading: _uploading,
-          onPick: () => unawaited(_pickAsset(isBanner: true)),
+          onPick: () => unawaited(_pickAsset(kind: 'banner')),
           onDelete: _bannerUrl == null
               ? null
-              : () => unawaited(_deleteAsset(isBanner: true)),
+              : () => unawaited(_deleteAsset(kind: 'banner')),
         ),
         const SizedBox(height: 10),
         _AssetCard(
@@ -356,10 +407,21 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           subtitle: 'JPG, PNG o WEBP con fondo transparente.',
           url: _logoUrl,
           uploading: _uploading,
-          onPick: () => unawaited(_pickAsset(isBanner: false)),
+          onPick: () => unawaited(_pickAsset(kind: 'logo')),
           onDelete: _logoUrl == null
               ? null
-              : () => unawaited(_deleteAsset(isBanner: false)),
+              : () => unawaited(_deleteAsset(kind: 'logo')),
+        ),
+        const SizedBox(height: 10),
+        _AssetCard(
+          title: 'Fondo de categorías (página principal)',
+          subtitle: 'JPG, PNG, WEBP o GIF. Se muestra detrás de toda la sección de categorías.',
+          url: _categoryBackgroundUrl,
+          uploading: _uploading,
+          onPick: () => unawaited(_pickAsset(kind: 'categoryBackground')),
+          onDelete: _categoryBackgroundUrl == null
+              ? null
+              : () => unawaited(_deleteAsset(kind: 'categoryBackground')),
         ),
         const SizedBox(height: 18),
         const Text(
@@ -406,67 +468,250 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           label: const Text('Editar colores propios'),
         ),
         const SizedBox(height: 18),
-        const Text(
-          'Textos de la portada',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+        Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFEDEAE6)),
+          ),
+          child: ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+            childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+            title: const Text(
+              'Textos de la portada',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            ),
+            subtitle: const Text(
+              'Página principal (en orden de aparición). Deja en blanco para ocultar.',
+              style: TextStyle(fontSize: 11, color: Color(0xFF78716C)),
+            ),
+            children: [
+              TextField(
+                controller: _sloganController,
+                maxLength: RestaurantAppearance.sloganMaxLength,
+                maxLines: 2,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Eslogan (hero)',
+                  helperText: 'Descripción corta del restaurante',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _heroTitleController,
+                maxLength: RestaurantAppearance.heroTitleMaxLength,
+                maxLines: 2,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(labelText: 'Título hero'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _heroDescriptionController,
+                maxLength: RestaurantAppearance.heroDescriptionMaxLength,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  labelText: 'Descripción hero',
+                  alignLabelWithHint: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _heroBadgeController,
+                maxLength: RestaurantAppearance.heroBadgeMaxLength,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(labelText: 'Etiqueta hero'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _homeSourceLiveController,
+                maxLength: 120,
+                decoration: const InputDecoration(
+                  labelText: 'Texto estado (menú sincronizado)',
+                  helperText: 'Página principal · se muestra cuando el menú está en vivo.',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _homeSourceDemoController,
+                maxLength: 120,
+                decoration: const InputDecoration(
+                  labelText: 'Texto estado (modo demo)',
+                  helperText: 'Página principal · se muestra cuando está en modo demo.',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _homeFavoritesTitleController,
+                maxLength: 120,
+                decoration: const InputDecoration(
+                  labelText: 'Título de favoritos',
+                  helperText: 'Página principal · sección de favoritos.',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _homeFavoritesSubtitleController,
+                maxLength: 200,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Subtítulo de favoritos',
+                  helperText: 'Página principal · sección de favoritos.',
+                  alignLabelWithHint: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _homeCategoriesTitleController,
+                maxLength: 120,
+                decoration: const InputDecoration(
+                  labelText: 'Título de categorías',
+                  helperText: 'Página principal · sección de categorías del menú.',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _ctaTitleController,
+                maxLength: RestaurantAppearance.ctaTitleMaxLength,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Título del bloque final (CTA)',
+                  helperText: 'Página principal · texto grande del bloque final.',
+                  alignLabelWithHint: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _ctaDescriptionController,
+                maxLength: RestaurantAppearance.ctaDescriptionMaxLength,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  labelText: 'Descripción del bloque final (CTA)',
+                  helperText:
+                      'Página principal · ejemplo: Abrimos todos los días de Lun–Sáb 11:30–20:30…',
+                  alignLabelWithHint: true,
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 10),
-        TextField(
-          controller: _sloganController,
-          maxLength: RestaurantAppearance.sloganMaxLength,
-          maxLines: 2,
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(
-            labelText: 'Eslogan',
-            helperText: 'Descripción corta del restaurante',
+        Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFEDEAE6)),
+          ),
+          child: ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+            childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+            title: const Text(
+              'Textos de la página menú',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            ),
+            subtitle: const Text(
+              'Página menú (en orden de aparición). Deja en blanco para ocultar.',
+              style: TextStyle(fontSize: 11, color: Color(0xFF78716C)),
+            ),
+            children: [
+              TextField(
+                controller: _menuTitleController,
+                maxLength: 120,
+                maxLines: 2,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Título del menú',
+                  helperText: 'Página menú · encabezado principal.',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _menuDescriptionController,
+                maxLength: 400,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  labelText: 'Descripción del menú',
+                  helperText: 'Página menú · texto bajo el título.',
+                  alignLabelWithHint: true,
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _heroTitleController,
-          maxLength: RestaurantAppearance.heroTitleMaxLength,
-          maxLines: 2,
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(labelText: 'Título hero'),
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _heroDescriptionController,
-          maxLength: RestaurantAppearance.heroDescriptionMaxLength,
-          maxLines: 4,
-          decoration: const InputDecoration(
-            labelText: 'Descripción hero',
-            alignLabelWithHint: true,
+        const SizedBox(height: 10),
+        Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFEDEAE6)),
+          ),
+          child: ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+            childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+            title: const Text(
+              'Textos de la página carrito',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            ),
+            subtitle: const Text(
+              'Página carrito. Deja en blanco para ocultar.',
+              style: TextStyle(fontSize: 11, color: Color(0xFF78716C)),
+            ),
+            children: [
+              TextField(
+                controller: _cartSubtitleController,
+                maxLength: 200,
+                maxLines: 2,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Subtítulo del carrito',
+                  helperText: 'Página carrito · texto bajo “Tu carrito”.',
+                  alignLabelWithHint: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _cartNoteController,
+                maxLength: 200,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Nota inferior',
+                  helperText: 'Página carrito · mensaje bajo el botón de continuar.',
+                  alignLabelWithHint: true,
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _heroBadgeController,
-          maxLength: RestaurantAppearance.heroBadgeMaxLength,
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(labelText: 'Etiqueta hero'),
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _ctaTitleController,
-          maxLength: RestaurantAppearance.ctaTitleMaxLength,
-          maxLines: 2,
-          decoration: const InputDecoration(
-            labelText: 'Título del bloque final',
-            helperText: 'Texto grande del bloque «Pedir ahora».',
-            alignLabelWithHint: true,
+        const SizedBox(height: 10),
+        Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFEDEAE6)),
           ),
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _ctaDescriptionController,
-          maxLength: RestaurantAppearance.ctaDescriptionMaxLength,
-          maxLines: 4,
-          decoration: const InputDecoration(
-            labelText: 'Descripción del bloque final',
-            helperText:
-                'Ejemplo: Abrimos todos los días de Lun–Sáb 11:30–20:30…',
-            alignLabelWithHint: true,
+          child: ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+            childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+            title: const Text(
+              'Textos de la página pedido',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            ),
+            subtitle: const Text(
+              'Página pedido. Deja en blanco para ocultar.',
+              style: TextStyle(fontSize: 11, color: Color(0xFF78716C)),
+            ),
+            children: [
+              TextField(
+                controller: _orderSubtitleController,
+                maxLength: 200,
+                maxLines: 2,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Subtítulo de la página pedido',
+                  helperText: 'Página pedido · texto bajo “Sigue tu pedido”.',
+                  alignLabelWithHint: true,
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 18),
@@ -590,15 +835,16 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     return 'Sincronizado';
   }
 
-  Future<void> _pickAsset({required bool isBanner}) async {
+  Future<void> _pickAsset({required String kind}) async {
     if (_uploading) return;
     final repository = context.read<RestaurantRepository>();
     setState(() => _uploading = true);
     try {
       final picker = ImagePicker();
-      // El banner animado de la web debe conservarse original (GIF animado).
-      // Las demas imagenes se comprimen/redimensionan para ahorrar Storage y datos.
-      final file = isBanner
+      // El banner/fondo animado debe conservarse original (GIF animado).
+      // Las demás imágenes se comprimen/redimensionan para ahorrar Storage y datos.
+      final keepOriginal = kind == 'banner' || kind == 'categoryBackground';
+      final file = keepOriginal
           ? await picker.pickImage(source: ImageSource.gallery)
           : await picker.pickImage(
               source: ImageSource.gallery,
@@ -617,43 +863,47 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       final service = MediaUploadService(
         authService: repository.authServiceForMedia,
       );
-      final prefix = isBanner ? 'banner' : 'logo';
+      final prefix = switch (kind) {
+        'banner' => 'banner',
+        'categoryBackground' => 'category-bg',
+        _ => 'logo',
+      };
       final name =
           'tenants/${repository.tenantId}/appearance/$prefix-${DateTime.now().millisecondsSinceEpoch}.${mime.split('/').last.replaceAll('jpeg', 'jpg')}';
       final url = await service.uploadFile(
         filePath: file.name.isNotEmpty ? file.name : file.path,
         objectName: name,
-        maxBytes: isBanner ? 6 * 1024 * 1024 : 2 * 1024 * 1024,
+        maxBytes: keepOriginal ? 6 * 1024 * 1024 : 2 * 1024 * 1024,
         bytes: bytes,
       );
       final next = _draft().copyWith(
-        bannerUrl: isBanner ? url : null,
-        logoUrl: isBanner ? null : url,
+        bannerUrl: kind == 'banner' ? url : null,
+        logoUrl: kind == 'logo' ? url : null,
+        categoryBackgroundUrl: kind == 'categoryBackground' ? url : null,
       );
       await repository.updateRestaurantAppearance(next);
       if (!mounted) return;
       _loadFrom(next);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isBanner
-                ? 'Banner publicado en la web.'
-                : 'Logo publicado en la web.',
-          ),
-        ),
-      );
+      final label = switch (kind) {
+        'banner' => 'Banner publicado en la web.',
+        'categoryBackground' => 'Fondo de categorías publicado en la web.',
+        _ => 'Logo publicado en la web.',
+      };
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(label)));
     } on MediaUploadException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
   }
 
-  Future<void> _deleteAsset({required bool isBanner}) async {
-    final url = isBanner ? _bannerUrl : _logoUrl;
+  Future<void> _deleteAsset({required String kind}) async {
+    final url = switch (kind) {
+      'banner' => _bannerUrl,
+      'categoryBackground' => _categoryBackgroundUrl,
+      _ => _logoUrl,
+    };
     if (url == null) return;
     final repository = context.read<RestaurantRepository>();
     try {
@@ -663,29 +913,27 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       await service.deleteUrl(url);
     } on MediaUploadException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
       return;
     }
     final next = _draft().copyWith(
-      bannerUrl: isBanner ? null : _bannerUrl,
-      logoUrl: isBanner ? _logoUrl : null,
-      clearBanner: isBanner,
-      clearLogo: !isBanner,
+      bannerUrl: kind == 'banner' ? null : _bannerUrl,
+      logoUrl: kind == 'logo' ? null : _logoUrl,
+      categoryBackgroundUrl:
+          kind == 'categoryBackground' ? null : _categoryBackgroundUrl,
+      clearBanner: kind == 'banner',
+      clearLogo: kind == 'logo',
+      clearCategoryBackground: kind == 'categoryBackground',
     );
     await repository.updateRestaurantAppearance(next);
     if (!mounted) return;
     _loadFrom(next);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          isBanner
-              ? 'Banner eliminado de la web.'
-              : 'Logo eliminado de la web.',
-        ),
-      ),
-    );
+    final label = switch (kind) {
+      'banner' => 'Banner eliminado de la web.',
+      'categoryBackground' => 'Fondo de categorías eliminado de la web.',
+      _ => 'Logo eliminado de la web.',
+    };
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(label)));
   }
 
   Future<void> _openColorDialog() async {
@@ -923,7 +1171,7 @@ class _ColorDialogState extends State<_ColorDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text(
-              'Elige los 7 colores base. La web genera los tonos claros y oscuros.',
+              'Elige los 8 colores base. La web genera los tonos claros y oscuros.',
               style: TextStyle(fontSize: 12, color: Color(0xFF78716C)),
             ),
             const SizedBox(height: 12),

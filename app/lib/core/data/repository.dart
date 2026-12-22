@@ -506,7 +506,7 @@ class RestaurantRepository extends ChangeNotifier {
           id: id,
           label: name?.isNotEmpty == true ? name! : id,
           description: (row['description'] as String?) ?? '',
-          emoji: (row['emoji'] as String?) ?? 'ðŸ½�',
+          emoji: (row['emoji'] as String?) ?? '🍽️',
         );
         registerTenant(definition);
         discovered.add(definition);
@@ -1683,7 +1683,7 @@ class RestaurantRepository extends ChangeNotifier {
         // exista un perfil en `tenants/{id}/users` (reglas de Firestore).
         'ownerUid': uid,
         'preset': 'custom',
-        'emoji': 'ðŸ½�',
+        'emoji': '🍽️',
         'orderPrefix': prefix,
         'currency': 'COP',
         'city': '',
@@ -1864,7 +1864,7 @@ class RestaurantRepository extends ChangeNotifier {
         id: chosenId,
         label: name,
         description: 'Instancia creada desde la APK.',
-        emoji: 'ðŸ½�',
+        emoji: '🍽️',
       ),
     );
 
@@ -2743,8 +2743,8 @@ class RestaurantRepository extends ChangeNotifier {
 
   /// Recarga todo desde la web: pedidos, clientes, visitas, inventario,
   /// estados del menú y turnos de caja. La usa el gesto de «actualizar».
-  /// Sincronizaci��n completa (manual). Evitar usarla en pull-to-refresh de
-  /// pantallas espec��ficas para no leer colecciones innecesarias.
+  /// Sincronización completa (manual). Evitar usarla en pull-to-refresh de
+  /// pantallas específicas para no leer colecciones innecesarias.
   Future<void> refreshAll() async {
     await validateCurrentUserAccess();
     await syncPendingOrders();
@@ -2787,6 +2787,22 @@ class RestaurantRepository extends ChangeNotifier {
   Future<void> refreshCashShifts() async {
     await _flushPendingCashShiftClosures();
     await pullCashShifts();
+  }
+
+  /// Recarga forzada de datos de caja/reporte desde servidor (sin caché local).
+  /// Se usa en reporte de ventas y cierre de caja para garantizar datos reales.
+  Future<void> refreshCurrentShiftReport() async {
+    if (!isOnline) {
+      throw StateError(
+        'Se requiere conexión a internet para actualizar el reporte de caja con datos reales.',
+      );
+    }
+    await _flushPendingCashShiftClosures();
+    await pullCashShifts();
+    await syncPendingOrders();
+    await _flushPendingOrderUpdates();
+    await pullServerOrders();
+    await ensureOrdersForShiftLoaded(_activeShift, force: true);
   }
 
   /// Refresh liviano para menǧ/catǭlogo.
@@ -3464,13 +3480,27 @@ class RestaurantRepository extends ChangeNotifier {
   Future<List<dynamic>?> _fetchOrdersForRange({
     required DateTime since,
     DateTime? until,
+    DateTime? paidSince,
+    DateTime? paidUntil,
   }) async {
     if (useDirectFirestore) {
       try {
         final sinceIso = since.toIso8601String();
-        final Map<String, dynamic> where;
+        final merged = <String, Map<String, dynamic>>{};
+
+        Future<void> runAndMerge(Map<String, dynamic> where) async {
+          final fetched = await _runOrdersQuery(where);
+          for (final raw in fetched) {
+            final id = (raw['id'] as String?)?.trim() ?? '';
+            if (id.isEmpty) continue;
+            merged[id] = raw;
+          }
+        }
+
+        // 1) Pedidos creados en el rango.
+        final Map<String, dynamic> createdWhere;
         if (until != null) {
-          where = {
+          createdWhere = {
             'compositeFilter': {
               'op': 'AND',
               'filters': [
@@ -3492,7 +3522,7 @@ class RestaurantRepository extends ChangeNotifier {
             }
           };
         } else {
-          where = {
+          createdWhere = {
             'fieldFilter': {
               'field': {'fieldPath': 'createdAt'},
               'op': 'GREATER_THAN_OR_EQUAL',
@@ -3500,14 +3530,58 @@ class RestaurantRepository extends ChangeNotifier {
             }
           };
         }
-        final fetched = await _runOrdersQuery(where);
-        _lastOrdersFetchSource = 'rango(${sinceIso.substring(0, 10)})';
+        await runAndMerge(createdWhere);
+
+        // 2) Pedidos pagados en el rango (incluye creados antes del turno).
+        final paidFrom = (paidSince ?? since).toIso8601String();
+        final paidTo = paidUntil ?? until;
+        final Map<String, dynamic> paidWhere;
+        if (paidTo != null) {
+          paidWhere = {
+            'compositeFilter': {
+              'op': 'AND',
+              'filters': [
+                {
+                  'fieldFilter': {
+                    'field': {'fieldPath': 'paidAt'},
+                    'op': 'GREATER_THAN_OR_EQUAL',
+                    'value': {'stringValue': paidFrom},
+                  }
+                },
+                {
+                  'fieldFilter': {
+                    'field': {'fieldPath': 'paidAt'},
+                    'op': 'LESS_THAN_OR_EQUAL',
+                    'value': {'stringValue': paidTo.toIso8601String()},
+                  }
+                },
+              ],
+            }
+          };
+        } else {
+          paidWhere = {
+            'fieldFilter': {
+              'field': {'fieldPath': 'paidAt'},
+              'op': 'GREATER_THAN_OR_EQUAL',
+              'value': {'stringValue': paidFrom},
+            }
+          };
+        }
+        try {
+          await runAndMerge(paidWhere);
+        } catch (e) {
+          debugPrint('[orders] runQuery rango paidAt falló: $e');
+        }
+
+        final fetched = merged.values.toList();
+        _lastOrdersFetchSource = 'rango(${sinceIso.substring(0, 10)}+paidAt)';
         _lastOrdersFetchCount = fetched.length;
         return fetched;
       } catch (e) {
         debugPrint('[orders] runQuery rango falló: $e');
       }
     }
+
     final sinceIso = since.toIso8601String();
     final query = <String, String>{'since': sinceIso, 'limit': '500'};
     if (until != null) query['until'] = until.toIso8601String();
@@ -3521,15 +3595,26 @@ class RestaurantRepository extends ChangeNotifier {
             : null;
     if (rawList is! List) return null;
     final out = <dynamic>[];
+    final seenIds = <String>{};
     for (final raw in rawList) {
       if (raw is! Map<String, dynamic>) continue;
+      final id = (raw['id'] as String?)?.trim() ?? '';
+      if (id.isNotEmpty && !seenIds.add(id)) continue;
       final createdAt = DateTime.tryParse((raw['createdAt'] as String?) ?? '');
-      if (createdAt == null) continue;
-      if (createdAt.isBefore(since)) continue;
-      if (until != null && createdAt.isAfter(until)) continue;
-      out.add(raw);
+      final paidAt = DateTime.tryParse((raw['paidAt'] as String?) ?? '');
+      final inCreatedRange = createdAt != null &&
+          !createdAt.isBefore(since) &&
+          (until == null || !createdAt.isAfter(until));
+      final paidFrom = paidSince ?? since;
+      final paidTo = paidUntil ?? until;
+      final inPaidRange = paidAt != null &&
+          !paidAt.isBefore(paidFrom) &&
+          (paidTo == null || !paidAt.isAfter(paidTo));
+      if (inCreatedRange || inPaidRange) {
+        out.add(raw);
+      }
     }
-    _lastOrdersFetchSource = 'api-rango';
+    _lastOrdersFetchSource = 'api-rango(+paidAt)';
     _lastOrdersFetchCount = out.length;
     return out;
   }
@@ -3567,6 +3652,9 @@ class RestaurantRepository extends ChangeNotifier {
     return pullOrdersForRange(
       since: shift.openedAt.subtract(const Duration(hours: 6)),
       until: end.add(const Duration(minutes: 30)),
+      // Incluye órdenes creadas antes pero pagadas dentro del turno.
+      paidSince: shift.openedAt,
+      paidUntil: end,
       cacheKey: 'shift:${shift.id}:${shift.closedAt?.toIso8601String() ?? 'open'}',
       force: force,
     );
@@ -3585,6 +3673,8 @@ class RestaurantRepository extends ChangeNotifier {
   Future<int> pullOrdersForRange({
     required DateTime since,
     DateTime? until,
+    DateTime? paidSince,
+    DateTime? paidUntil,
     String? cacheKey,
     bool force = false,
   }) async {
@@ -3609,7 +3699,7 @@ class RestaurantRepository extends ChangeNotifier {
     _loadingHistoryOrders = true;
     notifyListeners();
     try {
-      final rawList = await _fetchOrdersForRange(since: since, until: until);
+      final rawList = await _fetchOrdersForRange(since: since, until: until, paidSince: paidSince, paidUntil: paidUntil);
       if (rawList == null) return 0;
       final existingIds = _orders.map((o) => o.id).toSet();
       final imported = <Order>[];
@@ -4207,6 +4297,15 @@ class RestaurantRepository extends ChangeNotifier {
       body: customer.toJson(),
       query: {'id': customer.id},
     );
+  }
+
+  Future<void> _syncCustomerInBackground(CustomerRecord customer) async {
+    try {
+      await _pushCustomerToServer(customer);
+    } catch (_) {
+      // Best-effort: el cliente queda en local y se reintenta en la próxima
+      // sincronización/backfill si no hay red.
+    }
   }
 
   Future<void> pullServerCustomers() async {
@@ -5375,7 +5474,7 @@ class RestaurantRepository extends ChangeNotifier {
     required String description,
     required double price,
     required String categoryId,
-    String emoji = 'ðŸ½�',
+    String emoji = '🍽️',
   }) async {
     final category = categoryById(categoryId);
     final item = MenuItem(
@@ -5756,7 +5855,7 @@ class RestaurantRepository extends ChangeNotifier {
         throw ArgumentError('Escribe el nombre del cliente.');
       }
       final digits = trimmedPhone.replaceAll(RegExp(r'\D'), '');
-      if (digits.length < 7) {
+      if (digits.length <= 5) {
         throw ArgumentError('Escribe un teléfono válido.');
       }
     }
@@ -5796,6 +5895,7 @@ class RestaurantRepository extends ChangeNotifier {
             quantity: line.quantity,
             emoji: line.emoji,
             imageUrl: line.imageUrl,
+            selectedOptions: line.selectedOptions,
           ),
         )
         .toList();
@@ -6194,7 +6294,7 @@ class RestaurantRepository extends ChangeNotifier {
         throw ArgumentError('Escribe el nombre del cliente.');
       }
       final digits = trimmedPhone.replaceAll(RegExp(r'\D'), '');
-      if (digits.length < 7) {
+      if (digits.length <= 5) {
         throw ArgumentError('Escribe un teléfono válido.');
       }
     }
@@ -6262,6 +6362,7 @@ class RestaurantRepository extends ChangeNotifier {
             quantity: line.quantity,
             emoji: line.emoji,
             imageUrl: line.imageUrl,
+            selectedOptions: line.selectedOptions,
           ),
         )
         .toList();
@@ -6360,6 +6461,12 @@ class RestaurantRepository extends ChangeNotifier {
 
   /// Agrega items a un pedido existente en preparación.
   Future<void> addItemsToOrder(String orderId, List<CartLine> lines) async {
+    String lineKey(String menuItemId, List<OrderItemOption> options) {
+      if (options.isEmpty) return menuItemId;
+      final sig = options.map((o) => '${o.groupId}:${o.optionId}').toList()..sort();
+      return '$menuItemId|${sig.join("|")}';
+    }
+
     final index = _orders.indexWhere((o) => o.id == orderId);
     if (index < 0) return;
     final order = _orders[index];
@@ -6368,18 +6475,21 @@ class RestaurantRepository extends ChangeNotifier {
     } else {
       final combined = <String, CartLine>{};
       for (final item in order.items) {
-        combined[item.menuItemId] = CartLine(
+        final key = lineKey(item.menuItemId, item.selectedOptions);
+        combined[key] = CartLine(
           menuItemId: item.menuItemId,
           name: item.name,
           price: item.price,
           quantity: item.quantity,
           emoji: item.emoji,
           imageUrl: item.imageUrl,
+          selectedOptions: item.selectedOptions,
         );
       }
       for (final line in lines) {
-        final prev = combined[line.menuItemId];
-        combined[line.menuItemId] = CartLine(
+        final key = lineKey(line.menuItemId, line.selectedOptions);
+        final prev = combined[key];
+        combined[key] = CartLine(
           menuItemId: line.menuItemId,
           name: line.name,
           price: line.price,
@@ -6388,6 +6498,7 @@ class RestaurantRepository extends ChangeNotifier {
           imageUrl: line.imageUrl.isNotEmpty
               ? line.imageUrl
               : (prev?.imageUrl ?? ''),
+          selectedOptions: line.selectedOptions,
         );
       }
       _validateCartStock(combined.values.toList());
@@ -6395,10 +6506,14 @@ class RestaurantRepository extends ChangeNotifier {
     final newItems = [...order.items];
     final addedNames = <String>[];
     for (final line in lines) {
+      final key = lineKey(line.menuItemId, line.selectedOptions);
       final existing = newItems.indexWhere(
-        (i) => i.menuItemId == line.menuItemId,
+        (i) => lineKey(i.menuItemId, i.selectedOptions) == key,
       );
-      addedNames.add('${line.quantity}Ã— ${line.name}');
+      final optionsLabel = line.selectedOptions.isEmpty
+          ? ''
+          : ' (${line.selectedOptions.map((o) => o.optionName).join(', ')})';
+      addedNames.add('${line.quantity}x ${line.name}$optionsLabel');
       if (existing >= 0) {
         newItems[existing] = OrderItem(
           menuItemId: newItems[existing].menuItemId,
@@ -6409,6 +6524,7 @@ class RestaurantRepository extends ChangeNotifier {
           imageUrl: newItems[existing].imageUrl.isNotEmpty
               ? newItems[existing].imageUrl
               : line.imageUrl,
+          selectedOptions: newItems[existing].selectedOptions,
         );
       } else {
         newItems.add(
@@ -6419,6 +6535,7 @@ class RestaurantRepository extends ChangeNotifier {
             quantity: line.quantity,
             emoji: line.emoji,
             imageUrl: line.imageUrl,
+            selectedOptions: line.selectedOptions,
           ),
         );
       }
@@ -6603,7 +6720,7 @@ class RestaurantRepository extends ChangeNotifier {
 
   Future<void> cancelOrder(String orderId) => deleteOrder(orderId);
 
-  /// Elimina un pedido permanentemente. Si ten��a inventario descontado, lo
+  /// Elimina un pedido permanentemente. Si tenía inventario descontado, lo
   /// repone y libera la mesa antes de borrar.
   Future<void> deleteOrder(String orderId) async {
     final index = _orders.indexWhere((order) => order.id == orderId);
@@ -6632,7 +6749,7 @@ class RestaurantRepository extends ChangeNotifier {
             .doc(orderId)
             .delete();
       } catch (_) {
-        // Si falla la eliminaci��n remota, el pedido ya no queda en la app.
+        // Si falla la eliminación remota, el pedido ya no queda en la app.
       }
       return;
     }
@@ -7436,6 +7553,7 @@ class RestaurantRepository extends ChangeNotifier {
   /// Cierra el turno actual, guarda la foto de sus totales y abre uno nuevo.
   /// Los pedidos no se modifican: el nuevo turno empieza en cero porque su
   /// ventana de fechas comienza ahora.
+  /// Antes de calcular, refresca datos reales desde Firebase/servidor.
   Future<CashShift> closeShift({
     double? closingAmount,
     String notes = '',
@@ -7446,17 +7564,39 @@ class RestaurantRepository extends ChangeNotifier {
     if (_closingShift) {
       throw StateError('Ya hay un cierre de caja en curso.');
     }
-    if (_activeShift.isClosed) {
-      throw StateError('Este turno ya fue cerrado. Actualiza la pantalla.');
-    }
-    if (_pendingCashShiftClosures.containsKey(_activeShift.id)) {
+    if (!isOnline) {
       throw StateError(
-        'Este turno ya tiene un cierre pendiente de sincronización. Actualiza la pantalla.',
+        'Se requiere conexión a internet para cerrar caja con datos reales de Firebase.',
       );
     }
     _closingShift = true;
     try {
-    final now = DateTime.now();
+      final shiftIdBeforeRefresh = _activeShift.id;
+      await _flushPendingCashShiftClosures();
+      await syncPendingOrders();
+      await _flushPendingOrderUpdates();
+      if (_pendingOrderUpdates.isNotEmpty) {
+        throw StateError(
+          'Hay cambios de pedidos pendientes de sincronizar. Espera a que se sincronicen antes de cerrar caja.',
+        );
+      }
+      await pullCashShifts();
+      await pullServerOrders();
+      await ensureOrdersForShiftLoaded(_activeShift, force: true);
+      if (_activeShift.id != shiftIdBeforeRefresh) {
+        throw StateError(
+          'El turno cambió mientras se actualizaban los datos. Revisa la caja y vuelve a intentarlo.',
+        );
+      }
+      if (_activeShift.isClosed) {
+        throw StateError('Este turno ya fue cerrado. Actualiza la pantalla.');
+      }
+      if (_pendingCashShiftClosures.containsKey(_activeShift.id)) {
+        throw StateError(
+          'Este turno ya tiene un cierre pendiente de sincronización. Actualiza la pantalla.',
+        );
+      }
+      final now = DateTime.now();
     final orders = paidOrdersForShift(_activeShift);
     final totals = salesByPaymentMethodFor(orders);
     final salesTotal =
@@ -7835,6 +7975,48 @@ class RestaurantRepository extends ChangeNotifier {
     return normalized.isEmpty ? 'plato' : normalized;
   }
 
+  Future<void> saveCategory(Category category) async {
+    final normalized = Category(
+      id: category.id.isEmpty ? newId('cat') : category.id,
+      name: category.name.trim(),
+      slug: category.slug.trim().isEmpty ? _slugify(category.name) : category.slug.trim(),
+      description: category.description.trim(),
+      order: category.order,
+      emoji: category.emoji.trim().isEmpty ? '🍽️' : category.emoji.trim(),
+    );
+    final index = _categories.indexWhere((c) => c.id == normalized.id);
+    if (index >= 0) {
+      _categories[index] = normalized;
+    } else {
+      _categories = [..._categories, normalized];
+    }
+    _categories.sort((a, b) => a.order.compareTo(b.order));
+    await _persistCategories();
+    notifyListeners();
+  }
+
+  Future<void> deleteCategory(String categoryId) async {
+    _categories = _categories.where((c) => c.id != categoryId).toList();
+    await _persistCategories();
+    notifyListeners();
+  }
+
+  Future<void> reorderCategories(List<Category> ordered) async {
+    _categories = [
+      for (var i = 0; i < ordered.length; i++)
+        Category(
+          id: ordered[i].id,
+          name: ordered[i].name,
+          slug: ordered[i].slug,
+          description: ordered[i].description,
+          order: i + 1,
+          emoji: ordered[i].emoji,
+        ),
+    ];
+    await _persistCategories();
+    notifyListeners();
+  }
+
   Future<void> _persistCategories() async {
     await _prefs.setString(
       _kCategories,
@@ -8015,7 +8197,7 @@ class RestaurantRepository extends ChangeNotifier {
 
   CustomerRecord? customerByPhone(String phone) {
     final normalized = phone.replaceAll(RegExp(r'\D'), '');
-    if (normalized.length < 7) return null;
+    if (normalized.length <= 5) return null;
     for (final c in _customers) {
       if (c.normalizedPhone == normalized) return c;
     }
@@ -8087,33 +8269,32 @@ class RestaurantRepository extends ChangeNotifier {
     return [...existing, clean];
   }
 
-  void _upsertCustomerFromOrder(Order order) {
+  CustomerRecord? _upsertCustomerFromOrder(Order order) {
     final normalized = order.customerPhone.replaceAll(RegExp(r'\D'), '');
-    if (normalized.length < 7) return;
+    if (normalized.length <= 5) return null;
     final name = order.customerName.trim();
     final address = order.deliveryAddress.trim();
     final idx = _customers.indexWhere((c) => c.normalizedPhone == normalized);
     final now = DateTime.now();
     if (idx < 0) {
-      _customers = [
-        ..._customers,
-        CustomerRecord(
-          id: 'cus_$normalized',
-          name: name,
-          phone: order.customerPhone.trim(),
-          address: address,
-          tags: const [],
-          notes: '',
-          createdAt: order.createdAt,
-          updatedAt: now,
-          lastOrderAt: order.createdAt,
-          orderCount: 1,
-          totalSpent: order.status == OrderStatus.cancelled ? 0 : order.total,
-          lastType: order.type,
-          addresses: address.isEmpty ? const [] : [address],
-        ),
-      ];
-      return;
+      final created = CustomerRecord(
+        id: 'cus_$normalized',
+        name: name,
+        phone: order.customerPhone.trim(),
+        address: address,
+        tags: const [],
+        notes: '',
+        createdAt: order.createdAt,
+        updatedAt: now,
+        lastOrderAt: order.createdAt,
+        orderCount: 1,
+        totalSpent: order.status == OrderStatus.cancelled ? 0 : order.total,
+        lastType: order.type,
+        addresses: address.isEmpty ? const [] : [address],
+      );
+      _customers = [..._customers, created];
+      unawaited(_syncCustomerInBackground(created));
+      return created;
     }
     final current = _customers[idx];
     final orders = _orders.where((o) {
@@ -8148,6 +8329,9 @@ class RestaurantRepository extends ChangeNotifier {
       totalSpent: orderCount > 0 ? totalSpent : current.totalSpent,
       lastType: last.type,
     );
+    final updated = _customers[idx];
+    unawaited(_syncCustomerInBackground(updated));
+    return updated;
   }
 
   Future<void> _rebuildCustomersFromOrders({bool persist = false}) async {
@@ -8159,7 +8343,7 @@ class RestaurantRepository extends ChangeNotifier {
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     for (final order in sortedOrders) {
       final normalized = order.customerPhone.replaceAll(RegExp(r'\D'), '');
-      if (normalized.length < 7) continue;
+      if (normalized.length <= 5) continue;
       final current = byPhone[normalized];
       final name = order.customerName.trim();
       final address = order.deliveryAddress.trim();

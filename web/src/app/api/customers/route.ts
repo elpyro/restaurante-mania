@@ -110,7 +110,7 @@ export async function POST(request: Request) {
   const input = (body ?? {}) as CustomerPayload;
   const phone = String(input.phone ?? "").trim();
   const normalized = normalizePhone(String(input.normalizedPhone ?? phone));
-  if (normalized.length < 7) {
+  if (normalized.length <= 5) {
     return NextResponse.json(
       { ok: false, error: "Teléfono inválido" },
       { status: 400, headers: NO_STORE },

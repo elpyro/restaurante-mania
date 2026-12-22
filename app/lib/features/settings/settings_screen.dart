@@ -106,7 +106,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
       return;
     }
-    if (_phone.text.replaceAll(RegExp(r'\D'), '').length < 7) {
+    if (_phone.text.replaceAll(RegExp(r'\D'), '').length <= 5) {
       setState(() => _error = 'Escribe un teléfono válido (mínimo 7 dígitos).');
       return;
     }

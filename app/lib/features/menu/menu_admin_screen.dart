@@ -13,6 +13,7 @@ import '../../core/models/role.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
+import 'categories_admin_screen.dart';
 import '../../core/widgets/file_image_stub.dart' if (dart.library.io) '../../core/widgets/file_image_io.dart' as file_image;
 import '../inventory/inventory_screen.dart';
 
@@ -67,6 +68,7 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
           calories: draft.calories,
           prepMinutes: draft.prepMinutes,
           allergens: draft.allergens,
+          optionGroups: draft.optionGroups,
         ),
       );
     } else {
@@ -86,6 +88,7 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
           calories: draft.calories,
           prepMinutes: draft.prepMinutes,
           allergens: draft.allergens,
+          optionGroups: draft.optionGroups,
         ),
       );
     }
@@ -274,6 +277,23 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
                         },
                       ),
               ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: Row(
+              children: [
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const CategoriesAdminScreen()),
+                    );
+                  },
+                  icon: const Icon(Icons.category_outlined, size: 18),
+                  label: const Text('Categorías'),
+                ),
+              ],
             ),
           ),
           SizedBox(
@@ -525,6 +545,7 @@ class _MenuDraft {
     required this.calories,
     required this.prepMinutes,
     required this.allergens,
+    required this.optionGroups,
   });
 
   final String name;
@@ -539,6 +560,7 @@ class _MenuDraft {
   final int calories;
   final int prepMinutes;
   final List<String> allergens;
+  final List<MenuOptionGroup> optionGroups;
 }
 
 class _MenuEditorDialog extends StatefulWidget {
@@ -556,6 +578,54 @@ class _MenuEditorDialog extends StatefulWidget {
   State<_MenuEditorDialog> createState() => _MenuEditorDialogState();
 }
 
+class _OptionDraft {
+  _OptionDraft({
+    String? id,
+    String name = '',
+    String priceDelta = '',
+    this.available = true,
+  })  : id = id ?? _newId(),
+        name = TextEditingController(text: name),
+        priceDelta = TextEditingController(text: priceDelta);
+
+  final String id;
+  final TextEditingController name;
+  final TextEditingController priceDelta;
+  bool available;
+
+  void dispose() {
+    name.dispose();
+    priceDelta.dispose();
+  }
+}
+
+class _OptionGroupDraft {
+  _OptionGroupDraft({
+    String? id,
+    String name = '',
+    this.required = true,
+    this.maxSelect = 1,
+    List<_OptionDraft>? options,
+  })  : id = id ?? _newId(),
+        name = TextEditingController(text: name),
+        options = options ?? [_OptionDraft()];
+
+  final String id;
+  final TextEditingController name;
+  bool required;
+  int maxSelect;
+  final List<_OptionDraft> options;
+
+  void dispose() {
+    name.dispose();
+    for (final o in options) {
+      o.dispose();
+    }
+  }
+}
+
+String _newId() => DateTime.now().microsecondsSinceEpoch.toString();
+
 class _MenuEditorDialogState extends State<_MenuEditorDialog> {
   late final TextEditingController _name;
   late final TextEditingController _description;
@@ -569,6 +639,7 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
   late bool _featured;
   late List<Ingredient> _ingredients;
   late List<RecipeIngredient> _recipe;
+  late List<_OptionGroupDraft> _optionGroups;
   String? _error;
 
   @override
@@ -577,7 +648,7 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
     _name = TextEditingController(text: widget.item?.name ?? '');
     _description = TextEditingController(text: widget.item?.description ?? '');
     _price = TextEditingController(
-      text: widget.item == null ? '' : widget.item!.price.toStringAsFixed(0),
+      text: widget.item == null ? '' : _formatPrice(widget.item!.price),
     );
     _imageUrl = TextEditingController(text: widget.item?.imageUrl ?? '');
     _recipeSteps = TextEditingController(text: widget.item?.recipeSteps ?? '');
@@ -600,6 +671,26 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
     _featured = widget.item?.featured ?? false;
     _ingredients = List<Ingredient>.from(widget.ingredients);
     _recipe = List<RecipeIngredient>.from(widget.item?.recipe ?? const []);
+    _optionGroups = (widget.item?.optionGroups ?? const [])
+        .map(
+          (g) => _OptionGroupDraft(
+            id: g.id,
+            name: g.name,
+            required: g.required,
+            maxSelect: g.maxSelect < 1 ? 1 : g.maxSelect,
+            options: g.options
+                .map(
+                  (o) => _OptionDraft(
+                    id: o.id,
+                    name: o.name,
+                    priceDelta: o.priceDelta == 0 ? '' : _formatPrice(o.priceDelta),
+                    available: o.available,
+                  ),
+                )
+                .toList(),
+          ),
+        )
+        .toList();
   }
 
   @override
@@ -609,6 +700,12 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
     _price.dispose();
     _imageUrl.dispose();
     _recipeSteps.dispose();
+    _calories.dispose();
+    _prepMinutes.dispose();
+    _allergens.dispose();
+    for (final g in _optionGroups) {
+      g.dispose();
+    }
     super.dispose();
   }
 
@@ -730,9 +827,36 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
     );
   }
 
+  double? _parseDecimal(String raw) {
+    var text = raw.trim().replaceAll(' ', '');
+    if (text.isEmpty) return null;
+    final hasComma = text.contains(',');
+    final hasDot = text.contains('.');
+    if (hasComma && hasDot) {
+      final lastComma = text.lastIndexOf(',');
+      final lastDot = text.lastIndexOf('.');
+      if (lastComma > lastDot) {
+        text = text.replaceAll('.', '').replaceAll(',', '.');
+      } else {
+        text = text.replaceAll(',', '');
+      }
+    } else if (hasComma) {
+      text = text.replaceAll(',', '.');
+    }
+    return double.tryParse(text);
+  }
+
+  String _formatPrice(double value) {
+    if (value % 1 == 0) return value.toStringAsFixed(0);
+    var t = value.toStringAsFixed(2);
+    t = t.replaceAll(RegExp(r'0+$'), '');
+    t = t.replaceAll(RegExp(r'\.$'), '');
+    return t;
+  }
+
   void _save() {
     final name = _name.text.trim();
-    final price = double.tryParse(_price.text.replaceAll('.', '').trim());
+    final price = _parseDecimal(_price.text);
     if (name.length < 2) {
       setState(() => _error = 'Escribe el nombre del producto.');
       return;
@@ -755,6 +879,42 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
         .map((e) => e.trim())
         .where((e) => e.isNotEmpty)
         .toList();
+
+    final optionGroups = <MenuOptionGroup>[];
+    for (final g in _optionGroups) {
+      final gName = g.name.text.trim();
+      final options = <MenuOption>[];
+      for (final o in g.options) {
+        final oName = o.name.text.trim();
+        if (oName.isEmpty) continue;
+        options.add(
+          MenuOption(
+            id: o.id,
+            name: oName,
+            priceDelta: _parseDecimal(o.priceDelta.text) ?? 0,
+            available: o.available,
+          ),
+        );
+      }
+      if (gName.isEmpty && options.isEmpty) continue;
+      if (gName.isEmpty || options.isEmpty) {
+        setState(() => _error =
+            'Completa el nombre y al menos una opción en cada grupo de variantes.');
+        return;
+      }
+      final maxSelect = g.maxSelect < 1 ? 1 : g.maxSelect;
+      optionGroups.add(
+        MenuOptionGroup(
+          id: g.id,
+          name: gName,
+          required: g.required,
+          minSelect: g.required ? 1 : 0,
+          maxSelect: maxSelect > options.length ? options.length : maxSelect,
+          options: options,
+        ),
+      );
+    }
+
     Navigator.of(context).pop(
       _MenuDraft(
         name: name,
@@ -771,6 +931,7 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
         calories: calories < 0 ? 0 : calories,
         prepMinutes: prepMinutes < 0 ? 0 : prepMinutes,
         allergens: allergens,
+        optionGroups: optionGroups,
       ),
     );
   }
@@ -860,9 +1021,10 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
             const SizedBox(height: 10),
             TextField(
               controller: _price,
-              keyboardType: TextInputType.number,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: const InputDecoration(
                 labelText: 'Precio *',
+                hintText: '0,00',
                 prefixText: '\$ ',
               ),
             ),
@@ -1141,6 +1303,157 @@ class _MenuEditorDialogState extends State<_MenuEditorDialog> {
                 'puedes cambiarlo con la estrella del catálogo.',
               ),
             ),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Opciones / variantes',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.ink,
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () => setState(() => _optionGroups.add(_OptionGroupDraft())),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Agregar grupo'),
+                ),
+              ],
+            ),
+            const Text(
+              'Ej.: grupo "Sabor" con opciones Pepsi, Cola, Naranja. El cliente elige al pedir.',
+              style: TextStyle(fontSize: 10.5, color: Color(0xFF78716C)),
+            ),
+            const SizedBox(height: 8),
+            for (var gi = 0; gi < _optionGroups.length; gi++) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFAFAF9),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE7E5E4)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _optionGroups[gi].name,
+                            decoration: const InputDecoration(
+                              labelText: 'Nombre del grupo',
+                              hintText: 'Ej.: Sabor',
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Eliminar grupo',
+                          onPressed: () => setState(() {
+                            _optionGroups.removeAt(gi);
+                          }),
+                          icon: const Icon(Icons.delete_outline_rounded, color: AppTheme.danger),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        FilterChip(
+                          label: const Text('Obligatorio'),
+                          selected: _optionGroups[gi].required,
+                          onSelected: (v) => setState(() => _optionGroups[gi].required = v),
+                          showCheckmark: false,
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('M?x. opciones: ', style: TextStyle(fontSize: 11, color: Color(0xFF57534E))),
+                            DropdownButton<int>(
+                              value: _optionGroups[gi].maxSelect.clamp(1, 20),
+                              isDense: true,
+                              underline: const SizedBox.shrink(),
+                              items: [for (var n = 1; n <= 10; n++) DropdownMenuItem(value: n, child: Text('$n'))],
+                              onChanged: (v) => setState(() => _optionGroups[gi].maxSelect = v ?? 1),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text('Opciones', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppTheme.ink)),
+                    const SizedBox(height: 4),
+                    for (var oi = 0; oi < _optionGroups[gi].options.length; oi++) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: TextField(
+                                controller: _optionGroups[gi].options[oi].name,
+                                decoration: const InputDecoration(
+                                  labelText: 'Opci?n',
+                                  hintText: 'Ej.: Pepsi',
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              flex: 2,
+                              child: TextField(
+                                controller: _optionGroups[gi].options[oi].priceDelta,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                                decoration: const InputDecoration(
+                                  labelText: '+ precio',
+                                  hintText: '0',
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: _optionGroups[gi].options[oi].available ? 'Disponible (toca para ocultar)' : 'Oculta',
+                              onPressed: () => setState(() => _optionGroups[gi].options[oi].available = !_optionGroups[gi].options[oi].available),
+                              icon: Icon(
+                                _optionGroups[gi].options[oi].available ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+                                size: 18,
+                                color: _optionGroups[gi].options[oi].available ? AppTheme.success : const Color(0xFFA8A29E),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Quitar opci?n',
+                              onPressed: _optionGroups[gi].options.length <= 1
+                                  ? null
+                                  : () => setState(() {
+                                        _optionGroups[gi].options.removeAt(oi);
+                                      }),
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () => setState(() => _optionGroups[gi].options.add(_OptionDraft())),
+                        icon: const Icon(Icons.add_rounded, size: 16),
+                        label: const Text('Agregar opci?n'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
             const Text(
               'Receta y preparación (Visto solo por cocina)',
               style: TextStyle(

@@ -219,7 +219,7 @@ class _TableSheet extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          '${order.code} Â· ${order.customerName}',
+                          '${order.code} · ${order.customerName}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -241,7 +241,7 @@ class _TableSheet extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${order.status.label} Â· ${order.itemCount} productos',
+                    '${order.status.label} · ${order.itemCount} productos',
                     style: const TextStyle(
                       fontSize: 11,
                       color: Color(0xFF78716C),

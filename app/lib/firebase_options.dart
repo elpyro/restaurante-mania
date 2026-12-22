@@ -2,7 +2,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 /// Opciones de Firebase para web. Las plataformas nativas (Android/iOS)
-/// usan su configuraci�n nativa (google-services.json / GoogleService-Info.plist).
+/// usan su configuración nativa (google-services.json / GoogleService-Info.plist).
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) return web;

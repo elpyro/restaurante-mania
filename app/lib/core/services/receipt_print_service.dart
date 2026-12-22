@@ -104,11 +104,11 @@ class ReceiptPrintService {
             (item) => pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                _row('${item.quantity} x ${item.name}', formatCop(item.subtotal)),
+                _row('${item.quantity} x ${item.displayName}', formatCop(item.subtotal)),
                 pw.Padding(
                   padding: const pw.EdgeInsets.only(left: 2, bottom: 3),
                   child: pw.Text(
-                    '${formatCop(item.price)} c/u',
+                    '${formatCop(item.unitPrice)} c/u',
                     style: _small,
                   ),
                 ),
@@ -183,6 +183,14 @@ class ReceiptPrintService {
       name: 'Recibo ${order.code}',
       format: _receiptFormat,
       dynamicLayout: false,
+    );
+  }
+
+  Future<void> shareReceipt() async {
+    final bytes = await buildBytes();
+    await Printing.sharePdf(
+      bytes: bytes,
+      filename: 'Recibo ${order.code}.pdf',
     );
   }
 
@@ -333,13 +341,13 @@ class GroupedReceiptPrintService {
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
                     _row(
-                      '${item.quantity} x ${item.name}',
+                      '${item.quantity} x ${item.displayName}',
                       formatCop(item.subtotal),
                     ),
                     pw.Padding(
                       padding: const pw.EdgeInsets.only(left: 2, bottom: 2),
                       child: pw.Text(
-                        '${formatCop(item.price)} c/u',
+                        '${formatCop(item.unitPrice)} c/u',
                         style: _small,
                       ),
                     ),
@@ -404,6 +412,15 @@ class GroupedReceiptPrintService {
       name: table != null ? 'Recibo Mesa $table' : 'Recibo agrupado',
       format: _receiptFormat,
       dynamicLayout: false,
+    );
+  }
+
+  Future<void> shareReceipt() async {
+    final bytes = await buildBytes();
+    final table = orders.isNotEmpty ? orders.first.tableNumber : null;
+    await Printing.sharePdf(
+      bytes: bytes,
+      filename: table != null ? 'Recibo Mesa $table.pdf' : 'Recibo agrupado.pdf',
     );
   }
 

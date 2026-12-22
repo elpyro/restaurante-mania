@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:excel/excel.dart' hide Border;
@@ -17,6 +18,22 @@ import '../orders/new_order_screen.dart';
 
 enum _CrmSort { recent, name, spent, orders }
 
+enum _CustomerFilter { all, repeat, tagged }
+
+enum _VisitFilter { all, registered, anonymous }
+
+class _VisitDayStat {
+  const _VisitDayStat({
+    required this.dayKey,
+    required this.total,
+    required this.registered,
+  });
+  final String dayKey;
+  final int total;
+  final int registered;
+  int get anonymous => (total - registered).clamp(0, total);
+}
+
 class CrmScreen extends StatefulWidget {
   const CrmScreen({super.key});
 
@@ -28,6 +45,8 @@ class _CrmScreenState extends State<CrmScreen> {
   final _search = TextEditingController();
   String _query = '';
   _CrmSort _sort = _CrmSort.recent;
+  _CustomerFilter _filter = _CustomerFilter.all;
+  _VisitFilter _visitFilter = _VisitFilter.all;
   bool _showVisits = false;
   bool _exporting = false;
 
@@ -36,25 +55,46 @@ class _CrmScreenState extends State<CrmScreen> {
   bool _loadingCounts = true;
   String? _customersError;
   List<CustomerRecord> _allCustomers = const [];
+  List<CustomerRecord> _remoteCustomers = const [];
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _customersSub;
+  RestaurantRepository? _repo;
   int _page = 0;
   int _totalCustomers = 0;
 
   int _todayTotalVisits = 0;
   int _todayRegisteredVisits = 0;
+  int _yesterdayTotalVisits = 0;
+  int _yesterdayRegisteredVisits = 0;
+  List<_VisitDayStat> _visitSeries = const [];
+  DateTime? _visitsUpdatedAt;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadCustomers();
+      final repo = context.read<RestaurantRepository>();
+      _repo = repo;
+      repo.addListener(_onRepoChanged);
+      _subscribeCustomers();
       _loadVisitCounts();
     });
   }
 
   @override
   void dispose() {
+    _customersSub?.cancel();
+    _repo?.removeListener(_onRepoChanged);
     _search.dispose();
     super.dispose();
+  }
+
+  void _onRepoChanged() {
+    if (!mounted) return;
+    final resolved = _mergeCustomers(_remoteCustomers);
+    setState(() {
+      _allCustomers = resolved;
+      _totalCustomers = resolved.length;
+    });
   }
 
   String get _tenantId => context.read<RestaurantRepository>().tenantId;
@@ -79,127 +119,183 @@ class _CrmScreenState extends State<CrmScreen> {
     return '$y-$m-$d';
   }
 
-  Future<void> _loadCustomers() async {
+  DateTime _bogotaDate(DateTime now) {
+    final bogota = now.toUtc().subtract(const Duration(hours: 5));
+    return DateTime(bogota.year, bogota.month, bogota.day);
+  }
+
+  String _dayKeyFromDate(DateTime date) {
+    final y = date.year.toString().padLeft(4, '0');
+    final m = date.month.toString().padLeft(2, '0');
+    final d = date.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  String _shortDayLabel(String dayKey) {
+    final parts = dayKey.split('-');
+    if (parts.length != 3) return dayKey;
+    return '${parts[2]}/${parts[1]}';
+  }
+
+  String _customerKey(CustomerRecord c) {
+    final normalized = c.normalizedPhone;
+    return normalized.isNotEmpty ? normalized : c.id;
+  }
+
+  /// Combina los clientes de Firestore con los ya cargados en el repo. Así no
+  /// desaparecen clientes legacy (sin `lastOrderAt`/`normalizedPhone`) ni los
+  /// que aún no se han sincronizado desde la caché local.
+  List<CustomerRecord> _mergeCustomers(List<CustomerRecord> remote) {
+    final repo = context.read<RestaurantRepository>();
+    final byKey = <String, CustomerRecord>{};
+    for (final c in [...remote, ...repo.crmCustomers]) {
+      if (!c.hasPhone) continue;
+      final key = _customerKey(c);
+      final existing = byKey[key];
+      if (existing == null || c.updatedAt.isAfter(existing.updatedAt)) {
+        byKey[key] = c;
+      }
+    }
+    return byKey.values.toList()
+      ..sort((a, b) => b.lastOrderAt.compareTo(a.lastOrderAt));
+  }
+
+  List<CustomerRecord> _mapCustomerDocs(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  ) {
+    return docs
+        .map((d) {
+          final data = Map<String, dynamic>.from(d.data());
+          data['id'] = (data['id'] as String?)?.trim().isNotEmpty == true
+              ? data['id']
+              : d.id;
+          return CustomerRecord.fromJson(data);
+        })
+        .where((c) => c.hasPhone)
+        .toList();
+  }
+
+  Future<List<CustomerRecord>> _fetchCustomers(Source source) async {
+    // Sin orderBy: Firestore excluye de la consulta los documentos que no
+    // tienen el campo ordenado (p. ej. clientes legacy sin `lastOrderAt`).
+    // El orden se aplica en memoria en `_filtered`.
+    final snap = await _customersRef.get(GetOptions(source: source));
+    return _mapCustomerDocs(snap.docs);
+  }
+
+  void _applyResolvedCustomers(List<CustomerRecord> resolved) {
+    final totalPages = resolved.isEmpty
+        ? 1
+        : ((resolved.length - 1) ~/ _pageSize) + 1;
+    final maxPage = totalPages - 1;
+    setState(() {
+      _allCustomers = resolved;
+      _totalCustomers = resolved.length;
+      _loadingCustomers = false;
+      _customersError = null;
+      if (_page > maxPage) _page = maxPage;
+    });
+  }
+
+  /// Escucha la colección de clientes en tiempo real (snapshots). Incluye
+  /// eventos de caché local, por lo que sigue funcionando offline.
+  void _subscribeCustomers() {
     setState(() {
       _loadingCustomers = true;
       _customersError = null;
     });
+    _customersSub?.cancel();
+    _customersSub = _customersRef.snapshots().listen(
+      (snap) {
+        if (!mounted) return;
+        _remoteCustomers = _mapCustomerDocs(snap.docs);
+        _applyResolvedCustomers(_mergeCustomers(_remoteCustomers));
+      },
+      onError: (Object error) async {
+        // Fallback a cache nativa si el stream falla.
+        try {
+          final cached = await _fetchCustomers(Source.cache);
+          if (!mounted) return;
+          _remoteCustomers = cached;
+          _applyResolvedCustomers(_mergeCustomers(cached));
+        } catch (_) {
+          if (!mounted) return;
+          final fallback = context.read<RestaurantRepository>().crmCustomers;
+          setState(() {
+            _allCustomers = fallback;
+            _totalCustomers = fallback.length;
+            _loadingCustomers = false;
+            _customersError = fallback.isEmpty
+                ? 'No se pudieron cargar los clientes.'
+                : null;
+          });
+        }
+      },
+    );
+  }
+
+  /// Fuerza una lectura desde servidor al hacer pull-to-refresh. La vista en
+  /// tiempo real sigue activa y mantiene los datos si no hay conexión.
+  Future<void> _refreshCustomers() async {
     try {
-      // SDK nativo Firestore (cache offline nativa). Se carga la colección y se
-      // pagina en UI (15 por página). Para restaurantes el volumen es pequeño y
-      // el SDK evita relecturas con cache.
-      final snap = await _customersRef
-          .orderBy('lastOrderAt', descending: true)
-          .get(const GetOptions(source: Source.serverAndCache));
-      final customers = snap.docs
-          .map((d) {
-            final data = Map<String, dynamic>.from(d.data());
-            data['id'] = (data['id'] as String?)?.trim().isNotEmpty == true
-                ? data['id']
-                : d.id;
-            return CustomerRecord.fromJson(data);
-          })
-          .where((c) => c.hasPhone)
-          .toList();
-      int total = customers.length;
-      try {
-        final agg = await _customersRef
-            .where('normalizedPhone', isGreaterThan: '')
-            .count()
-            .get();
-        total = agg.count ?? total;
-      } catch (_) {
-        // Si count() no está disponible, usamos el total cargado.
-      }
+      final remote = await _fetchCustomers(Source.server);
       if (!mounted) return;
-      // Fallback: si el SDK no devuelve clientes (cache vacía/permisos), usa
-      // los clientes ya cargados en memoria por el repo.
-      final resolved = customers.isNotEmpty
-          ? customers
-          : context.read<RestaurantRepository>().crmCustomers;
-      setState(() {
-        _allCustomers = resolved;
-        _totalCustomers = customers.isNotEmpty ? total : resolved.length;
-        _loadingCustomers = false;
-        _page = 0;
-      });
-    } catch (e) {
-      // Fallback a cache nativa si falla servidor.
-      try {
-        final snap = await _customersRef
-            .orderBy('lastOrderAt', descending: true)
-            .get(const GetOptions(source: Source.cache));
-        final customers = snap.docs
-            .map((d) {
-              final data = Map<String, dynamic>.from(d.data());
-              data['id'] = (data['id'] as String?)?.trim().isNotEmpty == true
-                  ? data['id']
-                  : d.id;
-              return CustomerRecord.fromJson(data);
-            })
-            .where((c) => c.hasPhone)
-            .toList();
-        if (!mounted) return;
-        final resolved = customers.isNotEmpty
-            ? customers
-            : context.read<RestaurantRepository>().crmCustomers;
-        setState(() {
-          _allCustomers = resolved;
-          _totalCustomers = resolved.length;
-          _loadingCustomers = false;
-          _page = 0;
-        });
-      } catch (_) {
-        if (!mounted) return;
-        final fallback = context.read<RestaurantRepository>().crmCustomers;
-        setState(() {
-          _allCustomers = fallback;
-          _totalCustomers = fallback.length;
-          _loadingCustomers = false;
-          _customersError = fallback.isEmpty
-              ? 'No se pudieron cargar los clientes.'
-              : null;
-        });
-      }
+      _remoteCustomers = remote;
+      _applyResolvedCustomers(_mergeCustomers(remote));
+    } catch (_) {
+      // Sin red: se conserva la última vista del listener/caché.
     }
   }
 
   Future<void> _loadVisitCounts() async {
     setState(() => _loadingCounts = true);
     try {
-      final dayKey = _bogotaDayKey(DateTime.now());
-      int? total;
-      int? registered;
-      try {
-        final totalAgg =
-            await _visitsRef.where('dayKey', isEqualTo: dayKey).count().get();
-        total = totalAgg.count;
-      } catch (_) {
-        // fallback abajo
-      }
-      try {
-        final regAgg = await _visitsRef
-            .where('dayKey', isEqualTo: dayKey)
-            .where('registered', isEqualTo: true)
-            .count()
-            .get();
-        registered = regAgg.count;
-      } catch (_) {
-        // fallback abajo
+      final today = _bogotaDate(DateTime.now());
+      final start = today.subtract(const Duration(days: 14));
+      final startKey = _dayKeyFromDate(start);
+      final snap = await _visitsRef
+          .where('dayKey', isGreaterThanOrEqualTo: startKey)
+          .get(const GetOptions(source: Source.serverAndCache));
+
+      final byDay = <String, _VisitDayStat>{};
+      for (final doc in snap.docs) {
+        final data = doc.data();
+        final dayKey = (data['dayKey'] as String?)?.trim() ?? '';
+        if (dayKey.isEmpty) continue;
+        final registered = data['registered'] == true;
+        final prev = byDay[dayKey];
+        byDay[dayKey] = _VisitDayStat(
+          dayKey: dayKey,
+          total: (prev?.total ?? 0) + 1,
+          registered: (prev?.registered ?? 0) + (registered ? 1 : 0),
+        );
       }
 
-      if (total == null || registered == null) {
-        // Fallback confiable: lee solo docs del día y calcula conteos.
-        final snap =
-            await _visitsRef.where('dayKey', isEqualTo: dayKey).get();
-        total ??= snap.size;
-        registered ??= snap.docs.where((d) => d.data()['registered'] == true).length;
+      final series = <_VisitDayStat>[];
+      for (var i = 0; i < 15; i++) {
+        final day = start.add(Duration(days: i));
+        final key = _dayKeyFromDate(day);
+        series.add(
+          byDay[key] ?? _VisitDayStat(dayKey: key, total: 0, registered: 0),
+        );
       }
+
+      final todayKey = _dayKeyFromDate(today);
+      final yesterdayKey =
+          _dayKeyFromDate(today.subtract(const Duration(days: 1)));
+      final todayStat = byDay[todayKey] ??
+          const _VisitDayStat(dayKey: '', total: 0, registered: 0);
+      final yStat = byDay[yesterdayKey] ??
+          const _VisitDayStat(dayKey: '', total: 0, registered: 0);
 
       if (!mounted) return;
       setState(() {
-        _todayTotalVisits = total ?? 0;
-        _todayRegisteredVisits = registered ?? 0;
+        _visitSeries = series;
+        _todayTotalVisits = todayStat.total;
+        _todayRegisteredVisits = todayStat.registered;
+        _yesterdayTotalVisits = yStat.total;
+        _yesterdayRegisteredVisits = yStat.registered;
+        _visitsUpdatedAt = DateTime.now();
         _loadingCounts = false;
       });
     } catch (_) {
@@ -211,6 +307,16 @@ class _CrmScreenState extends State<CrmScreen> {
     final q = _query.trim().toLowerCase();
     final list = customers.where((c) {
       if (!c.hasPhone) return false;
+      switch (_filter) {
+        case _CustomerFilter.all:
+          break;
+        case _CustomerFilter.repeat:
+          if (c.orderCount <= 1) return false;
+          break;
+        case _CustomerFilter.tagged:
+          if (c.tags.isEmpty) return false;
+          break;
+      }
       if (q.isEmpty) return true;
       return c.name.toLowerCase().contains(q) ||
           c.phone.toLowerCase().contains(q) ||
@@ -248,6 +354,13 @@ class _CrmScreenState extends State<CrmScreen> {
   void _goToPage(int page) {
     final maxPage = _totalPages - 1;
     setState(() => _page = page.clamp(0, maxPage));
+  }
+
+  void _setFilter(_CustomerFilter filter) {
+    setState(() {
+      _filter = _filter == filter ? _CustomerFilter.all : filter;
+      _page = 0;
+    });
   }
 
   Future<void> _exportExcel() async {
@@ -316,7 +429,7 @@ class _CrmScreenState extends State<CrmScreen> {
       body: RefreshIndicator(
         onRefresh: () async {
           await Future.wait<void>([
-            _loadCustomers(),
+            _refreshCustomers(),
             _loadVisitCounts(),
           ]);
         },
@@ -385,31 +498,34 @@ class _CrmScreenState extends State<CrmScreen> {
         : ((_page * _pageSize) + pageItems.length);
 
     return [
-      GridView.count(
-        crossAxisCount: 3,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
-        childAspectRatio: 0.78,
+      Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 10,
+        runSpacing: 10,
         children: [
-          StatCard(
+          _CrmFilterCard(
             label: 'Clientes',
             value: '$total',
             icon: Icons.people_outline_rounded,
             accent: const Color(0xFF2563EB),
+            selected: _filter == _CustomerFilter.all,
+            onTap: () => _setFilter(_CustomerFilter.all),
           ),
-          StatCard(
+          _CrmFilterCard(
             label: 'Recurrentes',
             value: '$repeat',
             icon: Icons.repeat_rounded,
             accent: AppTheme.brand,
+            selected: _filter == _CustomerFilter.repeat,
+            onTap: () => _setFilter(_CustomerFilter.repeat),
           ),
-          StatCard(
+          _CrmFilterCard(
             label: 'Con etiquetas',
             value: '$withTags',
             icon: Icons.label_outline_rounded,
             accent: AppTheme.success,
+            selected: _filter == _CustomerFilter.tagged,
+            onTap: () => _setFilter(_CustomerFilter.tagged),
           ),
         ],
       ),
@@ -548,6 +664,76 @@ class _CrmScreenState extends State<CrmScreen> {
   List<Widget> _buildVisitsPanel() {
     final anonymous = (_todayTotalVisits - _todayRegisteredVisits)
         .clamp(0, _todayTotalVisits);
+    final rate = _todayTotalVisits == 0
+        ? 0.0
+        : (_todayRegisteredVisits / _todayTotalVisits) * 100;
+    final yesterdayRate = _yesterdayTotalVisits == 0
+        ? 0.0
+        : (_yesterdayRegisteredVisits / _yesterdayTotalVisits) * 100;
+
+    final last7 = _visitSeries.length >= 7
+        ? _visitSeries.sublist(_visitSeries.length - 7)
+        : _visitSeries;
+    final prev7 = _visitSeries.length >= 14
+        ? _visitSeries.sublist(_visitSeries.length - 14, _visitSeries.length - 7)
+        : const <_VisitDayStat>[];
+    final last7Total = last7.fold<int>(0, (s, d) => s + d.total);
+    final prev7Total = prev7.fold<int>(0, (s, d) => s + d.total);
+    final last7Reg = last7.fold<int>(0, (s, d) => s + d.registered);
+
+    String trendLabel(int current, int previous) {
+      if (previous == 0 && current == 0) return 'Sin cambio';
+      if (previous == 0) return '+$current vs periodo anterior';
+      final diff = current - previous;
+      final pct = ((diff / previous) * 100).round();
+      final sign = diff > 0 ? '+' : '';
+      return '$sign$pct% vs 7 días previos';
+    }
+
+    IconData trendIcon(int current, int previous) {
+      if (current > previous) return Icons.trending_up_rounded;
+      if (current < previous) return Icons.trending_down_rounded;
+      return Icons.trending_flat_rounded;
+    }
+
+    Color trendColor(int current, int previous) {
+      if (current > previous) return const Color(0xFF16A34A);
+      if (current < previous) return const Color(0xFFDC2626);
+      return const Color(0xFF78716C);
+    }
+
+    int selectedTodayValue() {
+      switch (_visitFilter) {
+        case _VisitFilter.all:
+          return _todayTotalVisits;
+        case _VisitFilter.registered:
+          return _todayRegisteredVisits;
+        case _VisitFilter.anonymous:
+          return anonymous;
+      }
+    }
+
+    final selectedSeries = _visitSeries
+        .map((d) {
+          switch (_visitFilter) {
+            case _VisitFilter.all:
+              return d.total;
+            case _VisitFilter.registered:
+              return d.registered;
+            case _VisitFilter.anonymous:
+              return d.anonymous;
+          }
+        })
+        .toList();
+    final maxSeries = selectedSeries.isEmpty
+        ? 1
+        : selectedSeries.reduce((a, b) => a > b ? a : b);
+    final safeMax = maxSeries <= 0 ? 1 : maxSeries;
+
+    final updatedText = _visitsUpdatedAt == null
+        ? 'Sin actualizar'
+        : 'Actualizado ${formatDateTime(_visitsUpdatedAt!)}';
+
     return [
       Container(
         padding: const EdgeInsets.all(18),
@@ -579,12 +765,23 @@ class _CrmScreenState extends State<CrmScreen> {
                     ),
                   ),
                   Text(
-                    _loadingCounts ? '…' : '$_todayTotalVisits',
+                    _loadingCounts && _visitsUpdatedAt == null
+                        ? '…'
+                        : '${selectedTodayValue()}',
                     style: const TextStyle(
                       fontSize: 32,
                       fontWeight: FontWeight.w800,
                       color: Colors.white,
                       height: 1.1,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Tasa de registro: ${rate.toStringAsFixed(0)}% · Ayer: ${yesterdayRate.toStringAsFixed(0)}%',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Colors.white.withValues(alpha: 0.85),
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ],
@@ -602,33 +799,147 @@ class _CrmScreenState extends State<CrmScreen> {
                       ),
                     )
                   : const Icon(Icons.refresh_rounded, color: Colors.white),
-              tooltip: 'Actualizar conteo',
+              tooltip: 'Actualizar',
             ),
           ],
         ),
       ),
+      const SizedBox(height: 6),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          updatedText,
+          style: const TextStyle(fontSize: 11, color: Color(0xFF78716C)),
+        ),
+      ),
       const SizedBox(height: 10),
-      GridView.count(
-        crossAxisCount: 2,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
-        childAspectRatio: 1.25,
+      Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 10,
+        runSpacing: 10,
         children: [
-          StatCard(
-            label: 'Registrados hoy',
-            value: _loadingCounts ? '…' : '$_todayRegisteredVisits',
+          _CrmFilterCard(
+            label: 'Todas',
+            value: _loadingCounts && _visitsUpdatedAt == null ? '…' : '$_todayTotalVisits',
+            icon: Icons.visibility_outlined,
+            accent: AppTheme.brand,
+            selected: _visitFilter == _VisitFilter.all,
+            onTap: () => setState(() => _visitFilter = _VisitFilter.all),
+          ),
+          _CrmFilterCard(
+            label: 'Registradas',
+            value: _loadingCounts && _visitsUpdatedAt == null
+                ? '…'
+                : '$_todayRegisteredVisits',
             icon: Icons.verified_user_outlined,
             accent: const Color(0xFF2563EB),
+            selected: _visitFilter == _VisitFilter.registered,
+            onTap: () => setState(() => _visitFilter = _VisitFilter.registered),
           ),
-          StatCard(
-            label: 'Anónimos hoy',
-            value: _loadingCounts ? '…' : '$anonymous',
+          _CrmFilterCard(
+            label: 'Anónimas',
+            value: _loadingCounts && _visitsUpdatedAt == null ? '…' : '$anonymous',
             icon: Icons.person_off_outlined,
-            accent: AppTheme.brand,
+            accent: const Color(0xFF78716C),
+            selected: _visitFilter == _VisitFilter.anonymous,
+            onTap: () => setState(() => _visitFilter = _VisitFilter.anonymous),
           ),
         ],
+      ),
+      const SizedBox(height: 12),
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFEDEAE6)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Tendencia últimos 15 días',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.ink,
+                    ),
+                  ),
+                ),
+                Icon(trendIcon(last7Total, prev7Total),
+                    size: 16, color: trendColor(last7Total, prev7Total)),
+                const SizedBox(width: 4),
+                Text(
+                  trendLabel(last7Total, prev7Total),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: trendColor(last7Total, prev7Total),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '7 días: $last7Total visitas ($last7Reg registradas) · 7 previos: $prev7Total',
+              style: const TextStyle(fontSize: 11, color: Color(0xFF78716C)),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 140,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < _visitSeries.length; i++)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Text(
+                              '${selectedSeries[i]}',
+                              style: const TextStyle(
+                                fontSize: 8,
+                                color: Color(0xFF78716C),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Container(
+                              height: (selectedSeries[i] / safeMax) * 90,
+                              constraints: const BoxConstraints(minHeight: 3),
+                              decoration: BoxDecoration(
+                                color: i == _visitSeries.length - 1
+                                    ? AppTheme.brand
+                                    : AppTheme.brand.withValues(alpha: 0.35),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              _shortDayLabel(_visitSeries[i].dayKey).split('/').first,
+                              style: TextStyle(
+                                fontSize: 8,
+                                color: i == _visitSeries.length - 1
+                                    ? AppTheme.brandDark
+                                    : const Color(0xFFA8A29E),
+                                fontWeight: i == _visitSeries.length - 1
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     ];
   }
@@ -1171,6 +1482,84 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
     }
     _saveCustomer(_customer.copyWith(tags: [..._customer.tags, tag]));
     _tagController.clear();
+  }
+}
+
+class _CrmFilterCard extends StatelessWidget {
+  const _CrmFilterCard({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.accent,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+  final Color accent;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          constraints: const BoxConstraints(minWidth: 96),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? accent.withValues(alpha: 0.10) : Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected ? accent : const Color(0xFFEDEAE6),
+              width: selected ? 1.4 : 1,
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x061C1917),
+                blurRadius: 10,
+                offset: Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Icon(icon, size: 18, color: accent),
+              const SizedBox(height: 6),
+              Text(
+                value,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.ink,
+                  height: 1,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: selected ? accent : const Color(0xFF78716C),
+                  height: 1.2,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

@@ -29,6 +29,7 @@ import type {
   OrderType,
   PaymentMethod,
   PaymentStatus,
+  SelectedOption,
 } from "./types";
 import { hasInventoryFeature, normalizeSubscription } from "./billing";
 
@@ -64,6 +65,7 @@ export function restaurantOrderPolicy(
 export interface OrderInputItem {
   menuItemId: string;
   quantity: number;
+  selectedOptions?: SelectedOption[];
 }
 
 export interface OrderInput {
@@ -87,6 +89,26 @@ export type ItemsValidationResult =
 
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+function parseSelectedOptions(raw: unknown): SelectedOption[] | undefined | "invalid" {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw)) return "invalid";
+  if (raw.length === 0) return undefined;
+  if (raw.length > 20) return "invalid";
+  const parsed: SelectedOption[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") return "invalid";
+    const o = entry as Record<string, unknown>;
+    const groupId = text(o.groupId);
+    const optionId = text(o.optionId);
+    const groupName = text(o.groupName) || groupId;
+    const optionName = text(o.optionName) || optionId;
+    const priceDelta = Number(o.priceDelta ?? 0);
+    if (!groupId || !optionId || !Number.isFinite(priceDelta)) return "invalid";
+    parsed.push({ groupId, groupName, optionId, optionName, priceDelta });
+  }
+  return parsed;
 }
 
 export function validateOrderItems(raw: unknown): ItemsValidationResult {
@@ -114,13 +136,22 @@ export function validateOrderItems(raw: unknown): ItemsValidationResult {
       errors.push("Las cantidades deben ser enteros entre 1 y 20.");
       continue;
     }
+    const selectedOptions = parseSelectedOptions(entry.selectedOptions);
+    if (selectedOptions === "invalid") {
+      errors.push("Las opciones del producto tienen un formato inválido.");
+      continue;
+    }
     const next = (quantities.get(menuItemId) ?? 0) + quantity;
     if (next > 20) {
       errors.push("La cantidad total por producto no puede superar 20.");
       continue;
     }
     quantities.set(menuItemId, next);
-    items.push({ menuItemId, quantity });
+    items.push({
+      menuItemId,
+      quantity,
+      ...(selectedOptions ? { selectedOptions } : {}),
+    });
   }
 
   if (errors.length > 0) return { ok: false, errors };
@@ -158,16 +189,16 @@ export function validateOrderInput(
       errors.push("El nombre debe tener entre 2 y 80 caracteres.");
     }
     const phoneDigits = customerPhone.replace(/\D/g, "");
-    if (phoneDigits.length < 7 || phoneDigits.length > 15) {
-      errors.push("El teléfono debe tener entre 7 y 15 dígitos.");
+    if (phoneDigits.length < 6 || phoneDigits.length > 15) {
+      errors.push("El teléfono debe tener entre 6 y 15 dígitos.");
     }
   } else {
     if (customerName.length > 80) {
       errors.push("El nombre no puede superar 80 caracteres.");
     }
     const phoneDigits = customerPhone.replace(/\D/g, "");
-    if (customerPhone && (phoneDigits.length < 7 || phoneDigits.length > 15)) {
-      errors.push("El teléfono debe tener entre 7 y 15 dígitos.");
+    if (customerPhone && (phoneDigits.length < 6 || phoneDigits.length > 15)) {
+      errors.push("El teléfono debe tener entre 6 y 15 dígitos.");
     }
   }
 
@@ -231,6 +262,75 @@ export interface InsufficientItem {
   available: number;
 }
 
+export function resolveOrderItemOptions(
+  menuItem: MenuItem,
+  rawSelected: SelectedOption[] | undefined,
+): { ok: true; selectedOptions: SelectedOption[]; priceDelta: number } | { ok: false; error: string } {
+  const groups = (menuItem.optionGroups ?? []).filter((g) => (g.options?.length ?? 0) > 0);
+  const selected = rawSelected ?? [];
+  if (groups.length === 0) {
+    // Producto sin opciones: ignorar cualquier selección enviada.
+    return { ok: true, selectedOptions: [], priceDelta: 0 };
+  }
+
+  const byGroup = new Map<string, SelectedOption[]>();
+  for (const opt of selected) {
+    const list = byGroup.get(opt.groupId) ?? [];
+    list.push(opt);
+    byGroup.set(opt.groupId, list);
+  }
+
+  // No permitir grupos desconocidos.
+  const knownGroupIds = new Set(groups.map((g) => g.id));
+  for (const groupId of byGroup.keys()) {
+    if (!knownGroupIds.has(groupId)) {
+      return { ok: false, error: `${menuItem.name}: tiene una opción no válida.` };
+    }
+  }
+
+  const resolved: SelectedOption[] = [];
+  for (const group of groups) {
+    const chosen = byGroup.get(group.id) ?? [];
+    const required = typeof group.required === "boolean" ? group.required : (group.minSelect ?? 0) > 0;
+    const min = typeof group.minSelect === "number" ? Math.max(0, group.minSelect) : required ? 1 : 0;
+    const max = typeof group.maxSelect === "number" ? Math.max(1, group.maxSelect) : 1;
+    if (chosen.length < min || chosen.length > max) {
+      if (required || min > 0) {
+        return { ok: false, error: `${menuItem.name}: debes elegir una opción en "${group.name}".` };
+      }
+      // opcional y fuera de rango
+      if (chosen.length > max) {
+        return { ok: false, error: `${menuItem.name}: seleccionaste demasiadas opciones en "${group.name}".` };
+      }
+    }
+
+    const seen = new Set<string>();
+    for (const pick of chosen) {
+      if (seen.has(pick.optionId)) {
+        return { ok: false, error: `${menuItem.name}: opción duplicada en "${group.name}".` };
+      }
+      seen.add(pick.optionId);
+      const option = (group.options ?? []).find((o) => o.id === pick.optionId);
+      if (!option) {
+        return { ok: false, error: `${menuItem.name}: la opción elegida en "${group.name}" no existe.` };
+      }
+      if (option.available === false) {
+        return { ok: false, error: `${menuItem.name}: "${option.name}" no está disponible.` };
+      }
+      resolved.push({
+        groupId: group.id,
+        groupName: group.name,
+        optionId: option.id,
+        optionName: option.name,
+        priceDelta: Number(option.priceDelta ?? 0) || 0,
+      });
+    }
+  }
+
+  const priceDelta = resolved.reduce((sum, o) => sum + (Number(o.priceDelta) || 0), 0);
+  return { ok: true, selectedOptions: resolved, priceDelta };
+}
+
 export class OrderValidationError extends Error {
   errors: string[];
   insufficientItems: InsufficientItem[];
@@ -270,14 +370,29 @@ function mapOrderDoc(doc: {
   const items: OrderItem[] = Array.isArray(d.items)
     ? d.items
         .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object")
-        .map((entry) => ({
-          menuItemId: String(entry.menuItemId ?? ""),
-          name: String(entry.name ?? ""),
-          price: Number(entry.price ?? 0),
-          quantity: Number(entry.quantity ?? 0),
-          emoji: String(entry.emoji ?? ""),
-          imageUrl: String(entry.imageUrl ?? ""),
-        }))
+        .map((entry) => {
+          const rawSelected = Array.isArray(entry.selectedOptions)
+            ? entry.selectedOptions
+                .filter((o): o is Record<string, unknown> => Boolean(o) && typeof o === "object")
+                .map((o) => ({
+                  groupId: String(o.groupId ?? ""),
+                  groupName: String(o.groupName ?? ""),
+                  optionId: String(o.optionId ?? ""),
+                  optionName: String(o.optionName ?? ""),
+                  priceDelta: Number(o.priceDelta ?? 0) || 0,
+                }))
+                .filter((o) => o.groupId && o.optionId && o.optionName)
+            : [];
+          return {
+            menuItemId: String(entry.menuItemId ?? ""),
+            name: String(entry.name ?? ""),
+            price: Number(entry.price ?? 0),
+            quantity: Number(entry.quantity ?? 0),
+            emoji: String(entry.emoji ?? ""),
+            imageUrl: String(entry.imageUrl ?? ""),
+            ...(rawSelected.length > 0 ? { selectedOptions: rawSelected } : {}),
+          };
+        })
     : [];
   // El autor del último cambio viaja en el documento para que Functions pueda
   // excluir sus dispositivos de las notificaciones push.
@@ -597,13 +712,21 @@ export async function createOrder(
       errors.push(`${menuItem.name} no está disponible en este momento.`);
       continue;
     }
+    const resolved = resolveOrderItemOptions(menuItem, line.selectedOptions);
+    if (!resolved.ok) {
+      errors.push(resolved.error);
+      continue;
+    }
     orderItems.push({
       menuItemId: menuItem.id,
       name: menuItem.name,
-      price: menuItem.price,
+      price: menuItem.price + resolved.priceDelta,
       quantity: line.quantity,
       emoji: menuItem.emoji,
       imageUrl: menuItem.imageUrl,
+      ...(resolved.selectedOptions.length > 0
+        ? { selectedOptions: resolved.selectedOptions }
+        : {}),
     });
   }
 

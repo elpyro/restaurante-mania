@@ -4,12 +4,8 @@ import { ViewTransition } from "react";
 import clsx from "clsx";
 import {
   ArrowRight,
-  ChefHat,
-  CircleCheck,
-  ClipboardList,
   MapPin,
   MessageCircle,
-  Sparkles,
   Star,
   UtensilsCrossed,
 } from "lucide-react";
@@ -107,16 +103,18 @@ export default async function HomePage() {
                   <UtensilsCrossed size={26} aria-hidden />
                 </span>
               )}
-              <span
-                className={clsx(
-                  "chip border backdrop-blur",
-                  bannerUrl
-                    ? "border-white/25 bg-white/10 text-white"
-                    : "border-brand-200 bg-surface-raised/80 text-brand-strong",
-                )}
-              >
-                <Sparkles size={14} aria-hidden /> {config.heroBadge}
-              </span>
+              {config.heroBadge.trim() ? (
+                <span
+                  className={clsx(
+                    "chip border backdrop-blur",
+                    bannerUrl
+                      ? "border-white/25 bg-white/10 text-white"
+                      : "border-brand-200 bg-surface-raised/80 text-brand-strong",
+                  )}
+                >
+                  {config.heroBadge}
+                </span>
+              ) : null}
               <span
                 className={clsx(
                   "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold backdrop-blur",
@@ -145,30 +143,36 @@ export default async function HomePage() {
               </span>
             </div>
 
-            <h1
-              className={clsx(
-                "mt-6 font-display text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl",
-                bannerUrl ? "text-white drop-shadow-lg" : "text-ink",
-              )}
-            >
-              {config.heroTitle}
-              <span
+            {(config.heroTitle.trim() || config.slogan.trim()) ? (
+              <h1
                 className={clsx(
-                  "mt-2 block text-[0.68em] leading-snug",
-                  bannerUrl ? "text-brand-200" : "text-brand-strong",
+                  "mt-6 font-display text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl",
+                  bannerUrl ? "text-white drop-shadow-lg" : "text-ink",
                 )}
               >
-                {config.slogan}
-              </span>
-            </h1>
-            <p
-              className={clsx(
-                "mt-5 max-w-xl text-base leading-relaxed sm:text-lg",
-                bannerUrl ? "text-white/85" : "text-ink-soft",
-              )}
-            >
-              {config.heroDescription}
-            </p>
+                {config.heroTitle.trim() ? config.heroTitle : null}
+                {config.slogan.trim() ? (
+                  <span
+                    className={clsx(
+                      "mt-2 block text-[0.68em] leading-snug",
+                      bannerUrl ? "text-brand-200" : "text-brand-strong",
+                    )}
+                  >
+                    {config.slogan}
+                  </span>
+                ) : null}
+              </h1>
+            ) : null}
+            {config.heroDescription.trim() ? (
+              <p
+                className={clsx(
+                  "mt-5 max-w-xl text-base leading-relaxed sm:text-lg",
+                  bannerUrl ? "text-white/85" : "text-ink-soft",
+                )}
+              >
+                {config.heroDescription}
+              </p>
+            ) : null}
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href={withTenant("/menu", tenantId)} className="btn-primary">
                 Ver el menú y pedir <ArrowRight size={16} aria-hidden />
@@ -197,10 +201,18 @@ export default async function HomePage() {
             >
               <MapPin size={13} aria-hidden />
               {config.city} · {config.address}
-              <span aria-hidden>·</span>
-              {source === "firestore"
-                ? "Menú sincronizado en tiempo real"
-                : "Modo demo con datos semilla"}
+              {(() => {
+                const sourceText =
+                  source === "firestore"
+                    ? config.homeSourceLiveText
+                    : config.homeSourceDemoText;
+                return sourceText.trim() ? (
+                  <>
+                    <span aria-hidden>·</span>
+                    {sourceText}
+                  </>
+                ) : null;
+              })()}
             </p>
           </div>
 
@@ -212,17 +224,15 @@ export default async function HomePage() {
       <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 className="section-title">Favoritos de la casa</h2>
-            <p className="mt-2 text-sm text-ink-muted">
-              Desliza para descubrir los platos que más se piden.
-            </p>
+            {config.homeFavoritesTitle.trim() ? (
+              <h2 className="section-title">{config.homeFavoritesTitle}</h2>
+            ) : null}
+            {config.homeFavoritesSubtitle.trim() ? (
+              <p className="mt-2 text-sm text-ink-muted">
+                {config.homeFavoritesSubtitle}
+              </p>
+            ) : null}
           </div>
-          <Link
-            href={withTenant("/menu", tenantId)}
-            className="inline-flex items-center gap-1 text-sm font-semibold text-brand-strong transition hover:gap-2 hover:underline"
-          >
-            Ver menú completo <ArrowRight size={15} aria-hidden />
-          </Link>
         </div>
 
         {favorites.length > 0 ? (
@@ -278,33 +288,29 @@ export default async function HomePage() {
               </Link>
             ))}
           </FavoritesCarousel>
-        ) : (
-          <div className="surface-card mt-8 flex flex-col items-center gap-3 px-6 py-12 text-center">
-            <span className="grid h-14 w-14 place-items-center rounded-full bg-brand-50 text-brand-strong">
-              <Star size={24} aria-hidden />
-            </span>
-            <h3 className="font-display text-xl font-bold text-ink">
-              Aún no hay favoritos publicados
-            </h3>
-            <p className="max-w-md text-sm text-ink-muted">
-              Marca «Favorito» en un producto desde la app administrativa y
-              aparecerá aquí automáticamente. Mientras tanto, explora todo el
-              menú.
-            </p>
-            <Link href={withTenant("/menu", tenantId)} className="btn-primary mt-2">
-              Explorar el menú <ArrowRight size={15} aria-hidden />
-            </Link>
-          </div>
-        )}
+        ) : null}
       </section>
 
-      <section className="border-y border-line bg-surface-raised">
+      <section className="relative isolate overflow-hidden border-y border-line bg-surface-raised">
+        {config.appearance.categoryBackgroundUrl ? (
+          <Image
+            src={config.appearance.categoryBackgroundUrl}
+            alt=""
+            fill
+            unoptimized={config.appearance.categoryBackgroundUrl
+              .toLowerCase()
+              .includes(".gif")}
+            sizes="100vw"
+            className="-z-10 object-cover"
+          />
+        ) : null}
         <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
           <div className="text-center">
-            <p className="eyebrow">Explora</p>
-            <h2 className="section-title mt-1">Un menú para cada antojo</h2>
+            {config.homeCategoriesTitle.trim() ? (
+              <h2 className="section-title mt-1">{config.homeCategoriesTitle}</h2>
+            ) : null}
           </div>
-          <div className="mt-10 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <div className="mt-10 grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
             {categories
               .map((category) => ({
                 category,
@@ -313,7 +319,7 @@ export default async function HomePage() {
                 ).length,
               }))
               .filter(({ count }) => count > 0)
-              .map(({ category, count }, index) => {
+              .map(({ category }, index) => {
                 const isAltRow = Math.floor(index / 2) % 2 === 1;
                 return (
                   <Link
@@ -330,22 +336,14 @@ export default async function HomePage() {
                       aria-hidden
                       className={clsx(
                         "pointer-events-none absolute -right-4 -top-4 h-20 w-20 rounded-full blur-2xl transition duration-300 group-hover:scale-125",
-                        isAltRow ? "bg-accent/15" : "bg-brand-200/50 group-hover:bg-brand-300/60",
+                        isAltRow
+                          ? "bg-accent/15"
+                          : "bg-brand-200/50 group-hover:bg-brand-300/60",
                       )}
                     />
                     <h3 className="font-display text-lg font-bold leading-tight text-ink sm:text-xl">
                       {category.name}
                     </h3>
-                    <span
-                      className={clsx(
-                        "mt-3 inline-flex items-center rounded-full px-3 py-1 text-[11px] font-bold ring-1",
-                        isAltRow
-                          ? "bg-accent-soft text-accent-strong ring-accent/20"
-                          : "bg-brand-100 text-brand-strong ring-brand-200/60",
-                      )}
-                    >
-                      {count} {count === 1 ? "plato" : "platos"}
-                    </span>
                   </Link>
                 );
               })}
@@ -353,59 +351,21 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
-        <div className="surface-card grid gap-8 p-8 text-center sm:p-10">
-          <div className="mx-auto max-w-2xl">
-            <p className="eyebrow">Así funciona</p>
-            <h2 className="section-title mt-1 text-2xl sm:text-3xl">
-              Pedir es muy fácil
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-ink-muted">
-              Sin registros ni complicaciones. Elige, confirma y nosotros nos
-              encargamos del resto.
-            </p>
-          </div>
-          <ol className="grid gap-5 sm:grid-cols-3">
-            {[
-              {
-                icon: ClipboardList,
-                title: "Elige tus platos",
-                text: "Explora el menú por categorías y agrega al carrito.",
-              },
-              {
-                icon: CircleCheck,
-                title: "Confirma el pedido",
-                text: "Dinos tu nombre, teléfono y cómo quieres recibirlo.",
-              },
-              {
-                icon: ChefHat,
-                title: "Disfruta",
-                text: "La cocina recibe tu pedido al instante y lo prepara.",
-              },
-            ].map(({ icon: Icon, title, text }, index) => (
-              <li key={title} className="rounded-2xl bg-surface-muted p-4">
-                <span className="mx-auto grid h-9 w-9 place-items-center rounded-full bg-brand text-sm font-bold text-white">
-                  {index + 1}
-                </span>
-                <Icon size={24} className="mx-auto mt-3 text-brand-strong" aria-hidden />
-                <h3 className="mt-2 font-semibold text-ink">{title}</h3>
-                <p className="mt-1 text-xs leading-relaxed text-ink-muted">{text}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
 
-      <section className="mx-auto max-w-6xl px-4 pb-10 sm:px-6 sm:pb-12">
+      <section className="mx-auto mt-10 max-w-6xl px-4 pb-10 sm:mt-12 sm:px-6 sm:pb-12">
         <div className="relative overflow-hidden rounded-4xl bg-footer px-8 py-12 text-center text-footer-ink sm:px-12">
           <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-brand-400/20 blur-2xl" />
           <div className="absolute -bottom-16 -left-10 h-48 w-48 rounded-full bg-accent/20 blur-2xl" />
-          <h2 className="relative font-display text-3xl font-bold sm:text-4xl">
-            {config.ctaTitle}
-          </h2>
-          <p className="relative mx-auto mt-3 max-w-xl text-sm text-footer-ink/70">
-            {config.ctaDescription}
-          </p>
+          {config.ctaTitle.trim() ? (
+            <h2 className="relative font-display text-3xl font-bold sm:text-4xl">
+              {config.ctaTitle}
+            </h2>
+          ) : null}
+          {config.ctaDescription.trim() ? (
+            <p className="relative mx-auto mt-3 max-w-xl text-sm text-footer-ink/70">
+              {config.ctaDescription}
+            </p>
+          ) : null}
           <div className="relative mt-6 flex flex-wrap justify-center gap-3">
             <Link href={withTenant("/menu", tenantId)} className="btn-primary">
               Pedir ahora <ArrowRight size={16} aria-hidden />

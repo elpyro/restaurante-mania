@@ -188,50 +188,46 @@ class _OrdersScreenState extends State<OrdersScreen> {
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.only(bottom: 4),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < group.length; i++) ...[
-                    Builder(
-                      builder: (context) {
-                        final displayGroup =
-                            group.reversed.toList(growable: false);
-                        final order = displayGroup[i];
-                        final chrono =
-                            group.indexWhere((o) => o.id == order.id) + 1;
-                        return Row(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            SizedBox(
-                              width: 292,
-                              child: OrderCard(
-                                order: order,
-                                sequenceLabel: '$chrono/${group.length}',
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) =>
-                                        OrderDetailScreen(orderId: order.id),
-                                  ),
-                                ),
-                                actions: _actionsFor(
-                                  context,
-                                  repository,
-                                  role,
-                                  order,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < group.length; i++) ...[
+                  Builder(
+                    builder: (context) {
+                      final displayGroup = group.reversed.toList(growable: false);
+                      final order = displayGroup[i];
+                      final chrono =
+                          group.indexWhere((o) => o.id == order.id) + 1;
+                      return Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: 292,
+                            child: OrderCard(
+                              order: order,
+                              sequenceLabel: '$chrono/${group.length}',
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      OrderDetailScreen(orderId: order.id),
                                 ),
                               ),
+                              actions: _actionsFor(
+                                context,
+                                repository,
+                                role,
+                                order,
+                              ),
                             ),
-                            if (i < group.length - 1)
-                              const SizedBox(width: 10),
-                          ],
-                        );
-                      },
-                    ),
-                  ],
+                          ),
+                          if (i < group.length - 1) const SizedBox(width: 10),
+                        ],
+                      );
+                    },
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
         );

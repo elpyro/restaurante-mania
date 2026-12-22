@@ -1,8 +1,10 @@
 export function formatMoney(value: number, currency = "COP"): string {
+  const hasDecimals = !Number.isInteger(value);
   return new Intl.NumberFormat("es-CO", {
     style: "currency",
     currency,
-    maximumFractionDigits: currency === "COP" ? 0 : 2,
+    minimumFractionDigits: hasDecimals ? 1 : 0,
+    maximumFractionDigits: 2,
   }).format(value);
 }
 

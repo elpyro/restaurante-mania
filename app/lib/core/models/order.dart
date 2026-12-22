@@ -213,6 +213,38 @@ class OrderAuditEntry {
       );
 }
 
+class OrderItemOption {
+  const OrderItemOption({
+    required this.groupId,
+    required this.groupName,
+    required this.optionId,
+    required this.optionName,
+    this.priceDelta = 0,
+  });
+
+  final String groupId;
+  final String groupName;
+  final String optionId;
+  final String optionName;
+  final double priceDelta;
+
+  Map<String, dynamic> toJson() => {
+        'groupId': groupId,
+        'groupName': groupName,
+        'optionId': optionId,
+        'optionName': optionName,
+        'priceDelta': priceDelta,
+      };
+
+  factory OrderItemOption.fromJson(Map<String, dynamic> json) => OrderItemOption(
+        groupId: json['groupId'] as String? ?? '',
+        groupName: json['groupName'] as String? ?? '',
+        optionId: json['optionId'] as String? ?? '',
+        optionName: json['optionName'] as String? ?? '',
+        priceDelta: (json['priceDelta'] as num?)?.toDouble() ?? 0,
+      );
+}
+
 class OrderItem {
   const OrderItem({
     required this.menuItemId,
@@ -221,6 +253,7 @@ class OrderItem {
     required this.quantity,
     required this.emoji,
     this.imageUrl = '',
+    this.selectedOptions = const [],
   });
 
   final String menuItemId;
@@ -229,8 +262,20 @@ class OrderItem {
   final int quantity;
   final String emoji;
   final String imageUrl;
+  final List<OrderItemOption> selectedOptions;
 
-  double get subtotal => price * quantity;
+  double get optionsDelta =>
+      selectedOptions.fold<double>(0, (sum, o) => sum + o.priceDelta);
+
+  double get unitPrice => price + optionsDelta;
+
+  double get subtotal => unitPrice * quantity;
+
+  String get optionsLabel =>
+      selectedOptions.map((o) => o.optionName).where((n) => n.isNotEmpty).join(', ');
+
+  String get displayName =>
+      optionsLabel.isEmpty ? name : '$name ($optionsLabel)';
 
   Map<String, dynamic> toJson() => {
         'menuItemId': menuItemId,
@@ -239,6 +284,8 @@ class OrderItem {
         'quantity': quantity,
         'emoji': emoji,
         'imageUrl': imageUrl,
+        if (selectedOptions.isNotEmpty)
+          'selectedOptions': selectedOptions.map((o) => o.toJson()).toList(),
       };
 
   factory OrderItem.fromJson(Map<String, dynamic> json) => OrderItem(
@@ -248,6 +295,11 @@ class OrderItem {
         quantity: (json['quantity'] as num?)?.toInt() ?? 1,
         emoji: json['emoji'] as String? ?? '🍽️',
         imageUrl: json['imageUrl'] as String? ?? '',
+        selectedOptions: (json['selectedOptions'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(OrderItemOption.fromJson)
+            .where((o) => o.optionId.isNotEmpty || o.optionName.isNotEmpty)
+            .toList(),
       );
 }
 
@@ -529,6 +581,7 @@ class CartLine {
     required this.quantity,
     required this.emoji,
     this.imageUrl = '',
+    this.selectedOptions = const [],
   });
 
   final String menuItemId;
@@ -537,15 +590,25 @@ class CartLine {
   final int quantity;
   final String emoji;
   final String imageUrl;
+  final List<OrderItemOption> selectedOptions;
 
-  double get total => price * quantity;
+  String get cartKey {
+    if (selectedOptions.isEmpty) return menuItemId;
+    final sig = selectedOptions.map((o) => '${o.groupId}:${o.optionId}').toList()..sort();
+    return '$menuItemId|${sig.join("|")}';
+  }
 
-  CartLine copyWith({int? quantity}) => CartLine(
+  double get unitPrice => price + selectedOptions.fold<double>(0, (sum, o) => sum + o.priceDelta);
+
+  double get total => unitPrice * quantity;
+
+  CartLine copyWith({int? quantity, List<OrderItemOption>? selectedOptions}) => CartLine(
         menuItemId: menuItemId,
         name: name,
         price: price,
         quantity: quantity ?? this.quantity,
         emoji: emoji,
         imageUrl: imageUrl,
+        selectedOptions: selectedOptions ?? this.selectedOptions,
       );
 }

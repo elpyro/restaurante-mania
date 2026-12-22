@@ -14,6 +14,31 @@ export interface RecipeIngredient {
   quantity: number;
 }
 
+export interface MenuOption {
+  id: string;
+  name: string;
+  /** Ajuste de precio sobre el precio base del plato (puede ser 0). */
+  priceDelta?: number;
+  available?: boolean;
+}
+
+export interface MenuOptionGroup {
+  id: string;
+  name: string;
+  required?: boolean;
+  minSelect?: number;
+  maxSelect?: number;
+  options: MenuOption[];
+}
+
+export interface SelectedOption {
+  groupId: string;
+  groupName: string;
+  optionId: string;
+  optionName: string;
+  priceDelta: number;
+}
+
 export interface MenuItem {
   id: string;
   name: string;
@@ -37,6 +62,8 @@ export interface MenuItem {
   maxServings?: number | null;
   manualStatus?: "unavailable" | null;
   statusReason?: "manual" | "ingredients" | null;
+  /** Variantes/subopciones (p. ej. sabor). El cliente debe elegir antes de agregar. */
+  optionGroups?: MenuOptionGroup[];
 }
 
 export type OrderType = "pickup" | "delivery" | "table";
@@ -58,6 +85,8 @@ export interface OrderItem {
   quantity: number;
   emoji: string;
   imageUrl?: string;
+  /** Variante elegida por el cliente (p. ej. sabor). */
+  selectedOptions?: SelectedOption[];
 }
 
 export interface Order {
@@ -98,6 +127,10 @@ export interface CashShift {
   closedByName?: string;
   orderCount: number;
   total: number;
+  /** Ventas sin domicilio ni propina. */
+  salesTotal?: number;
+  deliveryTotal?: number;
+  tipTotal?: number;
   totalsByPaymentMethod: Partial<Record<PaymentMethod, number>>;
   closingAmount?: number | null;
   notes: string;
@@ -113,6 +146,8 @@ export interface CartLine {
   imageUrl?: string;
   /** Límite por ingredientes; null/undefined = sin límite conocido. */
   maxServings?: number | null;
+  /** Variante elegida por el cliente (p. ej. sabor). */
+  selectedOptions?: SelectedOption[];
 }
 
 export interface CartTotals {

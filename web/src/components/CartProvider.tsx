@@ -14,13 +14,14 @@ import {
   addLine,
   adjustLinesForStock,
   cartCount,
+  cartLineId,
   cartTotals,
   isValidCartLine,
   removeLine,
   updateQuantity,
   type StockAdjustment,
 } from "@/lib/cart";
-import type { CartLine, CartTotals, MenuItem } from "@/lib/types";
+import type { CartLine, CartTotals, MenuItem, SelectedOption } from "@/lib/types";
 import { getClientTenantId, tenantStorageKey } from "@/lib/client-tenant";
 
 function storageKey(): string {
@@ -37,9 +38,10 @@ interface CartContextValue {
       maxServings?: number | null;
     },
     quantity?: number,
-  ) => { added: boolean; limited: boolean };
-  setQuantity: (menuItemId: string, quantity: number) => void;
-  remove: (menuItemId: string) => void;
+    selectedOptions?: SelectedOption[],
+  ) => { added: boolean; limited: boolean; lineId: string };
+  setQuantity: (lineId: string, quantity: number) => void;
+  remove: (lineId: string) => void;
   adjustForStock: (adjustments: StockAdjustment[]) => void;
   clear: () => void;
 }
@@ -84,25 +86,27 @@ export function CartProvider({ children }: { children: ReactNode }) {
         maxServings?: number | null;
       },
       quantity = 1,
+      selectedOptions?: SelectedOption[],
     ) => {
       const current = linesRef.current;
-      const next = addLine(current, item, quantity);
+      const next = addLine(current, item, quantity, selectedOptions);
       const added = next !== current;
-      const line = next.find((l) => l.menuItemId === item.id);
+      const key = cartLineId(item.id, selectedOptions);
+      const line = next.find((l) => cartLineId(l.menuItemId, l.selectedOptions) === key);
       const max = line?.maxServings ?? item.maxServings ?? null;
       const limited = typeof max === "number" && (line?.quantity ?? 0) >= max;
       if (added) setLines(next);
-      return { added, limited };
+      return { added, limited, lineId: key };
     },
     [],
   );
 
-  const setQuantity = useCallback((menuItemId: string, quantity: number) => {
-    setLines((current) => updateQuantity(current, menuItemId, quantity));
+  const setQuantity = useCallback((lineId: string, quantity: number) => {
+    setLines((current) => updateQuantity(current, lineId, quantity));
   }, []);
 
-  const remove = useCallback((menuItemId: string) => {
-    setLines((current) => removeLine(current, menuItemId));
+  const remove = useCallback((lineId: string) => {
+    setLines((current) => removeLine(current, lineId));
   }, []);
 
   const adjustForStock = useCallback((adjustments: StockAdjustment[]) => {

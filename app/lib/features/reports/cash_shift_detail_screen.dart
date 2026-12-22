@@ -18,13 +18,36 @@ class CashShiftDetailScreen extends StatefulWidget {
 }
 
 class _CashShiftDetailScreenState extends State<CashShiftDetailScreen> {
+  bool _loading = true;
+  String? _error;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<RestaurantRepository>().ensureOrdersForShiftLoaded(widget.shift);
+      _load(force: true);
     });
+  }
+
+  Future<void> _load({bool force = false}) async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final repo = context.read<RestaurantRepository>();
+      if (repo.isOnline) {
+        await repo.pullCashShifts();
+        await repo.ensureOrdersForShiftLoaded(widget.shift, force: true);
+      } else {
+        await repo.ensureOrdersForShiftLoaded(widget.shift, force: force);
+      }
+    } catch (_) {
+      _error = 'No se pudieron cargar los datos reales del turno.';
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
@@ -34,16 +57,15 @@ class _CashShiftDetailScreenState extends State<CashShiftDetailScreen> {
     final totals = repository.salesByPaymentMethodFor(orders);
     final sorted = [...orders]
       ..sort((a, b) => b.paidAtOrFallback.compareTo(a.paidAtOrFallback));
-    final shift = widget.shift;
+    final shift = repository.closedShifts
+        .where((s) => s.id == widget.shift.id)
+        .cast<CashShift?>()
+        .firstWhere((_) => true, orElse: () => null) ?? widget.shift;
 
     return Scaffold(
       appBar: AppBar(title: Text(shift.label)),
       body: RefreshIndicator(
-        onRefresh: () async {
-          final repo = context.read<RestaurantRepository>();
-          await repo.refreshOperational();
-          await repo.ensureOrdersForShiftLoaded(widget.shift, force: true);
-        },
+        onRefresh: () => _load(force: true),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
@@ -56,6 +78,16 @@ class _CashShiftDetailScreenState extends State<CashShiftDetailScreen> {
               'efectivo. Tip: toca un pedido para ver su detalle.',
             ),
           ),
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 10),
+              child: LinearProgressIndicator(minHeight: 2),
+            ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(_error!, style: const TextStyle(color: AppTheme.danger, fontSize: 12)),
+            ),
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(

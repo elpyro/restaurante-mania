@@ -37,7 +37,7 @@ class CustomerRecord {
 
   String get normalizedPhone => phone.replaceAll(RegExp(r'\D'), '');
 
-  bool get hasPhone => normalizedPhone.length >= 7;
+  bool get hasPhone => normalizedPhone.length > 5;
 
   CustomerRecord copyWith({
     String? name,

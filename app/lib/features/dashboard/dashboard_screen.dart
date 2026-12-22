@@ -303,11 +303,16 @@ class _KpiGrid extends StatelessWidget {
           ),
         ),
         StatCard(
-          label: 'Ventas hoy',
-          value: formatCop(repository.todaySales),
+          label: 'Ventas del turno',
+          value: formatCop(
+            repository.currentShiftOrders.fold<double>(
+              0,
+              (sum, order) => sum + order.salesTotal,
+            ),
+          ),
           icon: Icons.payments_outlined,
           accent: AppTheme.success,
-          subtitle: '${repository.todayOrderCount} pedidos',
+          subtitle: '${repository.currentShiftOrders.length} pedidos cobrados',
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => const ReportsScreen(showAppBar: true),
@@ -354,10 +359,16 @@ class _KpiGrid extends StatelessWidget {
       ],
       UserRole.cashier => [
         StatCard(
-          label: 'Ventas hoy',
-          value: formatCop(repository.todaySales),
+          label: 'Ventas del turno',
+          value: formatCop(
+            repository.currentShiftOrders.fold<double>(
+              0,
+              (sum, order) => sum + order.salesTotal,
+            ),
+          ),
           icon: Icons.payments_outlined,
           accent: AppTheme.success,
+          subtitle: '${repository.currentShiftOrders.length} pedidos cobrados',
           onTap: () => onNavigate(AppTab.reports),
         ),
         StatCard(

@@ -18,7 +18,13 @@ import {
   tenantPath,
 } from "./firebase/rest";
 import { DEFAULT_TENANT_ID, isDemoTenant, isTemplateTenant } from "./tenants";
-import type { Category, MenuItem, MenuItemStatus, RecipeIngredient } from "./types";
+import type {
+  Category,
+  MenuItem,
+  MenuItemStatus,
+  MenuOptionGroup,
+  RecipeIngredient,
+} from "./types";
 import { hasInventoryFeature, normalizeSubscription } from "./billing";
 
 const VALID_STATUS: MenuItemStatus[] = ["available", "unavailable", "limited"];
@@ -76,6 +82,36 @@ function asRecipe(value: unknown): RecipeIngredient[] {
     .filter((entry): entry is RecipeIngredient => entry !== null);
 }
 
+function asOptionGroups(value: unknown): MenuOptionGroup[] {
+  if (!Array.isArray(value)) return [];
+  const groups: MenuOptionGroup[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object") continue;
+    const row = entry as Record<string, unknown>;
+    const id = asString(row.id).trim();
+    const name = asString(row.name).trim();
+    const optionsRaw = Array.isArray(row.options) ? row.options : [];
+    const options = optionsRaw
+      .map((opt) => {
+        if (!opt || typeof opt !== "object") return null;
+        const o = opt as Record<string, unknown>;
+        const optionId = asString(o.id).trim();
+        const optionName = asString(o.name).trim();
+        if (!optionId || !optionName) return null;
+        const priceDelta = asNumber(o.priceDelta, 0);
+        const available = o.available === false ? false : true;
+        return { id: optionId, name: optionName, priceDelta, available };
+      })
+      .filter((o): o is { id: string; name: string; priceDelta: number; available: boolean } => o !== null);
+    if (!id || !name || options.length === 0) continue;
+    const required = row.required === true;
+    const minSelect = typeof row.minSelect === "number" ? row.minSelect : required ? 1 : 0;
+    const maxSelect = typeof row.maxSelect === "number" ? row.maxSelect : 1;
+    groups.push({ id, name, required, minSelect, maxSelect, options });
+  }
+  return groups;
+}
+
 function computeMaxServings(
   recipe: RecipeIngredient[],
   stocks: Map<string, number> | null,
@@ -117,6 +153,7 @@ function mapMenuItem(
   const recipe = asRecipe(doc.data.recipe);
   const maxServings = computeMaxServings(recipe, stocks);
   const status = VALID_STATUS.includes(rawStatus) ? rawStatus : "available";
+  const optionGroups = asOptionGroups(doc.data.optionGroups);
   return {
     id: doc.id,
     name,
@@ -147,6 +184,7 @@ function mapMenuItem(
       doc.data.statusReason === "manual" || doc.data.statusReason === "ingredients"
         ? (doc.data.statusReason as "manual" | "ingredients")
         : null,
+    ...(optionGroups.length > 0 ? { optionGroups } : {}),
   };
 }
 

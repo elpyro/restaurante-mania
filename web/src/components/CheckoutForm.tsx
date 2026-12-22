@@ -22,11 +22,12 @@ import {
   tenantStorageKey,
 } from "@/lib/client-tenant";
 import { formatMoney } from "@/lib/format";
+import { cartLineId, selectedOptionsLabel } from "@/lib/cart";
 import {
   DEFAULT_RESTAURANT_CONFIG,
   toPublicRestaurantConfig,
   type PublicRestaurantConfig,
-} from "@/lib/restaurant-config";
+} from "@/lib/restaurant-config.shared";
 import type { Order, OrderType, PaymentMethod } from "@/lib/types";
 import {
   getStoredTableIntent,
@@ -274,6 +275,7 @@ export function CheckoutForm() {
             items: lines.map((line) => ({
               menuItemId: line.menuItemId,
               quantity: line.quantity,
+              ...(line.selectedOptions?.length ? { selectedOptions: line.selectedOptions } : {}),
             })),
           }),
           signal: controller.signal,
@@ -351,14 +353,14 @@ export function CheckoutForm() {
     const isTable = type === "table";
     if (!isTable) {
       if (customerName.trim().length < 2) found.push("Escribe tu nombre completo.");
-      if (customerPhone.replace(/\D/g, "").length < 7) {
-        found.push("Escribe un teléfono válido (mínimo 7 dígitos).");
+      if (customerPhone.replace(/\D/g, "").length < 6) {
+        found.push("Escribe un teléfono válido (mínimo 6 dígitos).");
       }
     } else {
       if (customerName.trim() && customerName.trim().length < 2) {
         found.push("Escribe un nombre válido o déjalo vacío.");
       }
-      if (customerPhone.trim() && customerPhone.replace(/\D/g, "").length < 7) {
+      if (customerPhone.trim() && customerPhone.replace(/\D/g, "").length < 6) {
         found.push("Escribe un teléfono válido o déjalo vacío.");
       }
     }
@@ -403,6 +405,7 @@ export function CheckoutForm() {
       items: lines.map((line) => ({
         menuItemId: line.menuItemId,
         quantity: line.quantity,
+        ...(line.selectedOptions?.length ? { selectedOptions: line.selectedOptions } : {}),
       })),
       company,
       formStartedAt: formStartedAtRef.current,
@@ -802,16 +805,20 @@ export function CheckoutForm() {
           <ReceiptText size={18} className="text-brand" aria-hidden /> Tu pedido
         </h2>
         <ul className="mt-4 space-y-2 text-sm">
-          {lines.map((line) => (
-            <li key={line.menuItemId} className="flex justify-between gap-2">
-              <span className="text-ink-soft">
-                {line.quantity} × {line.name}
-              </span>
-              <span className="whitespace-nowrap font-medium text-ink">
-                {money(line.price * line.quantity)}
-              </span>
-            </li>
-          ))}
+          {lines.map((line) => {
+            const variant = selectedOptionsLabel(line.selectedOptions);
+            return (
+              <li key={cartLineId(line.menuItemId, line.selectedOptions)} className="flex justify-between gap-2">
+                <span className="text-ink-soft">
+                  {line.quantity} × {line.name}
+                  {variant ? <span className="text-ink-muted"> ({variant})</span> : null}
+                </span>
+                <span className="whitespace-nowrap font-medium text-ink">
+                  {money(line.price * line.quantity)}
+                </span>
+              </li>
+            );
+          })}
         </ul>
         <div className="mt-4 flex justify-between border-t border-line pt-3 text-base">
           <span className="font-bold text-ink">Total</span>
