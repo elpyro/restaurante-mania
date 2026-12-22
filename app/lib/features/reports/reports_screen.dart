@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -26,6 +28,66 @@ class _ReportsScreenState extends State<ReportsScreen> {
   DateTime? _customStart;
   DateTime? _customEnd;
   bool _closing = false;
+  bool _refreshingLive = false;
+  Timer? _liveTimer;
+  String? _liveError;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _refreshLiveData(showErrors: false);
+    });
+    _liveTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (!mounted) return;
+      _refreshLiveData(showErrors: false, silent: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _liveTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refreshLiveData({
+    bool showErrors = true,
+    bool silent = false,
+  }) async {
+    if (_refreshingLive) return;
+    final repository = context.read<RestaurantRepository>();
+    if (!silent && mounted) {
+      setState(() {
+        _refreshingLive = true;
+        _liveError = null;
+      });
+    } else {
+      _refreshingLive = true;
+    }
+    try {
+      await repository.refreshCurrentShiftReport();
+      if (_showHistorical(repository)) {
+        await repository.ensureOrdersForRangeLoaded(
+          _rangeStart(),
+          _rangeEnd(),
+          force: true,
+        );
+      }
+      if (!mounted) return;
+      setState(() => _liveError = null);
+    } catch (e) {
+      if (!mounted) return;
+      final message = e is StateError ? e.message : 'No se pudo actualizar el reporte en tiempo real.';
+      setState(() => _liveError = message);
+      if (showErrors) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } finally {
+      _refreshingLive = false;
+      if (mounted && !silent) setState(() {});
+    }
+  }
 
   DateTime _rangeStart() {
     if (_customStart != null) return _customStart!;
@@ -85,7 +147,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return 'Ventas de los últimos $_rangeDays días';
   }
 
-  void _ensureRangeLoaded({bool force = false}) {
+  void _ensureRangeLoaded({bool force = true}) {
     if (!_historical) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -102,7 +164,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       _customStart = null;
       _customEnd = null;
     });
-    _ensureRangeLoaded();
+    _ensureRangeLoaded(force: true);
   }
 
   Future<void> _pickCustomRange() async {
@@ -132,10 +194,25 @@ class _ReportsScreenState extends State<ReportsScreen> {
         59,
       );
     });
-    _ensureRangeLoaded();
+    _ensureRangeLoaded(force: true);
   }
 
   Future<void> _closeShift(RestaurantRepository repository) async {
+    setState(() => _closing = true);
+    try {
+      await repository.refreshCurrentShiftReport();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _closing = false);
+      final message = e is StateError
+          ? e.message
+          : 'No se pudo actualizar la caja desde Firebase. Intenta de nuevo.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _closing = false);
+
     final shift = repository.activeShift;
     final orders = repository.currentShiftOrders;
     final totals = repository.salesByPaymentMethodFor(orders);
@@ -198,7 +275,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 ),
                 decoration: const InputDecoration(
                   labelText: 'Valor contado en efectivo (opcional)',
-                  prefixText: '\$ ',
+                  prefixText: r'$ ',
                 ),
               ),
               const SizedBox(height: 8),
@@ -209,7 +286,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ),
               const SizedBox(height: 10),
               const Text(
-                r'Se guardará el turno y empezará uno nuevo en $ 0.',
+                r'Se guardará el turno y empezará uno nuevo en $ 0. Los totales se calculan con datos actualizados de Firebase.',
                 style: TextStyle(fontSize: 11, color: Color(0xFF78716C)),
               ),
             ],
@@ -236,8 +313,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
     setState(() => _closing = true);
     try {
       // Verifica contra el servidor antes de cerrar para evitar doble cierre
-      // (por ejemplo si ya se cerró desde web u otro dispositivo).
-      await repository.pullCashShifts();
+      // y recalcular con datos reales de Firebase.
+      await repository.refreshCurrentShiftReport();
       if (!mounted) return;
       final latest = repository.activeShift;
       final alreadyClosedRemotely = latest.id != shift.id;
@@ -266,11 +343,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudo cerrar la caja. Verifica la conexión e intenta de nuevo.')),
+      );
     } finally {
       if (mounted) setState(() => _closing = false);
     }
   }
-
   @override
   Widget build(BuildContext context) {
     final repository = context.watch<RestaurantRepository>();
@@ -340,6 +421,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
             closing: _closing,
             onClose: () => _closeShift(repository),
           ),
+          const SizedBox(height: 8),
+          _LiveStatusBanner(
+            refreshing: _refreshingLive,
+            error: _liveError,
+            onRetry: () => _refreshLiveData(showErrors: true),
+          ),
           const SizedBox(height: 10),
           if (canViewHistory) ...[
             Row(
@@ -349,7 +436,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     label: const Text('Turno actual'),
                     selected: !historical,
                     showCheckmark: false,
-                    onSelected: (_) => setState(() => _historical = false),
+                    onSelected: (_) {
+                      setState(() => _historical = false);
+                      _refreshLiveData(showErrors: false);
+                    },
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -360,7 +450,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     showCheckmark: false,
                     onSelected: (_) {
                       setState(() => _historical = true);
-                      _ensureRangeLoaded();
+                      _ensureRangeLoaded(force: true);
+                      _refreshLiveData(showErrors: false);
                     },
                   ),
                 ),
@@ -720,9 +811,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Los reportes usan los pedidos pagados guardados en el '
-                    'dispositivo y la fecha real del cobro. Los turnos se '
-                    'sincronizan con la web cuando hay conexión.',
+                    'Esta pantalla se actualiza con datos reales de Firebase/servidor. '
+                    'El cierre de caja valida la información en línea antes de calcular los totales. '
+                    'Si no hay conexión, no se debe cerrar caja.',
                     style: TextStyle(
                       fontSize: 11,
                       color: Color(0xFF92400E),
@@ -735,6 +826,64 @@ class _ReportsScreenState extends State<ReportsScreen> {
           ),
         ],
         ),
+      ),
+    );
+  }
+}
+
+class _LiveStatusBanner extends StatelessWidget {
+  const _LiveStatusBanner({
+    required this.refreshing,
+    required this.error,
+    required this.onRetry,
+  });
+
+  final bool refreshing;
+  final String? error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final isError = error != null && error!.isNotEmpty;
+    final color = isError ? AppTheme.danger : AppTheme.success;
+    final bg = isError ? const Color(0xFFFEF2F2) : const Color(0xFFF0FDF4);
+    final border = isError ? const Color(0xFFFECACA) : const Color(0xFFBBF7D0);
+    final text = isError
+        ? error!
+        : (refreshing
+            ? 'Actualizando datos en tiempo real desde Firebase...'
+            : 'Datos sincronizados en tiempo real con Firebase.');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        children: [
+          if (refreshing)
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          else
+            Icon(
+              isError ? Icons.cloud_off_outlined : Icons.cloud_done_outlined,
+              size: 16,
+              color: color,
+            ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(fontSize: 11, color: isError ? AppTheme.danger : const Color(0xFF166534), fontWeight: FontWeight.w600),
+            ),
+          ),
+          if (isError)
+            TextButton(onPressed: onRetry, child: const Text('Reintentar')),
+        ],
       ),
     );
   }

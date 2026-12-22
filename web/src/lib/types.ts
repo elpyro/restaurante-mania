@@ -127,6 +127,10 @@ export interface CashShift {
   closedByName?: string;
   orderCount: number;
   total: number;
+  /** Ventas sin domicilio ni propina. */
+  salesTotal?: number;
+  deliveryTotal?: number;
+  tipTotal?: number;
   totalsByPaymentMethod: Partial<Record<PaymentMethod, number>>;
   closingAmount?: number | null;
   notes: string;

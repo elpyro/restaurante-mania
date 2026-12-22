@@ -2789,6 +2789,22 @@ class RestaurantRepository extends ChangeNotifier {
     await pullCashShifts();
   }
 
+  /// Recarga forzada de datos de caja/reporte desde servidor (sin caché local).
+  /// Se usa en reporte de ventas y cierre de caja para garantizar datos reales.
+  Future<void> refreshCurrentShiftReport() async {
+    if (!isOnline) {
+      throw StateError(
+        'Se requiere conexión a internet para actualizar el reporte de caja con datos reales.',
+      );
+    }
+    await _flushPendingCashShiftClosures();
+    await pullCashShifts();
+    await syncPendingOrders();
+    await _flushPendingOrderUpdates();
+    await pullServerOrders();
+    await ensureOrdersForShiftLoaded(_activeShift, force: true);
+  }
+
   /// Refresh liviano para menǧ/catǭlogo.
   Future<void> refreshMenu() async {
     await _flushDeletedMenuItems();
@@ -3464,13 +3480,27 @@ class RestaurantRepository extends ChangeNotifier {
   Future<List<dynamic>?> _fetchOrdersForRange({
     required DateTime since,
     DateTime? until,
+    DateTime? paidSince,
+    DateTime? paidUntil,
   }) async {
     if (useDirectFirestore) {
       try {
         final sinceIso = since.toIso8601String();
-        final Map<String, dynamic> where;
+        final merged = <String, Map<String, dynamic>>{};
+
+        Future<void> runAndMerge(Map<String, dynamic> where) async {
+          final fetched = await _runOrdersQuery(where);
+          for (final raw in fetched) {
+            final id = (raw['id'] as String?)?.trim() ?? '';
+            if (id.isEmpty) continue;
+            merged[id] = raw;
+          }
+        }
+
+        // 1) Pedidos creados en el rango.
+        final Map<String, dynamic> createdWhere;
         if (until != null) {
-          where = {
+          createdWhere = {
             'compositeFilter': {
               'op': 'AND',
               'filters': [
@@ -3492,7 +3522,7 @@ class RestaurantRepository extends ChangeNotifier {
             }
           };
         } else {
-          where = {
+          createdWhere = {
             'fieldFilter': {
               'field': {'fieldPath': 'createdAt'},
               'op': 'GREATER_THAN_OR_EQUAL',
@@ -3500,14 +3530,58 @@ class RestaurantRepository extends ChangeNotifier {
             }
           };
         }
-        final fetched = await _runOrdersQuery(where);
-        _lastOrdersFetchSource = 'rango(${sinceIso.substring(0, 10)})';
+        await runAndMerge(createdWhere);
+
+        // 2) Pedidos pagados en el rango (incluye creados antes del turno).
+        final paidFrom = (paidSince ?? since).toIso8601String();
+        final paidTo = paidUntil ?? until;
+        final Map<String, dynamic> paidWhere;
+        if (paidTo != null) {
+          paidWhere = {
+            'compositeFilter': {
+              'op': 'AND',
+              'filters': [
+                {
+                  'fieldFilter': {
+                    'field': {'fieldPath': 'paidAt'},
+                    'op': 'GREATER_THAN_OR_EQUAL',
+                    'value': {'stringValue': paidFrom},
+                  }
+                },
+                {
+                  'fieldFilter': {
+                    'field': {'fieldPath': 'paidAt'},
+                    'op': 'LESS_THAN_OR_EQUAL',
+                    'value': {'stringValue': paidTo.toIso8601String()},
+                  }
+                },
+              ],
+            }
+          };
+        } else {
+          paidWhere = {
+            'fieldFilter': {
+              'field': {'fieldPath': 'paidAt'},
+              'op': 'GREATER_THAN_OR_EQUAL',
+              'value': {'stringValue': paidFrom},
+            }
+          };
+        }
+        try {
+          await runAndMerge(paidWhere);
+        } catch (e) {
+          debugPrint('[orders] runQuery rango paidAt falló: $e');
+        }
+
+        final fetched = merged.values.toList();
+        _lastOrdersFetchSource = 'rango(${sinceIso.substring(0, 10)}+paidAt)';
         _lastOrdersFetchCount = fetched.length;
         return fetched;
       } catch (e) {
         debugPrint('[orders] runQuery rango falló: $e');
       }
     }
+
     final sinceIso = since.toIso8601String();
     final query = <String, String>{'since': sinceIso, 'limit': '500'};
     if (until != null) query['until'] = until.toIso8601String();
@@ -3521,15 +3595,26 @@ class RestaurantRepository extends ChangeNotifier {
             : null;
     if (rawList is! List) return null;
     final out = <dynamic>[];
+    final seenIds = <String>{};
     for (final raw in rawList) {
       if (raw is! Map<String, dynamic>) continue;
+      final id = (raw['id'] as String?)?.trim() ?? '';
+      if (id.isNotEmpty && !seenIds.add(id)) continue;
       final createdAt = DateTime.tryParse((raw['createdAt'] as String?) ?? '');
-      if (createdAt == null) continue;
-      if (createdAt.isBefore(since)) continue;
-      if (until != null && createdAt.isAfter(until)) continue;
-      out.add(raw);
+      final paidAt = DateTime.tryParse((raw['paidAt'] as String?) ?? '');
+      final inCreatedRange = createdAt != null &&
+          !createdAt.isBefore(since) &&
+          (until == null || !createdAt.isAfter(until));
+      final paidFrom = paidSince ?? since;
+      final paidTo = paidUntil ?? until;
+      final inPaidRange = paidAt != null &&
+          !paidAt.isBefore(paidFrom) &&
+          (paidTo == null || !paidAt.isAfter(paidTo));
+      if (inCreatedRange || inPaidRange) {
+        out.add(raw);
+      }
     }
-    _lastOrdersFetchSource = 'api-rango';
+    _lastOrdersFetchSource = 'api-rango(+paidAt)';
     _lastOrdersFetchCount = out.length;
     return out;
   }
@@ -3567,6 +3652,9 @@ class RestaurantRepository extends ChangeNotifier {
     return pullOrdersForRange(
       since: shift.openedAt.subtract(const Duration(hours: 6)),
       until: end.add(const Duration(minutes: 30)),
+      // Incluye órdenes creadas antes pero pagadas dentro del turno.
+      paidSince: shift.openedAt,
+      paidUntil: end,
       cacheKey: 'shift:${shift.id}:${shift.closedAt?.toIso8601String() ?? 'open'}',
       force: force,
     );
@@ -3585,6 +3673,8 @@ class RestaurantRepository extends ChangeNotifier {
   Future<int> pullOrdersForRange({
     required DateTime since,
     DateTime? until,
+    DateTime? paidSince,
+    DateTime? paidUntil,
     String? cacheKey,
     bool force = false,
   }) async {
@@ -3609,7 +3699,7 @@ class RestaurantRepository extends ChangeNotifier {
     _loadingHistoryOrders = true;
     notifyListeners();
     try {
-      final rawList = await _fetchOrdersForRange(since: since, until: until);
+      final rawList = await _fetchOrdersForRange(since: since, until: until, paidSince: paidSince, paidUntil: paidUntil);
       if (rawList == null) return 0;
       final existingIds = _orders.map((o) => o.id).toSet();
       final imported = <Order>[];
@@ -7463,6 +7553,7 @@ class RestaurantRepository extends ChangeNotifier {
   /// Cierra el turno actual, guarda la foto de sus totales y abre uno nuevo.
   /// Los pedidos no se modifican: el nuevo turno empieza en cero porque su
   /// ventana de fechas comienza ahora.
+  /// Antes de calcular, refresca datos reales desde Firebase/servidor.
   Future<CashShift> closeShift({
     double? closingAmount,
     String notes = '',
@@ -7473,17 +7564,39 @@ class RestaurantRepository extends ChangeNotifier {
     if (_closingShift) {
       throw StateError('Ya hay un cierre de caja en curso.');
     }
-    if (_activeShift.isClosed) {
-      throw StateError('Este turno ya fue cerrado. Actualiza la pantalla.');
-    }
-    if (_pendingCashShiftClosures.containsKey(_activeShift.id)) {
+    if (!isOnline) {
       throw StateError(
-        'Este turno ya tiene un cierre pendiente de sincronización. Actualiza la pantalla.',
+        'Se requiere conexión a internet para cerrar caja con datos reales de Firebase.',
       );
     }
     _closingShift = true;
     try {
-    final now = DateTime.now();
+      final shiftIdBeforeRefresh = _activeShift.id;
+      await _flushPendingCashShiftClosures();
+      await syncPendingOrders();
+      await _flushPendingOrderUpdates();
+      if (_pendingOrderUpdates.isNotEmpty) {
+        throw StateError(
+          'Hay cambios de pedidos pendientes de sincronizar. Espera a que se sincronicen antes de cerrar caja.',
+        );
+      }
+      await pullCashShifts();
+      await pullServerOrders();
+      await ensureOrdersForShiftLoaded(_activeShift, force: true);
+      if (_activeShift.id != shiftIdBeforeRefresh) {
+        throw StateError(
+          'El turno cambió mientras se actualizaban los datos. Revisa la caja y vuelve a intentarlo.',
+        );
+      }
+      if (_activeShift.isClosed) {
+        throw StateError('Este turno ya fue cerrado. Actualiza la pantalla.');
+      }
+      if (_pendingCashShiftClosures.containsKey(_activeShift.id)) {
+        throw StateError(
+          'Este turno ya tiene un cierre pendiente de sincronización. Actualiza la pantalla.',
+        );
+      }
+      final now = DateTime.now();
     final orders = paidOrdersForShift(_activeShift);
     final totals = salesByPaymentMethodFor(orders);
     final salesTotal =
