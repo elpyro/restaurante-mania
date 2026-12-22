@@ -173,6 +173,11 @@ class OrderDetailScreen extends StatelessWidget {
         final canPay =
             role.canMarkPaid && order.paymentStatus == PaymentStatus.pending;
         final canSeePhone = repository.canViewCustomerPhone();
+        final seenRecipeMenuIds = <String>{};
+        final recipeItems = <OrderItem>[
+          for (final item in order.items)
+            if (seenRecipeMenuIds.add(item.menuItemId)) item,
+        ];
 
         return Scaffold(
           appBar: AppBar(
@@ -672,7 +677,7 @@ class OrderDetailScreen extends StatelessWidget {
                 ),
               ],
               if (role.canViewRecipe &&
-                  order.items.any(
+                  recipeItems.any(
                     (item) =>
                         (repository.menuItemById(item.menuItemId)?.hasRecipe ??
                         false),
@@ -688,13 +693,13 @@ class OrderDetailScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      for (final orderItem in order.items) ...[
+                      for (final orderItem in recipeItems) ...[
                         if ((repository
                                 .menuItemById(orderItem.menuItemId)
                                 ?.hasRecipe ??
                             false)) ...[
                           Text(
-                            ' x ',
+                            orderItem.name,
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
@@ -717,7 +722,7 @@ class OrderDetailScreen extends StatelessWidget {
                                   padding: const EdgeInsets.only(bottom: 2),
                                   child: Text(
                                     '• $name: '
-                                    '${line.quantity * orderItem.quantity} $unit',
+                                    '${line.quantity} $unit',
                                     style: const TextStyle(
                                       fontSize: 12,
                                       color: Color(0xFF57534E),
