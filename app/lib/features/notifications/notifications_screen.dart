@@ -29,6 +29,8 @@ class NotificationsScreen extends StatelessWidget {
     AppNotificationType.lowStock: 'Ingredientes que bajan de su stock mínimo.',
     AppNotificationType.outOfStock: 'Ingredientes agotados (stock en cero).',
     AppNotificationType.shiftClosed: 'Cierre de caja y del turno.',
+    AppNotificationType.callWaiter:
+        'Cuando un cliente en mesa pulsa “Llamar mesero” en la web.',
   };
 
   Future<void> _update(
@@ -80,6 +82,8 @@ class NotificationsScreen extends StatelessWidget {
         return Icons.block;
       case AppNotificationType.shiftClosed:
         return Icons.point_of_sale;
+      case AppNotificationType.callWaiter:
+        return Icons.room_service;
     }
   }
 

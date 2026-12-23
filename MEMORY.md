@@ -1253,3 +1253,10 @@ ole.canViewRecipe (admin/cocinero). La receta estructurada y los pasos
 - APK menu admin: editor de optionGroups/opciones (sabor/subcategoria) en crear/editar plato y entrada de precio decimal.
 - APK categorias: pantalla de gestion (Categorias) con grid 3/1, crear/editar/eliminar y arrastre para reordenar (repository.reorderCategories).
 - Archivos clave: web/src/components/ItemOptionsDialog.tsx, web/src/lib/cart.ts, web/src/lib/orders.ts, web/src/lib/restaurant-config.shared.ts, app/lib/features/orders/new_order_screen.dart, app/lib/features/menu/categories_admin_screen.dart, app/lib/features/menu/menu_admin_screen.dart, app/lib/core/data/repository.dart.
+## 2026-12-23 - Llamar mesero desde mesa (web -> push)
+- Web pública: sesión de mesa QR sigue siendo client-side (`web/src/components/TableIntentCapture.tsx`, sessionStorage `rm_table_intent_v1`, TTL 90 min). Nuevo botón en barra superior (`web/src/components/Header.tsx`, ícono `BellRing` Lucide) visible solo con mesa activa; hace POST `/api/table-call` con `{ mesa, createdAt }`.
+- API `web/src/app/api/table-call/route.ts`: valida tenant/config (`deliveryOptions.table`, `tableCount`), TTL 90 min, billing operativo y rate-limit por mesa/IP (2 min). Crea doc `tenants/{tenantId}/tableCalls/{id}` (Admin SDK).
+- Functions `firebase/functions/src/index.ts`: nuevo tipo `call_waiter` en `PushEventType`/`PUSH_ROLES` (admin/cashier/waiter/cook) y trigger `onTableCallCreated` que envía push data-only vía `notifyTenant` (idempotente por `eventId`).
+- Firestore rules: `tableCalls` lectura staff, escritura solo Admin SDK.
+- Flutter: `AppNotificationType.callWaiter` + defaults/preferencias en mobile/web service, icono/descripción en pantalla de notificaciones y navegación a pedidos al tocar.
+

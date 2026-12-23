@@ -142,6 +142,7 @@ class _AppShellState extends State<AppShell> {
       case AppNotificationType.newOrder:
       case AppNotificationType.orderReady:
       case AppNotificationType.paidOrder:
+      case AppNotificationType.callWaiter:
         _openOrders(target.orderFilter);
       case AppNotificationType.lowStock:
       case AppNotificationType.outOfStock:
