@@ -103,13 +103,17 @@ export async function POST(request: Request) {
     ...TABLE_CALL_BURST_LIMIT,
     key: rateLimitKey(`table-call-burst-m${mesa}`, tenantId, request),
   });
-  if (!burst.ok) return rateLimitResponse(burst);
+  if (!burst.ok) {
+    return rateLimitResponse(burst, "Ya se envió una notificación. Espera un momento e intenta de nuevo.");
+  }
 
   const limit = await checkRateLimit({
     ...TABLE_CALL_LIMIT,
     key: rateLimitKey(`table-call-m${mesa}`, tenantId, request),
   });
-  if (!limit.ok) return rateLimitResponse(limit);
+  if (!limit.ok) {
+    return rateLimitResponse(limit, "Ya se envió una notificación. Espera un momento e intenta de nuevo.");
+  }
 
   try {
     const db = await getAdminFirestore();
