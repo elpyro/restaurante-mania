@@ -1,9 +1,10 @@
-﻿import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useCart } from "./CartProvider";
 import { cartLineId } from "@/lib/cart";
 import { formatCOP } from "@/lib/format";
+import { safeEmoji } from "@/lib/safe-emoji";
 import type { MenuItem, MenuOptionGroup, SelectedOption } from "@/lib/types";
 
 interface Props {
@@ -138,7 +139,7 @@ export function ItemOptionsDialog({ item, initialSelection, onSelectionChange, o
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-3xl" aria-hidden="true">{item.emoji || "🍽️"}</p>
+            <p className="text-3xl" aria-hidden="true">{safeEmoji(item.emoji)}</p>
             <h2 id="item-options-title" className="mt-2 font-display text-xl font-bold text-ink">
               {item.name}
             </h2>

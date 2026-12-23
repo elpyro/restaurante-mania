@@ -99,8 +99,11 @@ class _PaymentSheetScreenState extends State<PaymentSheetScreen> {
   late final List<_PaymentEntry> _entries;
   final List<_ChargeEntry> _charges = [];
   late double _tipPercent;
+  double _tipFixedAmount = 0;
+  bool _tipIsFixed = false;
   late double _deliveryFee;
   String? _error;
+  final TextEditingController _tipFixedCtrl = TextEditingController();
 
   static const _tipPresets = <double>[0, 5, 10];
 
@@ -114,9 +117,17 @@ class _PaymentSheetScreenState extends State<PaymentSheetScreen> {
     ];
   }
 
+  @override
+  void dispose() {
+    _tipFixedCtrl.dispose();
+    super.dispose();
+  }
+
   double get _surchargesTotal =>
       _charges.fold(0, (s, c) => s + (c.amount < 0 ? 0 : c.amount));
-  double get _tipAmount => (widget.baseTotal * _tipPercent / 100).roundToDouble();
+  double get _tipAmount => _tipIsFixed
+      ? (_tipFixedAmount < 0 ? 0 : _tipFixedAmount)
+      : (widget.baseTotal * _tipPercent / 100);
   double get _totalToCharge =>
       widget.baseTotal + _surchargesTotal + _deliveryFee + _tipAmount;
   double get _sum => _entries.fold(0, (s, e) => s + e.amount);
@@ -129,11 +140,24 @@ class _PaymentSheetScreenState extends State<PaymentSheetScreen> {
 
   void _setTipPercent(double percent) {
     setState(() {
+      _tipIsFixed = false;
+      _tipFixedAmount = 0;
+      _tipFixedCtrl.clear();
       _tipPercent = percent.clamp(0, 100);
       _error = null;
       _syncSinglePayment();
     });
     widget.onTipPercentChanged(_tipPercent);
+  }
+
+  void _setTipFixedAmount(double amount) {
+    setState(() {
+      _tipIsFixed = true;
+      _tipFixedAmount = amount < 0 ? 0 : amount;
+      _error = null;
+      _syncSinglePayment();
+    });
+    // Intencional: el valor directo "Otro" no se recuerda para el próximo cobro.
   }
 
   void _setDeliveryFee(double value) {
@@ -290,7 +314,9 @@ class _PaymentSheetScreenState extends State<PaymentSheetScreen> {
                 if (tipAmount > 0) ...[
                   const SizedBox(height: 8),
                   _summaryRow(
-                      'Propina (${_tipPercent.toStringAsFixed(_tipPercent % 1 == 0 ? 0 : 1)}%)',
+                      _tipIsFixed
+                          ? 'Propina (valor directo)'
+                          : 'Propina (${_tipPercent.toStringAsFixed(_tipPercent % 1 == 0 ? 0 : 1)}%)',
                       tipAmount),
                 ],
                 const Divider(height: 20),
@@ -425,40 +451,64 @@ class _PaymentSheetScreenState extends State<PaymentSheetScreen> {
                   children: [
                     ..._tipPresets.map((p) => ChoiceChip(
                           label: Text('${p.toStringAsFixed(0)}%'),
-                          selected: _tipPercent == p,
+                          selected: !_tipIsFixed && _tipPercent == p,
                           showCheckmark: false,
                           onSelected: (_) => _setTipPercent(p),
                         )),
-                    SizedBox(
-                      width: 120,
-                      child: TextFormField(
-                        key: ValueKey('tip-${_tipPercent.toStringAsFixed(2)}'),
-                        initialValue:
-                            _tipPercent == 0 ? '' : _amountText(_tipPercent),
-                        keyboardType:
-                            const TextInputType.numberWithOptions(decimal: true),
-                        decoration: const InputDecoration(
-                            labelText: 'Otro %', suffixText: '%', isDense: true),
-                        onChanged: (v) {
-                          final parsed = double.tryParse(v.replaceAll(',', '.'));
-                          _setTipPercent(parsed ?? 0);
-                        },
-                      ),
+                    ChoiceChip(
+                      label: const Text('Otro'),
+                      selected: _tipIsFixed,
+                      showCheckmark: false,
+                      onSelected: (_) {
+                        if (_tipIsFixed) return;
+                        setState(() {
+                          _tipIsFixed = true;
+                          _tipFixedAmount = 0;
+                          _tipFixedCtrl.clear();
+                          _error = null;
+                          _syncSinglePayment();
+                        });
+                      },
                     ),
                   ],
                 ),
+                if (_tipIsFixed) ...[
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _tipFixedCtrl,
+                    autofocus: true,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'Valor de propina',
+                      prefixText: '\$ ',
+                      hintText: '0',
+                      isDense: true,
+                    ),
+                    onChanged: (v) {
+                      final parsed =
+                          double.tryParse(v.replaceAll(',', '.')) ?? 0;
+                      _setTipFixedAmount(parsed);
+                    },
+                  ),
+                ],
                 if (tipAmount > 0) ...[
                   const SizedBox(height: 10),
-                  Text('Propina calculada: ${formatCop(tipAmount)}',
+                  Text(
+                      _tipIsFixed
+                          ? 'Propina: ${formatCop(tipAmount)}'
+                          : 'Propina calculada: ${formatCop(tipAmount)}',
                       style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
                           color: AppTheme.brandDark)),
                 ],
                 const SizedBox(height: 8),
-                const Text(
-                    'La propina se recuerda para el próximo cobro y no se incluye en ventas.',
-                    style: TextStyle(fontSize: 11, color: Color(0xFF78716C))),
+                Text(
+                    _tipIsFixed
+                        ? 'La propina es un valor directo, no se recuerda para el próximo cobro y no se incluye en ventas.'
+                        : 'La propina porcentual se recuerda para el próximo cobro y no se incluye en ventas.',
+                    style: const TextStyle(fontSize: 11, color: Color(0xFF78716C))),
               ],
             ),
           ),

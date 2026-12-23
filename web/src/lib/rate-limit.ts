@@ -128,11 +128,14 @@ export function getClientIp(request: Request): string {
   return "unknown";
 }
 
-export function rateLimitResponse(result: Extract<LimitResult, { ok: false }>): NextResponse {
+export function rateLimitResponse(
+  result: Extract<LimitResult, { ok: false }>,
+  message = "Demasiados intentos. Espera un momento e intenta de nuevo.",
+): NextResponse {
   const retryAfterSeconds = Math.max(1, Math.ceil(result.retryAfterMs / 1000));
   return NextResponse.json(
     {
-      error: "Demasiados intentos. Espera un momento e intenta de nuevo.",
+      error: message,
       retryAfterSeconds,
     },
     {

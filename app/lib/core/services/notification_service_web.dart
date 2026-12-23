@@ -10,7 +10,8 @@ enum AppNotificationType {
   paidOrder('paid_order', 'Pedido cobrado', 'paid'),
   lowStock('low_stock', 'Stock bajo', 'all'),
   outOfStock('out_of_stock', 'Sin stock', 'all'),
-  shiftClosed('shift_closed', 'Cierre de caja', 'all');
+  shiftClosed('shift_closed', 'Cierre de caja', 'all'),
+  callWaiter('call_waiter', 'Llamado de mesa', 'toCollect');
 
   const AppNotificationType(this.value, this.label, this.orderFilter);
 
@@ -80,6 +81,7 @@ class NotificationPreferences {
           AppNotificationType.lowStock: true,
           AppNotificationType.outOfStock: true,
           AppNotificationType.shiftClosed: true,
+          AppNotificationType.callWaiter: true,
         },
         tones = tones ?? const {
           AppNotificationType.newOrder: NotificationTone.classic,
@@ -88,6 +90,7 @@ class NotificationPreferences {
           AppNotificationType.lowStock: NotificationTone.double,
           AppNotificationType.outOfStock: NotificationTone.double,
           AppNotificationType.shiftClosed: NotificationTone.soft,
+          AppNotificationType.callWaiter: NotificationTone.bell,
         },
         importances = importances ?? const {
           AppNotificationType.newOrder: NotificationImportance.high,
@@ -96,6 +99,7 @@ class NotificationPreferences {
           AppNotificationType.lowStock: NotificationImportance.normal,
           AppNotificationType.outOfStock: NotificationImportance.high,
           AppNotificationType.shiftClosed: NotificationImportance.low,
+          AppNotificationType.callWaiter: NotificationImportance.high,
         };
 
   static const storageKey = 'rm_notification_preferences_v1';

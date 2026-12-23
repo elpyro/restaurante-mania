@@ -5,7 +5,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  BellRing,
   House,
+  Loader2,
   Menu as MenuIcon,
   MessageCircle,
   ShoppingBag,
@@ -16,9 +18,9 @@ import {
 import type { RestaurantConfig } from "@/lib/restaurant-config";
 import { whatsappUrl } from "@/lib/site";
 import { useCart } from "./CartProvider";
-import { getClientTenantId, tenantStorageKey } from "@/lib/client-tenant";
+import { getClientTenantId, tenantFetchHeaders, tenantStorageKey } from "@/lib/client-tenant";
 import { withTenant } from "@/lib/tenants";
-import { appendTableIntent, useTableIntentMesa } from "./TableIntentCapture";
+import { appendTableIntent, getStoredTableIntent, useTableIntentMesa } from "./TableIntentCapture";
 
 const links = [
   { href: "/", label: "Inicio", icon: House },
@@ -43,6 +45,48 @@ export function Header({
   const tableMesa = useTableIntentMesa();
   const logoUrl = config.appearance.logoUrl;
   const waUrl = whatsappUrl(undefined, config.whatsapp, config.name);
+  const [callState, setCallState] = useState<"idle" | "loading" | "sent" | "error">("idle");
+  const [callMsg, setCallMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!tableMesa) {
+      setCallState("idle");
+      setCallMsg(null);
+    }
+  }, [tableMesa]);
+
+  async function callWaiter() {
+    const intent = getStoredTableIntent();
+    if (!intent) {
+      setCallState("error");
+      setCallMsg("La sesión de mesa expiró.");
+      return;
+    }
+    setCallState("loading");
+    setCallMsg(null);
+    try {
+      const res = await fetch("/api/table-call", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...tenantFetchHeaders() },
+        body: JSON.stringify({ mesa: intent.mesa, createdAt: intent.createdAt }),
+      });
+      const data = (await res.json().catch(() => null)) as { error?: string; ok?: boolean } | null;
+      if (!res.ok) {
+        setCallState("error");
+        setCallMsg(data?.error || "No se pudo llamar al mesero.");
+        return;
+      }
+      setCallState("sent");
+      setCallMsg("Mesero notificado.");
+      window.setTimeout(() => {
+        setCallState("idle");
+        setCallMsg(null);
+      }, 4000);
+    } catch {
+      setCallState("error");
+      setCallMsg("No se pudo llamar al mesero.");
+    }
+  }
 
   useEffect(() => {
     setTenantId(getClientTenantId());
@@ -140,6 +184,40 @@ export function Header({
           </nav>
 
           <div className="flex items-center gap-2">
+            {tableMesa ? (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={callWaiter}
+                  disabled={callState === "loading"}
+                  className="inline-flex h-10 items-center gap-2 rounded-full border border-brand-200 bg-brand-50 px-3 text-sm font-semibold text-brand-strong transition hover:bg-brand-100 disabled:cursor-not-allowed disabled:opacity-70"
+                  aria-label={`Llamar mesero a la mesa ${tableMesa}`}
+                  title="Llamar mesero"
+                >
+                  {callState === "loading" ? (
+                    <Loader2 size={16} className="animate-spin" aria-hidden />
+                  ) : (
+                    <BellRing size={16} aria-hidden />
+                  )}
+                  <span className="max-[420px]:hidden">
+                    {callState === "sent" ? "Avisado" : "Llamar mesero"}
+                  </span>
+                </button>
+                {callMsg ? (
+                  <span
+                    role="status"
+                    aria-live="polite"
+                    className={`absolute right-0 top-[calc(100%+0.4rem)] z-50 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-medium shadow-sm ${
+                      callState === "error"
+                        ? "bg-red-50 text-red-700 ring-1 ring-red-200"
+                        : "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                    }`}
+                  >
+                    {callMsg}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
             <a
               href={waUrl}
               target="_blank"

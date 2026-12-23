@@ -347,7 +347,8 @@ type PushEventType =
   | "paid_order"
   | "low_stock"
   | "out_of_stock"
-  | "shift_closed";
+  | "shift_closed"
+  | "call_waiter";
 
 // Todos los perfiles reciben todos los avisos; cada dispositivo decide qué
 // muestra según sus preferencias. El cierre de caja es exclusivo de administración.
@@ -358,6 +359,7 @@ const PUSH_ROLES: Record<PushEventType, string[]> = {
   low_stock: ["admin", "cashier", "waiter", "cook"],
   out_of_stock: ["admin", "cashier", "waiter", "cook"],
   shift_closed: ["admin"],
+  call_waiter: ["admin", "cashier", "waiter", "cook"],
 };
 
 interface PushTokenEntry {
@@ -1319,6 +1321,30 @@ export const notifyShiftClosed = onDocumentWritten(
       body: `Cierre $${numericValue(after.total).toFixed(0)} · ${numericValue(after.orderCount)} pedido(s)`,
       orderId: shiftId,
       excludeUid: firstText(after, ["closedBy", "lastChangedBy"]),
+    });
+  },
+);
+
+// =============================================================================
+// notifyCallWaiter: un cliente en mesa solicita atención desde la web pública.
+// =============================================================================
+
+export const onTableCallCreated = onDocumentCreated(
+  "tenants/{tenantId}/tableCalls/{callId}",
+  async (event) => {
+    if (!event.data) return;
+    const data = event.data.data() ?? {};
+    const tenantId = event.params.tenantId;
+    const callId = event.params.callId;
+    const tableNumber = numericValue(data.tableNumber);
+    if (!Number.isInteger(tableNumber) || tableNumber < 1) return;
+
+    await notifyTenant({
+      tenantId,
+      type: "call_waiter",
+      eventId: `call_waiter:${tenantId}:${callId}`,
+      title: `Mesa ${tableNumber} necesita atención`,
+      body: `Un cliente llamó al mesero desde la mesa ${tableNumber}.`,
     });
   },
 );

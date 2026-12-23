@@ -208,6 +208,13 @@ service cloud.firestore {
           || isTenantOwner(tenantId)) && isBillingOperational(tenantId);
       }
 
+      // Llamadas de mesero desde la web pública: las crea el servidor (Admin SDK).
+      // Solo personal del tenant puede leerlas para auditoría/soporte.
+      match /tableCalls/{callId} {
+        allow get, list: if isTenantStaff(tenantId);
+        allow create, update, delete: if false;
+      }
+
       // Perfiles: cada usuario lee el suyo; listar/gestionar es de administrador.
       match /users/{userId} {
         allow get: if isSignedIn()
