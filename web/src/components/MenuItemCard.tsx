@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ViewTransition } from "react";
 import { MenuItemCartControl } from "./MenuItemCartControl";
 import { DEFAULT_TENANT_ID, withTenant } from "@/lib/tenants";
+import { safeEmoji } from "@/lib/safe-emoji";
 import type { MenuItem } from "@/lib/types";
 
 const statusLabel: Record<MenuItem["status"], string> = {
@@ -37,7 +38,7 @@ export function MenuItemCard({
             />
           ) : (
             <span className="grid h-full w-full place-items-center text-7xl transition duration-500 group-hover:scale-110">
-              {item.emoji}
+              {safeEmoji(item.emoji)}
             </span>
           )}
         </ViewTransition>

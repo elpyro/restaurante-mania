@@ -66,7 +66,7 @@ export async function getTenantDirectory(): Promise<TenantDirectoryEntry[]> {
     const name =
       doc.name?.trim() || doc.label?.trim() || entries.get(id)?.name || id;
     const city = doc.city?.trim() ?? entries.get(id)?.city ?? "";
-    const emoji = doc.emoji?.trim() || PRESET_EMOJI[doc.preset ?? ""] || "🍴";
+    const emoji = doc.emoji?.trim() || PRESET_EMOJI[doc.preset ?? ""] || "🍽️";
 
     registerTenantDefinition({ id, label: name, city });
     entries.set(id, {

@@ -14,6 +14,7 @@ import { CartQuantityBadge } from "@/components/CartQuantityBadge";
 import { FavoritesCarousel } from "@/components/FavoritesCarousel";
 import { JsonLd } from "@/components/JsonLd";
 import { formatMoney } from "@/lib/format";
+import { safeEmoji } from "@/lib/safe-emoji";
 import { getFavoriteItems, getPublicMenu } from "@/lib/menu";
 import { openingStatus } from "@/lib/opening-hours";
 import { getRestaurantConfig } from "@/lib/restaurant-config";
@@ -260,7 +261,7 @@ export default async function HomePage() {
                       />
                     ) : (
                       <span className="grid h-full place-items-center text-6xl transition group-hover:scale-110">
-                        {item.emoji}
+                        {safeEmoji(item.emoji)}
                       </span>
                     )}
                   </ViewTransition>

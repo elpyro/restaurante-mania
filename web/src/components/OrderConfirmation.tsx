@@ -16,6 +16,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { formatCOP, formatDateTime } from "@/lib/format";
+import { safeEmoji } from "@/lib/safe-emoji";
 import { selectedOptionsLabel } from "@/lib/cart";
 import {
   ORDER_STATUS_LABELS,
@@ -486,8 +487,8 @@ export function OrderConfirmation({ id, whatsapp, restaurantName, googlePlaceUrl
                         alt={item.name}
                         className="h-9 w-9 rounded-lg object-cover"
                       />
-                    ) : item.emoji ? (
-                      <span className="text-xl">{item.emoji}</span>
+                    ) : item.emoji?.trim() ? (
+                      <span className="text-xl">{safeEmoji(item.emoji)}</span>
                     ) : null}
                     <span>
                       {item.quantity} × {item.name}

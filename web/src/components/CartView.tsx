@@ -8,6 +8,7 @@ import { ArrowLeft, ShieldCheck, ShoppingBag, Trash2 } from "lucide-react";
 import { useCart } from "./CartProvider";
 import { QuantityStepper } from "./QuantityStepper";
 import { formatCOP } from "@/lib/format";
+import { safeEmoji } from "@/lib/safe-emoji";
 import { cartLineId, selectedOptionsLabel } from "@/lib/cart";
 import { getClientTenantId } from "@/lib/client-tenant";
 import { DEFAULT_TENANT_ID, withTenant } from "@/lib/tenants";
@@ -72,7 +73,7 @@ export function CartView({
               />
             ) : (
               <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-brand-100 to-accent-soft text-3xl">
-                {line.emoji}
+                {safeEmoji(line.emoji)}
               </span>
             )}
             <div className="min-w-0 flex-1">

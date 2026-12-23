@@ -20,6 +20,7 @@ import { JsonLd } from "@/components/JsonLd";
 import { MenuItemCard } from "@/components/MenuItemCard";
 import { getTenantBillingBlock } from "@/lib/billing-server";
 import { formatCOP } from "@/lib/format";
+import { safeEmoji } from "@/lib/safe-emoji";
 import { getPublicMenu } from "@/lib/menu";
 import { getRestaurantConfig } from "@/lib/restaurant-config";
 import { breadcrumbJsonLd, menuItemJsonLd } from "@/lib/seo";
@@ -151,7 +152,7 @@ export default async function DishPage({ params }: Props) {
                   className="object-cover"
                 />
               ) : (
-                <span className="text-[10rem]">{item.emoji}</span>
+                <span className="text-[10rem]">{safeEmoji(item.emoji)}</span>
               )}
               {item.featured ? (
                 <span className="pointer-events-none absolute left-5 top-5 inline-flex items-center gap-1.5 rounded-full bg-surface-raised/90 px-3 py-1 text-xs font-bold uppercase tracking-wide text-brand-strong shadow-sm">
